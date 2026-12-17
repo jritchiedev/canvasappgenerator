@@ -821,7 +821,7 @@ export class Converter {
         } else if (!isRoot && classify({ ...d, visible: true }, this.o) === 'vector') {
           const src = this.assets.nodes.get(d.id);
           const key = vk0 + 'i:' + (label || sid(d.id));
-          const f = field(key, 'image', (label || 'Icon') + ' image', src ? this.img(src, d.name) : 'SampleImage');
+          const f = field(key, 'image', (label || 'Icon') + ' image', src ? this.img(src, d.name) : '""');
           for (const x of maps) {
             const t = twin(x);
             const a = t && this.assets.nodes.get(t.id);
@@ -1274,13 +1274,15 @@ export class Converter {
   }
 
   private imageProps(p: Record<string, string>, n: IRNode, src: string | undefined, position: string) {
-    if (src) p.Image = this.img(src, n.name);
-    else {
-      p.Image = 'SampleImage';
-      this.warn(`"${n.name}": the image could not be exported, so a sample image stands in.`, n, 'Check that the image shows in Figma, then convert again.');
-    }
     p.ImagePosition = position;
     p.Fill = 'RGBA(0, 0, 0, 0)';
+    if (src) p.Image = this.img(src, n.name);
+    else {
+      // SampleImage only exists in apps made from Studio's samples, so a grey box stands in.
+      p.Image = '""';
+      p.Fill = 'RGBA(229, 231, 235, 1)';
+      this.warn(`"${n.name}": the image could not be exported, so a grey box stands in.`, n, 'Check that the image shows in Figma, then convert again.');
+    }
   }
 
   private imageFill(n: IRNode, place: Placement, op: number, bind?: Bindings): Control {

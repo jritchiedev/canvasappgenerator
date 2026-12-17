@@ -6,7 +6,7 @@
   var __getOwnPropSymbols = Object.getOwnPropertySymbols;
   var __hasOwnProp = Object.prototype.hasOwnProperty;
   var __propIsEnum = Object.prototype.propertyIsEnumerable;
-  var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+  var __defNormalProp = (obj, key2, value) => key2 in obj ? __defProp(obj, key2, { enumerable: true, configurable: true, writable: true, value }) : obj[key2] = value;
   var __spreadValues = (a, b) => {
     for (var prop in b || (b = {}))
       if (__hasOwnProp.call(b, prop))
@@ -834,10 +834,10 @@
         const keyOf = (k, i) => {
           var _a2, _b;
           const t = (_b = (_a2 = textDescendants(k)[0]) == null ? void 0 : _a2.text) == null ? void 0 : _b.characters.trim().replace(/\s+/g, " ").slice(0, 40);
-          let key = t || `${k.name} ${i + 1}`;
-          if (keys.has(key)) key = `${key} ${i + 1}`;
-          keys.add(key);
-          return key;
+          let key2 = t || `${k.name} ${i + 1}`;
+          if (keys.has(key2)) key2 = `${key2} ${i + 1}`;
+          keys.add(key2);
+          return key2;
         };
         const itemKeys = g.map(keyOf);
         const defaultKey = itemKeys[g.indexOf(sel[0])];
@@ -1282,8 +1282,8 @@
     warn(msg, n, fix, severity = "warning") {
       var _a;
       this.warnings.add(msg);
-      const key = msg + "\0" + ((_a = n == null ? void 0 : n.id) != null ? _a : "");
-      if (!this.issues.has(key)) this.issues.set(key, { message: msg, fix, severity, nodeId: n == null ? void 0 : n.id, nodeName: n == null ? void 0 : n.name });
+      const key2 = msg + "\0" + ((_a = n == null ? void 0 : n.id) != null ? _a : "");
+      if (!this.issues.has(key2)) this.issues.set(key2, { message: msg, fix, severity, nodeId: n == null ? void 0 : n.id, nodeName: n == null ? void 0 : n.name });
     }
     /** Effects and blending that Power Apps cannot draw. */
     effectWarnings(n, role) {
@@ -1624,14 +1624,14 @@
       const fields = /* @__PURE__ */ new Map();
       const bind = /* @__PURE__ */ new Map();
       const usedProp = /* @__PURE__ */ new Set(["variant", "width", "height", "fill", "x", "y", "visible"]);
-      const field = (key, kind, want, dflt) => {
-        let f = fields.get(key);
+      const field = (key2, kind, want, dflt) => {
+        let f = fields.get(key2);
         if (!f) {
           let nm = pascal(want, "Value");
           for (let i = 2; usedProp.has(nm.toLowerCase()); i++) nm = pascal(want, "Value") + i;
           usedProp.add(nm.toLowerCase());
           f = { name: nm, kind, default: dflt, values: /* @__PURE__ */ new Map() };
-          fields.set(key, f);
+          fields.set(key2, f);
         }
         return f;
       };
@@ -1649,15 +1649,15 @@
           const twin = (i) => i.m.get(sid(d.id));
           const label2 = GENERIC2.test(d.name.trim()) ? "" : d.name;
           if (d.type === "TEXT" && d.text) {
-            const key = ((_a2 = d.propRefs) == null ? void 0 : _a2.characters) ? "p:" + d.propRefs.characters : "t:" + (label2 || sid(d.id));
-            const f = field(key, "text", (_c2 = (_b2 = d.propRefs) == null ? void 0 : _b2.characters) != null ? _c2 : label2 || "Text", fxString2(applyCase(d.text.characters, d.text.style.textCase)));
-            if ((_d2 = d.propRefs) == null ? void 0 : _d2.characters) differs.add(key);
+            const key2 = ((_a2 = d.propRefs) == null ? void 0 : _a2.characters) ? "p:" + d.propRefs.characters : "t:" + (label2 || sid(d.id));
+            const f = field(key2, "text", (_c2 = (_b2 = d.propRefs) == null ? void 0 : _b2.characters) != null ? _c2 : label2 || "Text", fxString2(applyCase(d.text.characters, d.text.style.textCase)));
+            if ((_d2 = d.propRefs) == null ? void 0 : _d2.characters) differs.add(key2);
             for (const x of maps) {
               const t = twin(x);
               if (!(t == null ? void 0 : t.text)) continue;
               const v = fxString2(applyCase(t.text.characters, t.text.style.textCase));
               f.values.set(x.i.id, v);
-              if (v !== f.default) differs.add(key);
+              if (v !== f.default) differs.add(key2);
             }
             bind.set(d.id, `${defName}.${f.name}`);
             const ck = vk0 + "c:" + (label2 || sid(d.id));
@@ -1687,28 +1687,28 @@
             }
           } else if (!isRoot && classify(__spreadProps(__spreadValues({}, d), { visible: true }), this.o) === "vector") {
             const src = this.assets.nodes.get(d.id);
-            const key = vk0 + "i:" + (label2 || sid(d.id));
-            const f = field(key, "image", (label2 || "Icon") + " image", src ? this.img(src, d.name) : "SampleImage");
+            const key2 = vk0 + "i:" + (label2 || sid(d.id));
+            const f = field(key2, "image", (label2 || "Icon") + " image", src ? this.img(src, d.name) : '""');
             for (const x of maps) {
               const t = twin(x);
               const a = t && this.assets.nodes.get(t.id);
               if (!a) continue;
               const v = this.img(a, t.name);
               f.values.set(x.i.id, v);
-              if (v !== f.default) differs.add(key);
+              if (v !== f.default) differs.add(key2);
             }
             bind.set(d.id, `${defName}.${f.name}`);
           } else if (!isRoot || d.fills.length) {
             const fill = lookFill(d);
             if (fill !== null) {
-              const key = vk0 + "f:" + (isRoot ? "@root" : label2 || sid(d.id));
-              const f = field(key, "fill", isRoot ? "Background" : (label2 || "Shape") + " fill", fill);
+              const key2 = vk0 + "f:" + (isRoot ? "@root" : label2 || sid(d.id));
+              const f = field(key2, "fill", isRoot ? "Background" : (label2 || "Shape") + " fill", fill);
               for (const x of maps) {
                 const t = twin(x);
                 const v = t ? lookFill(t) : null;
                 if (v === null) continue;
                 f.values.set(x.i.id, v);
-                if (v !== f.default) differs.add(key);
+                if (v !== f.default) differs.add(key2);
               }
               bind.set(d.id + "#fill", `${defName}.${f.name}`);
             }
@@ -2111,13 +2111,14 @@
       return { name: this.makeName("lin", n, "Divider"), control: CONTROL.rect, props: p, children: [] };
     }
     imageProps(p, n, src, position) {
-      if (src) p.Image = this.img(src, n.name);
-      else {
-        p.Image = "SampleImage";
-        this.warn(`"${n.name}": the image could not be exported, so a sample image stands in.`, n, "Check that the image shows in Figma, then convert again.");
-      }
       p.ImagePosition = position;
       p.Fill = "RGBA(0, 0, 0, 0)";
+      if (src) p.Image = this.img(src, n.name);
+      else {
+        p.Image = '""';
+        p.Fill = "RGBA(229, 231, 235, 1)";
+        this.warn(`"${n.name}": the image could not be exported, so a grey box stands in.`, n, "Check that the image shows in Figma, then convert again.");
+      }
     }
     imageFill(n, place, op, bind) {
       this.count("image");
@@ -2171,7 +2172,7 @@
       const layers = [];
       const full = (c) => {
         Object.assign(c.props, { X: "0", Y: "0", Width: "Parent.Width", Height: "Parent.Height" });
-        for (const key of ["LayoutMinWidth", "LayoutMinHeight", "FillPortions", "AlignInContainer"]) delete c.props[key];
+        for (const key2 of ["LayoutMinWidth", "LayoutMinHeight", "FillPortions", "AlignInContainer"]) delete c.props[key2];
         return c;
       };
       for (const f of n.fills.slice(k)) {
@@ -2869,14 +2870,16 @@ ${itemsFx}`;
   // src/core/yaml.ts
   var pad = (n) => " ".repeat(n);
   var yamlText = (s) => s.replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ufeff]/g, "");
-  function formula(key, expr, indent) {
+  var yamlString = (s) => JSON.stringify(yamlText(s));
+  var key = (k) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) ? k : yamlString(k);
+  function formula(k, expr, indent) {
     expr = yamlText(expr);
     const v = "=" + expr;
-    const unsafe = /[:#{}[\]]|\n|^\s|\s$|^[|>]/.test(expr);
-    if (!unsafe) return `${pad(indent)}${key}: ${v}
+    const unsafe = /[^\x20-\x7e]|[:#{}[\]]|^\s|\s$|^[|>]/.test(expr);
+    if (!unsafe) return `${pad(indent)}${key(k)}: ${v}
 `;
     const lines = v.split("\n").map((l) => pad(indent + 2) + l);
-    return `${pad(indent)}${key}: |-
+    return `${pad(indent)}${key(k)}: |-
 ${lines.join("\n")}
 `;
   }
@@ -2887,14 +2890,14 @@ ${lines.join("\n")}
 ` + keys.map((k) => formula(k, p[k], indent + 2)).join("");
   }
   function controlYaml(c, indent) {
-    let out = `${pad(indent)}- ${c.name}:
+    let out = `${pad(indent)}- ${key(c.name)}:
 `;
     const inner = indent + 4;
     out += `${pad(inner)}Control: ${c.control}
 `;
-    if (c.componentName) out += `${pad(inner)}ComponentName: ${c.componentName}
+    if (c.componentName) out += `${pad(inner)}ComponentName: ${key(c.componentName)}
 `;
-    else if (c.variant) out += `${pad(inner)}Variant: ${c.variant}
+    else if (c.variant) out += `${pad(inner)}Variant: ${key(c.variant)}
 `;
     out += props(c.props, inner);
     if (c.children.length) {
@@ -2904,10 +2907,9 @@ ${lines.join("\n")}
     }
     return out;
   }
-  var yamlString = (s) => JSON.stringify(yamlText(s));
   function componentDefYaml(d, indent = 2) {
     const i = indent;
-    let out = `${pad(i)}${d.name}:
+    let out = `${pad(i)}${key(d.name)}:
 `;
     out += `${pad(i + 2)}DefinitionType: CanvasComponent
 `;
@@ -2919,7 +2921,7 @@ ${lines.join("\n")}
       out += `${pad(i + 2)}CustomProperties:
 `;
       for (const p of d.customProps) {
-        out += `${pad(i + 4)}${p.name}:
+        out += `${pad(i + 4)}${key(p.name)}:
 `;
         out += `${pad(i + 6)}PropertyKind: Input
 `;
@@ -2955,7 +2957,7 @@ ${lines.join("\n")}
     }
     out += componentsYaml([r]);
     out += `Screens:
-  ${r.name}:
+  ${key(r.name)}:
 `;
     out += props(r.screenProps, 4);
     if (r.controls.length) {
@@ -2968,7 +2970,7 @@ ${lines.join("\n")}
   function screensYaml(results) {
     let out = componentsYaml(results) + "Screens:\n";
     for (const r of results) {
-      out += `  ${r.name}:
+      out += `  ${key(r.name)}:
 ` + props(r.screenProps, 4);
       if (r.controls.length) {
         out += `    Children:
@@ -8563,9 +8565,9 @@ ${body}
     const byKey = /* @__PURE__ */ new Map();
     for (const i of issues) {
       const generic = sentence(i.message.replace(/^"[^"]*": /, ""));
-      const key = ((_a = i.rule) != null ? _a : "") + "|" + generic;
-      let f = byKey.get(key);
-      if (!f) byKey.set(key, f = { rule: (_b = i.rule) != null ? _b : ruleOf(i.message), severity: i.severity, message: i.message, fix: i.fix, layers: [], generic });
+      const key2 = ((_a = i.rule) != null ? _a : "") + "|" + generic;
+      let f = byKey.get(key2);
+      if (!f) byKey.set(key2, f = { rule: (_b = i.rule) != null ? _b : ruleOf(i.message), severity: i.severity, message: i.message, fix: i.fix, layers: [], generic });
       if (i.nodeId && !f.layers.some((l) => l.id === i.nodeId)) f.layers.push({ id: i.nodeId, name: (_c = i.nodeName) != null ? _c : "" });
     }
     const order = (f) => f.severity === "warning" ? 0 : 1;
@@ -8634,9 +8636,9 @@ ${body}
             "info"
           );
         }
-        const key = `${role}:${(isGenericName(n.name) ? text : n.name).toLowerCase()}`;
-        if (!namesByRole.has(key)) namesByRole.set(key, []);
-        namesByRole.get(key).push(n);
+        const key2 = `${role}:${(isGenericName(n.name) ? text : n.name).toLowerCase()}`;
+        if (!namesByRole.has(key2)) namesByRole.set(key2, []);
+        namesByRole.get(key2).push(n);
       }
       if (role === "container" || role === "skip") {
         const kids = n.children;
@@ -8648,8 +8650,8 @@ ${body}
       }
     };
     walk2(root, null);
-    for (const [key, nodes] of namesByRole) {
-      if (nodes.length < 2 || key.endsWith(":")) continue;
+    for (const [key2, nodes] of namesByRole) {
+      if (nodes.length < 2 || key2.endsWith(":")) continue;
       const sig = new Set(nodes.map(signature));
       if (sig.size === 1) continue;
       const first = nodes[0];
@@ -8658,7 +8660,7 @@ ${body}
         add(
           "duplicate-name",
           n,
-          `${nodes.length} different ${ROLE_NAME[key.split(":")[0]]}s are called "${label2}", so their controls get numbered names.`,
+          `${nodes.length} different ${ROLE_NAME[key2.split(":")[0]]}s are called "${label2}", so their controls get numbered names.`,
           "Give each one its own name in Figma.",
           "info"
         );

@@ -816,10 +816,10 @@ function findSelectionGroups(kids, nameVar) {
       const keys = /* @__PURE__ */ new Set();
       const keyOf = (k, i) => {
         const t = textDescendants(k)[0]?.text?.characters.trim().replace(/\s+/g, " ").slice(0, 40);
-        let key = t || `${k.name} ${i + 1}`;
-        if (keys.has(key)) key = `${key} ${i + 1}`;
-        keys.add(key);
-        return key;
+        let key2 = t || `${k.name} ${i + 1}`;
+        if (keys.has(key2)) key2 = `${key2} ${i + 1}`;
+        keys.add(key2);
+        return key2;
       };
       const itemKeys = g.map(keyOf);
       const defaultKey = itemKeys[g.indexOf(sel[0])];
@@ -1248,8 +1248,8 @@ var Converter = class {
   }
   warn(msg, n, fix, severity = "warning") {
     this.warnings.add(msg);
-    const key = msg + "\0" + (n?.id ?? "");
-    if (!this.issues.has(key)) this.issues.set(key, { message: msg, fix, severity, nodeId: n?.id, nodeName: n?.name });
+    const key2 = msg + "\0" + (n?.id ?? "");
+    if (!this.issues.has(key2)) this.issues.set(key2, { message: msg, fix, severity, nodeId: n?.id, nodeName: n?.name });
   }
   /** Effects and blending that Power Apps cannot draw. */
   effectWarnings(n, role) {
@@ -1572,14 +1572,14 @@ var Converter = class {
     const fields = /* @__PURE__ */ new Map();
     const bind = /* @__PURE__ */ new Map();
     const usedProp = /* @__PURE__ */ new Set(["variant", "width", "height", "fill", "x", "y", "visible"]);
-    const field = (key, kind, want, dflt) => {
-      let f = fields.get(key);
+    const field = (key2, kind, want, dflt) => {
+      let f = fields.get(key2);
       if (!f) {
         let nm = pascal(want, "Value");
         for (let i = 2; usedProp.has(nm.toLowerCase()); i++) nm = pascal(want, "Value") + i;
         usedProp.add(nm.toLowerCase());
         f = { name: nm, kind, default: dflt, values: /* @__PURE__ */ new Map() };
-        fields.set(key, f);
+        fields.set(key2, f);
       }
       return f;
     };
@@ -1596,15 +1596,15 @@ var Converter = class {
         const twin = (i) => i.m.get(sid(d.id));
         const label2 = GENERIC2.test(d.name.trim()) ? "" : d.name;
         if (d.type === "TEXT" && d.text) {
-          const key = d.propRefs?.characters ? "p:" + d.propRefs.characters : "t:" + (label2 || sid(d.id));
-          const f = field(key, "text", d.propRefs?.characters ?? (label2 || "Text"), fxString2(applyCase(d.text.characters, d.text.style.textCase)));
-          if (d.propRefs?.characters) differs.add(key);
+          const key2 = d.propRefs?.characters ? "p:" + d.propRefs.characters : "t:" + (label2 || sid(d.id));
+          const f = field(key2, "text", d.propRefs?.characters ?? (label2 || "Text"), fxString2(applyCase(d.text.characters, d.text.style.textCase)));
+          if (d.propRefs?.characters) differs.add(key2);
           for (const x of maps) {
             const t = twin(x);
             if (!t?.text) continue;
             const v = fxString2(applyCase(t.text.characters, t.text.style.textCase));
             f.values.set(x.i.id, v);
-            if (v !== f.default) differs.add(key);
+            if (v !== f.default) differs.add(key2);
           }
           bind.set(d.id, `${defName}.${f.name}`);
           const ck = vk0 + "c:" + (label2 || sid(d.id));
@@ -1634,28 +1634,28 @@ var Converter = class {
           }
         } else if (!isRoot && classify({ ...d, visible: true }, this.o) === "vector") {
           const src = this.assets.nodes.get(d.id);
-          const key = vk0 + "i:" + (label2 || sid(d.id));
-          const f = field(key, "image", (label2 || "Icon") + " image", src ? this.img(src, d.name) : "SampleImage");
+          const key2 = vk0 + "i:" + (label2 || sid(d.id));
+          const f = field(key2, "image", (label2 || "Icon") + " image", src ? this.img(src, d.name) : '""');
           for (const x of maps) {
             const t = twin(x);
             const a = t && this.assets.nodes.get(t.id);
             if (!a) continue;
             const v = this.img(a, t.name);
             f.values.set(x.i.id, v);
-            if (v !== f.default) differs.add(key);
+            if (v !== f.default) differs.add(key2);
           }
           bind.set(d.id, `${defName}.${f.name}`);
         } else if (!isRoot || d.fills.length) {
           const fill = lookFill(d);
           if (fill !== null) {
-            const key = vk0 + "f:" + (isRoot ? "@root" : label2 || sid(d.id));
-            const f = field(key, "fill", isRoot ? "Background" : (label2 || "Shape") + " fill", fill);
+            const key2 = vk0 + "f:" + (isRoot ? "@root" : label2 || sid(d.id));
+            const f = field(key2, "fill", isRoot ? "Background" : (label2 || "Shape") + " fill", fill);
             for (const x of maps) {
               const t = twin(x);
               const v = t ? lookFill(t) : null;
               if (v === null) continue;
               f.values.set(x.i.id, v);
-              if (v !== f.default) differs.add(key);
+              if (v !== f.default) differs.add(key2);
             }
             bind.set(d.id + "#fill", `${defName}.${f.name}`);
           }
@@ -2045,13 +2045,14 @@ var Converter = class {
     return { name: this.makeName("lin", n, "Divider"), control: CONTROL.rect, props: p, children: [] };
   }
   imageProps(p, n, src, position) {
-    if (src) p.Image = this.img(src, n.name);
-    else {
-      p.Image = "SampleImage";
-      this.warn(`"${n.name}": the image could not be exported, so a sample image stands in.`, n, "Check that the image shows in Figma, then convert again.");
-    }
     p.ImagePosition = position;
     p.Fill = "RGBA(0, 0, 0, 0)";
+    if (src) p.Image = this.img(src, n.name);
+    else {
+      p.Image = '""';
+      p.Fill = "RGBA(229, 231, 235, 1)";
+      this.warn(`"${n.name}": the image could not be exported, so a grey box stands in.`, n, "Check that the image shows in Figma, then convert again.");
+    }
   }
   imageFill(n, place, op, bind) {
     this.count("image");
@@ -2105,7 +2106,7 @@ var Converter = class {
     const layers = [];
     const full = (c) => {
       Object.assign(c.props, { X: "0", Y: "0", Width: "Parent.Width", Height: "Parent.Height" });
-      for (const key of ["LayoutMinWidth", "LayoutMinHeight", "FillPortions", "AlignInContainer"]) delete c.props[key];
+      for (const key2 of ["LayoutMinWidth", "LayoutMinHeight", "FillPortions", "AlignInContainer"]) delete c.props[key2];
       return c;
     };
     for (const f of n.fills.slice(k)) {
@@ -2770,14 +2771,16 @@ function controlName(prefix, n, fallback = "") {
 // src/core/yaml.ts
 var pad = (n) => " ".repeat(n);
 var yamlText = (s) => s.replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ufeff]/g, "");
-function formula(key, expr, indent) {
+var yamlString = (s) => JSON.stringify(yamlText(s));
+var key = (k) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) ? k : yamlString(k);
+function formula(k, expr, indent) {
   expr = yamlText(expr);
   const v = "=" + expr;
-  const unsafe = /[:#{}[\]]|\n|^\s|\s$|^[|>]/.test(expr);
-  if (!unsafe) return `${pad(indent)}${key}: ${v}
+  const unsafe = /[^\x20-\x7e]|[:#{}[\]]|^\s|\s$|^[|>]/.test(expr);
+  if (!unsafe) return `${pad(indent)}${key(k)}: ${v}
 `;
   const lines = v.split("\n").map((l) => pad(indent + 2) + l);
-  return `${pad(indent)}${key}: |-
+  return `${pad(indent)}${key(k)}: |-
 ${lines.join("\n")}
 `;
 }
@@ -2788,14 +2791,14 @@ function props(p, indent) {
 ` + keys.map((k) => formula(k, p[k], indent + 2)).join("");
 }
 function controlYaml(c, indent) {
-  let out = `${pad(indent)}- ${c.name}:
+  let out = `${pad(indent)}- ${key(c.name)}:
 `;
   const inner = indent + 4;
   out += `${pad(inner)}Control: ${c.control}
 `;
-  if (c.componentName) out += `${pad(inner)}ComponentName: ${c.componentName}
+  if (c.componentName) out += `${pad(inner)}ComponentName: ${key(c.componentName)}
 `;
-  else if (c.variant) out += `${pad(inner)}Variant: ${c.variant}
+  else if (c.variant) out += `${pad(inner)}Variant: ${key(c.variant)}
 `;
   out += props(c.props, inner);
   if (c.children.length) {
@@ -2805,10 +2808,9 @@ function controlYaml(c, indent) {
   }
   return out;
 }
-var yamlString = (s) => JSON.stringify(yamlText(s));
 function componentDefYaml(d, indent = 2) {
   const i = indent;
-  let out = `${pad(i)}${d.name}:
+  let out = `${pad(i)}${key(d.name)}:
 `;
   out += `${pad(i + 2)}DefinitionType: CanvasComponent
 `;
@@ -2820,7 +2822,7 @@ function componentDefYaml(d, indent = 2) {
     out += `${pad(i + 2)}CustomProperties:
 `;
     for (const p of d.customProps) {
-      out += `${pad(i + 4)}${p.name}:
+      out += `${pad(i + 4)}${key(p.name)}:
 `;
       out += `${pad(i + 6)}PropertyKind: Input
 `;
@@ -2855,7 +2857,7 @@ function toYaml(r, withHeader = true) {
   }
   out += componentsYaml([r]);
   out += `Screens:
-  ${r.name}:
+  ${key(r.name)}:
 `;
   out += props(r.screenProps, 4);
   if (r.controls.length) {
@@ -2868,7 +2870,7 @@ function toYaml(r, withHeader = true) {
 function screensYaml(results) {
   let out = componentsYaml(results) + "Screens:\n";
   for (const r of results) {
-    out += `  ${r.name}:
+    out += `  ${key(r.name)}:
 ` + props(r.screenProps, 4);
     if (r.controls.length) {
       out += `    Children:
@@ -8446,9 +8448,9 @@ function groupIssues(issues) {
   const byKey = /* @__PURE__ */ new Map();
   for (const i of issues) {
     const generic = sentence(i.message.replace(/^"[^"]*": /, ""));
-    const key = (i.rule ?? "") + "|" + generic;
-    let f = byKey.get(key);
-    if (!f) byKey.set(key, f = { rule: i.rule ?? ruleOf(i.message), severity: i.severity, message: i.message, fix: i.fix, layers: [], generic });
+    const key2 = (i.rule ?? "") + "|" + generic;
+    let f = byKey.get(key2);
+    if (!f) byKey.set(key2, f = { rule: i.rule ?? ruleOf(i.message), severity: i.severity, message: i.message, fix: i.fix, layers: [], generic });
     if (i.nodeId && !f.layers.some((l) => l.id === i.nodeId)) f.layers.push({ id: i.nodeId, name: i.nodeName ?? "" });
   }
   const order = (f) => f.severity === "warning" ? 0 : 1;
@@ -8512,9 +8514,9 @@ function designerChecks(root, o, imageSizes) {
           "info"
         );
       }
-      const key = `${role}:${(isGenericName(n.name) ? text : n.name).toLowerCase()}`;
-      if (!namesByRole.has(key)) namesByRole.set(key, []);
-      namesByRole.get(key).push(n);
+      const key2 = `${role}:${(isGenericName(n.name) ? text : n.name).toLowerCase()}`;
+      if (!namesByRole.has(key2)) namesByRole.set(key2, []);
+      namesByRole.get(key2).push(n);
     }
     if (role === "container" || role === "skip") {
       const kids = n.children;
@@ -8526,8 +8528,8 @@ function designerChecks(root, o, imageSizes) {
     }
   };
   walk2(root, null);
-  for (const [key, nodes] of namesByRole) {
-    if (nodes.length < 2 || key.endsWith(":")) continue;
+  for (const [key2, nodes] of namesByRole) {
+    if (nodes.length < 2 || key2.endsWith(":")) continue;
     const sig = new Set(nodes.map(signature));
     if (sig.size === 1) continue;
     const first = nodes[0];
@@ -8536,7 +8538,7 @@ function designerChecks(root, o, imageSizes) {
       add(
         "duplicate-name",
         n,
-        `${nodes.length} different ${ROLE_NAME[key.split(":")[0]]}s are called "${label2}", so their controls get numbered names.`,
+        `${nodes.length} different ${ROLE_NAME[key2.split(":")[0]]}s are called "${label2}", so their controls get numbered names.`,
         "Give each one its own name in Figma.",
         "info"
       );
@@ -8736,9 +8738,9 @@ function args(argv) {
 }
 function parseFigmaUrl(s) {
   const m = s.match(/figma\.com\/(?:file|design|proto|board)\/([A-Za-z0-9]+)/);
-  const key = m ? m[1] : s;
+  const key2 = m ? m[1] : s;
   const n = s.match(/[?&]node-id=([^&]+)/);
-  return { key, nodeId: n ? decodeURIComponent(n[1]).replace("-", ":") : null };
+  return { key: key2, nodeId: n ? decodeURIComponent(n[1]).replace("-", ":") : null };
 }
 async function api(path, token) {
   const res = await fetch(`https://api.figma.com${path}`, { headers: { "X-Figma-Token": token } });
@@ -8759,23 +8761,23 @@ async function main() {
   const token = a.token || process.env.FIGMA_TOKEN || "";
   const offline = typeof a.input === "string";
   if (!offline && !token) throw new Error("Set FIGMA_TOKEN or pass --token (Figma > Settings > Security > Personal access tokens).");
-  const { key, nodeId } = offline ? { key: "", nodeId: null } : parseFigmaUrl(pos[0]);
+  const { key: key2, nodeId } = offline ? { key: "", nodeId: null } : parseFigmaUrl(pos[0]);
   let file;
   if (offline) file = JSON.parse(readFileSync(a.input, "utf8"));
   else if (nodeId) {
     console.error(`Fetching node ${nodeId}\u2026`);
-    const r = await api(`/v1/files/${key}/nodes?ids=${encodeURIComponent(nodeId)}&geometry=paths`, token);
+    const r = await api(`/v1/files/${key2}/nodes?ids=${encodeURIComponent(nodeId)}&geometry=paths`, token);
     const entry = r.nodes[nodeId];
     if (!entry) throw new Error(`Node ${nodeId} not found`);
     file = { document: { children: [{ name: "Selection", children: [entry.document] }] }, components: entry.components, componentSets: entry.componentSets };
     try {
-      const shallow = await api(`/v1/files/${key}?depth=2`, token);
+      const shallow = await api(`/v1/files/${key2}?depth=2`, token);
       file.frameNames = frameNameMap(shallow);
     } catch {
     }
   } else {
     console.error("Fetching file\u2026");
-    file = await api(`/v1/files/${key}?geometry=paths`, token);
+    file = await api(`/v1/files/${key2}?geometry=paths`, token);
   }
   file.frameNames ??= frameNameMap(file);
   let variablesMeta = null;
@@ -8786,7 +8788,7 @@ async function main() {
     } else if (offline) variablesMeta = file.variables ?? null;
     else {
       try {
-        variablesMeta = (await api(`/v1/files/${key}/variables/local`, token)).meta;
+        variablesMeta = (await api(`/v1/files/${key2}/variables/local`, token)).meta;
       } catch (e) {
         console.error(`! Variables not read (${e.message.slice(0, 80)}). The Figma variables API needs an Enterprise plan;`);
         console.error("  use the Figma plugin for App.Formulas, or pass --variables with an exported file. Bound values are written as literals.");
@@ -8849,7 +8851,7 @@ async function main() {
       const svgs = plan.svgNodes.filter((id) => !assets.nodes.has(id));
       for (let i = 0; i < svgs.length; i += 50) {
         const ids = svgs.slice(i, i + 50);
-        const r = await api(`/v1/images/${key}?ids=${encodeURIComponent(ids.join(","))}&format=svg&svg_outline_text=true&svg_include_id=false`, token);
+        const r = await api(`/v1/images/${key2}?ids=${encodeURIComponent(ids.join(","))}&format=svg&svg_outline_text=true&svg_include_id=false`, token);
         await Promise.all(
           Object.entries(r.images).map(async ([id, url]) => {
             if (url) assets.nodes.set(id, dataUri(await download(url), "image/svg+xml"));
@@ -8858,7 +8860,7 @@ async function main() {
       }
       const refs2 = plan.imageRefs.filter((ref) => !assets.imageFills.has(ref));
       if (refs2.length) {
-        fillUrls ??= (await api(`/v1/files/${key}/images`, token)).meta.images;
+        fillUrls ??= (await api(`/v1/files/${key2}/images`, token)).meta.images;
         await Promise.all(
           refs2.map(async (ref) => {
             const url = fillUrls[ref];

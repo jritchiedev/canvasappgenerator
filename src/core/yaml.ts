@@ -10,14 +10,21 @@ const pad = (n: number) => ' '.repeat(n);
 export const yamlText = (s: string) =>
   s.replace(/\r\n?|[\u0085\u2028\u2029]/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ufeff]/g, '');
 
+const yamlString = (s: string) => JSON.stringify(yamlText(s));
+
+/** A name (control, screen, component, property): written as is when it is a plain identifier, else quoted. */
+const key = (k: string) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(k) ? k : yamlString(k));
+
 /** Formula value: plain `=expr` when safe, otherwise a `|-` block so the YAML parser never sees `: `, `#` or braces. */
-function formula(key: string, expr: string, indent: number): string {
+function formula(k: string, expr: string, indent: number): string {
   expr = yamlText(expr);
   const v = '=' + expr;
-  const unsafe = /[:#{}[\]]|\n|^\s|\s$|^[|>]/.test(expr);
-  if (!unsafe) return `${pad(indent)}${key}: ${v}\n`;
+  // Plain only for printable ASCII with nothing YAML could read as structure; everything else goes in a
+  // |- block, which YAML never reinterprets (its only special character, the line break, is normalised above).
+  const unsafe = /[^\x20-\x7e]|[:#{}[\]]|^\s|\s$|^[|>]/.test(expr);
+  if (!unsafe) return `${pad(indent)}${key(k)}: ${v}\n`;
   const lines = v.split('\n').map((l) => pad(indent + 2) + l);
-  return `${pad(indent)}${key}: |-\n${lines.join('\n')}\n`;
+  return `${pad(indent)}${key(k)}: |-\n${lines.join('\n')}\n`;
 }
 
 function props(p: Record<string, string>, indent: number): string {
@@ -27,11 +34,11 @@ function props(p: Record<string, string>, indent: number): string {
 }
 
 export function controlYaml(c: Control, indent: number): string {
-  let out = `${pad(indent)}- ${c.name}:\n`;
+  let out = `${pad(indent)}- ${key(c.name)}:\n`;
   const inner = indent + 4;
   out += `${pad(inner)}Control: ${c.control}\n`;
-  if (c.componentName) out += `${pad(inner)}ComponentName: ${c.componentName}\n`;
-  else if (c.variant) out += `${pad(inner)}Variant: ${c.variant}\n`;
+  if (c.componentName) out += `${pad(inner)}ComponentName: ${key(c.componentName)}\n`;
+  else if (c.variant) out += `${pad(inner)}Variant: ${key(c.variant)}\n`;
   out += props(c.props, inner);
   if (c.children.length) {
     out += `${pad(inner)}Children:\n`;
@@ -40,12 +47,11 @@ export function controlYaml(c: Control, indent: number): string {
   return out;
 }
 
-const yamlString = (s: string) => JSON.stringify(yamlText(s));
 
 /** One canvas component definition, as an entry of the ComponentDefinitions map. */
 export function componentDefYaml(d: ComponentDef, indent = 2): string {
   const i = indent;
-  let out = `${pad(i)}${d.name}:\n`;
+  let out = `${pad(i)}${key(d.name)}:\n`;
   out += `${pad(i + 2)}DefinitionType: CanvasComponent\n`;
   out += `${pad(i + 2)}Description: ${yamlString(d.description)}\n`;
   // Lets the component read App.Formulas (Figma variables) and app colors.
@@ -53,7 +59,7 @@ export function componentDefYaml(d: ComponentDef, indent = 2): string {
   if (d.customProps.length) {
     out += `${pad(i + 2)}CustomProperties:\n`;
     for (const p of d.customProps) {
-      out += `${pad(i + 4)}${p.name}:\n`;
+      out += `${pad(i + 4)}${key(p.name)}:\n`;
       out += `${pad(i + 6)}PropertyKind: Input\n`;
       if (p.description) out += `${pad(i + 6)}Description: ${yamlString(p.description)}\n`;
       out += `${pad(i + 6)}DataType: ${p.dataType}\n`;
@@ -87,7 +93,7 @@ export function toYaml(r: ScreenResult, withHeader = true): string {
     return out;
   }
   out += componentsYaml([r]);
-  out += `Screens:\n  ${r.name}:\n`;
+  out += `Screens:\n  ${key(r.name)}:\n`;
   out += props(r.screenProps, 4);
   if (r.controls.length) {
     out += `    Children:\n`;
@@ -100,7 +106,7 @@ export function toYaml(r: ScreenResult, withHeader = true): string {
 export function screensYaml(results: ScreenResult[]): string {
   let out = componentsYaml(results) + 'Screens:\n';
   for (const r of results) {
-    out += `  ${r.name}:\n` + props(r.screenProps, 4);
+    out += `  ${key(r.name)}:\n` + props(r.screenProps, 4);
     if (r.controls.length) {
       out += `    Children:\n`;
       for (const c of r.controls) out += controlYaml(c, 6);
