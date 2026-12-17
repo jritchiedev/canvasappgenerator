@@ -2,7 +2,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { themeOnStart, fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, designCheck, dataChecklist, type Finding, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta, contextFromRest, contextAssetRoots, pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, layoutSummary, SIZE_PRESETS, type AppLayout, appSettingsProps, appSettingsSteps, hexToRgba, cleanLocale, type AppSettings, parseLinks, addListSteps, type SpLinks } from '../core';
+import { themeOnStart, fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, designCheck, dataChecklist, type Finding, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta, contextFromRest, contextAssetRoots, pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, layoutSummary, SIZE_PRESETS, type AppLayout, appSettingsProps, appSettingsSteps, hexToRgba, cleanLocale, type AppSettings, parseLinks, addListSteps, type SpLinks, buildSolution, solutionPlan, solutionErrors, solutionSteps, deploymentSettings, type SolutionInfo } from '../core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
@@ -68,6 +68,13 @@ Options
   --sharepoint <file>  Link {Source} names in Figma to SharePoint lists (a JSON file, see README:
                        [{"source": "Orders", "list": "Order Requests", "fields": {"Status": "choice"}}]).
                        Galleries then read the list; add each list once in Studio (Data > Add data)
+  --solution           Also write a Power Platform solution (.zip) holding the app, with an environment
+                       variable per SharePoint site and list, connection references, and
+                       deploymentSettings.<dev|test|prod>.json for pac solution import
+  --solution-name <n>  Solution unique name (default: the app name without spaces)
+  --solution-version <v>  Solution version, e.g. 1.0.0.0
+  --publisher <name>   Solution publisher unique name (default FigmaToPowerApps); use your own
+  --prefix <prefix>    Publisher customization prefix, 2 to 8 letters (default fig)
   --no-theme-switch    Keep variable modes fixed instead of following gblThemeMode at run time
   --no-accessibility   Skip screen reader labels, keyboard focus and contrast checks
   --check              Design check only: list what will not convert the way it looks in Figma,
@@ -97,7 +104,7 @@ function args(argv: string[]) {
     if (v.startsWith('--')) {
       const k = v.slice(2);
       const next = argv[i + 1];
-      if (['token', 'frames', 'page', 'out', 'output', 'font-scale', 'input', 'images', 'variables', 'formulas', 'responsive', 'app-name', 'device', 'fit', 'size', 'orientation', 'lock-orientation', 'description', 'app-color', 'locale', 'sharepoint'].includes(k) && next !== undefined) {
+      if (['token', 'frames', 'page', 'out', 'output', 'font-scale', 'input', 'images', 'variables', 'formulas', 'responsive', 'app-name', 'device', 'fit', 'size', 'orientation', 'lock-orientation', 'description', 'app-color', 'locale', 'sharepoint', 'solution-name', 'publisher', 'prefix', 'solution-version'].includes(k) && next !== undefined) {
         a[k] = next;
         i++;
       } else a[k] = true;
@@ -323,6 +330,25 @@ async function main() {
     appFile = join(out, appName.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.msapp');
     writeFileSync(appFile, buildMsapp({ appName, screens: results, formulas, layout, settings }));
     console.error(`✓ whole app -> ${appFile} (Power Apps: Apps > Import app > From file)`);
+  }
+  if (a.solution) {
+    if (o.output !== 'screen' || o.imageMode === 'media') throw new Error('--solution needs Screen output with embedded images (the default).');
+    const appName = String(a['app-name'] || file.name || 'Figma app').slice(0, 60);
+    const info: SolutionInfo = {
+      ...(a['solution-name'] ? { uniqueName: String(a['solution-name']) } : {}),
+      ...(a['solution-version'] ? { version: String(a['solution-version']) } : {}),
+      ...(a.publisher || a.prefix ? { publisher: { uniqueName: String(a.publisher || 'FigmaToPowerApps'), prefix: String(a.prefix || 'fig') } } : {}),
+    };
+    const errs = solutionErrors(info);
+    if (errs.length) throw new Error(`--solution:\n  ${errs.join('\n  ')}`);
+    const usedLists = sharePoint.filter((l) => results.some((r) => r.data?.some((d) => d.linked && d.source?.toLowerCase() === l.source.toLowerCase())));
+    const so = { app: { appName, screens: results, formulas, layout, settings }, solution: info, sharePoint: usedLists };
+    const plan = solutionPlan(so);
+    const zipName = `${plan.uniqueName}_${plan.version.replace(/\./g, '_')}.zip`;
+    writeFileSync(join(out, zipName), buildSolution(so));
+    for (const env of ['dev', 'test', 'prod']) writeFileSync(join(out, `deploymentSettings.${env}.json`), JSON.stringify(deploymentSettings(plan), null, 2) + '\n');
+    console.error(`✓ solution -> ${join(out, zipName)} (environment variables: ${plan.envVars.length}, connection references: ${plan.connectionRefs.length}; settings per environment in deploymentSettings.*.json)`);
+    report.push('## Solution', '', ...solutionSteps(plan, zipName).map((t, i) => `${i + 1}. ${t}`), '');
   }
   if (media.size) {
     mkdirSync(join(out, 'media'), { recursive: true });

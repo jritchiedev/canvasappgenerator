@@ -192,7 +192,11 @@ What you get:
 
 How to try it: in the web page, name a list frame `{Orders}` with `{Orders.Title}` layers in its row and a text input named Search, link Orders to one of your SharePoint lists under Settings, convert with **Whole app**, import the `.msapp`, and add the list as above. Type in the search box in Preview to see the filter and the empty message.
 
-Not yet: image and attachment columns, saving back to the list (forms), sort, and lists in other environments (solutions and environment variables) are later phases.
+Not yet: image and attachment columns, saving back to the list (forms), sort, are later phases. For lists in other environments, see the next section.
+
+## Dev, test and prod: solutions
+
+`--solution` (command line) or **Download solution** (web page, under the app download) puts the app in a Power Platform solution `.zip`, with an environment variable for each SharePoint site and list, a connection reference for SharePoint, and a `deploymentSettings.json` for `pac solution import --settings-file`. Import it with **Solutions > Import solution**: the wizard asks for the connection and shows each variable as a site or list picker. Set your own publisher with `--publisher Contoso --prefix con`. Details, naming and a pipeline example: [docs/SOLUTIONS.md](docs/SOLUTIONS.md).
 
 ## Light and dark theme at run time
 

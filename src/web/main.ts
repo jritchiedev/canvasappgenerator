@@ -562,6 +562,10 @@ function renderReview() {
   if (o.app && settings.app) {
     steps.append(h('li', {}, h('span', {}, 'Download the app, then in Power Apps choose Apps > Import app > From file.'),
       h('button', { class: 'btn primary', type: 'button', onclick: downloadApp }, 'Download app')));
+    if (o.solution)
+      steps.append(h('li', {}, h('span', {}, 'Moving it between dev, test and prod? Download it as a solution (Solutions > Import solution), with its environment variables and deployment settings.'),
+        h('button', { class: 'btn', type: 'button', onclick: downloadSolution }, 'Download solution'),
+        h('button', { class: 'btn', type: 'button', onclick: downloadSolutionSettings }, 'Settings file')));
     steps.append(h('li', {}, h('span', { class: 'muted' }, 'Prefer to paste into an app you already have? Use the files below.')));
   }
   o.steps.forEach((s, i) => {
@@ -693,6 +697,12 @@ async function copyText(text: string) {
 
 function downloadApp() {
   if (output?.app) save(new Blob([output.app.bytes as BlobPart], { type: 'application/octet-stream' }), `${output.app.name}.msapp`);
+}
+function downloadSolution() {
+  if (output?.solution) save(new Blob([output.solution.bytes as BlobPart], { type: 'application/zip' }), `${output.solution.name}.zip`);
+}
+function downloadSolutionSettings() {
+  if (output?.solution) save(new Blob([output.solution.settings], { type: 'application/json' }), 'deploymentSettings.json');
 }
 function downloadImages() {
   if (output?.media.length) save(zip(output.media.map((m) => ({ name: m.fileName, data: bytesOf(m.dataUri) }))), 'powerapps-images.zip');
