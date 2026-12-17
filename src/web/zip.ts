@@ -1,4 +1,3 @@
-// Minimal ZIP writer (stored, no compression), shared by the web page and the site build.
 
 const crcTable = (() => {
   const t = new Uint32Array(256);

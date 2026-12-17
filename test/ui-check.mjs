@@ -23,7 +23,7 @@ await pg.click('#output button[data-v=screen]');
 await pg.evaluate(() => { document.querySelector('details.merge').open = true; window.postMessage({ pluginMessage: { type: 'result', yaml: 'Screens:\n  LightHomeScreen:\n', formulas: 'ColorPrimary = RGBA(37, 99, 235, 1); // fig:V:1\n', formulaNote: 'App.Formulas merged with earlier conversions: 1 added, 0 updated. Replace all of App.Formulas with it.', appYaml: 'App:\n', media: [], warnings: [], stats: { container: 30, label: 40 }, frames: [{ name: 'LightHomeScreen', width: 393, height: 883 }, { name: 'DarkHomeScreen', width: 393, height: 883 }, { name: 'DetailsScreen', width: 393, height: 883 }], fileName: 'Screens.pa.yaml' } }, '*'); });
 await pg.waitForTimeout(200);
 const steps = await pg.textContent('#meta');
-if (!/all 3 screens arrive at once/.test(steps) || !/1 added/.test(steps)) { console.log('FAIL multi-screen meta: ' + steps); process.exit(1); }
+if (!/All 3 screens arrive together/.test(steps) || !/1 added/.test(steps)) { console.log('FAIL multi-screen meta: ' + steps); process.exit(1); }
 await pg.screenshot({ path: (process.argv[2] ?? '/tmp/claude-0/ui.png').replace(/\.png$/, '-multi.png') });
 console.log('multi-screen meta ok');
 await b.close();
