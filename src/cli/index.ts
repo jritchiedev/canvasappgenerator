@@ -65,9 +65,10 @@ Options
   --report-errors      App.OnError records unhandled errors with Trace (Monitor, Application
                        Insights) and shows a plain message
   --confirm-exit       Ask before the user leaves the app
-  --sharepoint <file>  Link {Source} names in Figma to SharePoint lists (a JSON file, see README:
+  --sharepoint <file>  Link {Source} names in Figma to SharePoint lists or Dataverse tables (JSON, see README:
                        [{"source": "Orders", "list": "Order Requests", "fields": {"Status": "choice"}}]).
-                       Galleries then read the list; add each list once in Studio (Data > Add data)
+                       Add "kind": "dataverse" and "table" for a Dataverse table. Galleries then read
+                       the data; add each list or table once in Studio (Data > Add data)
   --solution           Also write a Power Platform solution (.zip) holding the app, with an environment
                        variable per SharePoint site and list, connection references, and
                        deploymentSettings.<dev|test|prod>.json for pac solution import

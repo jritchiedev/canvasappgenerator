@@ -113,6 +113,12 @@ test('two sites get two site variables; lists without a site use the first', () 
   ]);
 });
 
+test('Dataverse tables need no variables or SharePoint connection', () => {
+  const pl = core.solutionPlan({ app, sharePoint: [{ source: 'Accounts', kind: 'dataverse', list: 'Accounts' }, { source: 'Orders', site: 'https://contoso.sharepoint.com/sites/Team' }] });
+  assert.deepEqual(pl.envVars.map((v) => v.schemaName), ['fig_OrderTrackerSite', 'fig_OrdersList']);
+  assert.equal(core.solutionPlan({ app, sharePoint: [{ source: 'Accounts', kind: 'dataverse' }] }).connectionRefs.length, 0);
+});
+
 test('an app with no data is a solution with just the app', () => {
   const f = text({ app });
   assert.deepEqual(Object.keys(f).filter((n) => !n.startsWith('CanvasApps/')), ['[Content_Types].xml', 'solution.xml', 'customizations.xml']);

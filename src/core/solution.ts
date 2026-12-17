@@ -172,7 +172,8 @@ export function solutionPlan(o: SolutionOptions): SolutionPlan {
     return n;
   };
 
-  const links = o.sharePoint ?? [];
+  // Dataverse tables live in the environment itself, so only SharePoint lists need variables.
+  const links = (o.sharePoint ?? []).filter((l) => (l.kind ?? 'sharepoint') === 'sharepoint');
   if (links.length) {
     const api = `/providers/microsoft.powerapps/apis/${SHAREPOINT_CONNECTOR}`;
     const sites = [...new Set(links.map((l) => l.site ?? ''))];
