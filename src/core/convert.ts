@@ -128,7 +128,9 @@ export interface Control {
   /** What the control stands for when the classic one is only an approximation (a spinner drawn as a
    *  picture, a progress bar drawn as two boxes), so the modern pass can swap in the real control.
    *  Never written to YAML. */
-  hint?: 'spinner' | 'progress';
+  hint?: 'spinner' | 'progress' | 'attachments';
+  /** With hint 'attachments': the design's words, for the empty attachments box. */
+  hintText?: string;
 }
 
 /** A converter warning tied to the layer it is about, for the design check and its select-layer links. */
@@ -201,6 +203,16 @@ export const CONTROL = {
   timer: 'Timer@2.1.1',
   listbox: 'ListBox@2.2.0',
   richeditor: 'RichTextEditor@2.7.1',
+  camera: 'Camera@2.4.0',
+  barcode: 'BarcodeReader@1.0.25',
+  pen: 'PenInput@2.3.0',
+  addmedia: 'AddMedia@2.2.1',
+  audio: 'Audio@2.3.1',
+  video: 'Video@2.4.2',
+  microphone: 'Microphone@2.2.0',
+  pdf: 'PDFViewer@2.5.0',
+  map: 'Map@1.8.27',
+  address: 'AddressInput@1.3.21',
 };
 
 export const CANVAS_COMPONENT = 'CanvasComponent';
@@ -1099,6 +1111,29 @@ export class Converter {
         this.count('number');
         return c;
       }
+      case 'camera':
+      case 'pen':
+      case 'audio':
+      case 'video':
+      case 'microphone':
+      case 'pdf':
+      case 'map':
+        return this.mediaControl(role, n, place, eff);
+      case 'barcode':
+        return this.barcode(n, place, eff);
+      case 'address':
+        return this.addressInput(n, place, eff);
+      case 'addpicture':
+        return this.addPicture(n, place, eff);
+      case 'attachments': {
+        // Classic attachments only exist inside forms, so the classic app keeps the drawing; the
+        // modern pass swaps it for the Fluent attachments control.
+        this.count('attachments');
+        const c = n.children.length ? this.container(n, place, eff, bind) : this.shape(n, place, eff, bind);
+        c.hint = 'attachments';
+        c.hintText = textDescendants(n).map((t) => t.text!.characters.trim()).filter(Boolean)[0];
+        return c;
+      }
       default:
         return this.container(n, place, eff, bind);
     }
@@ -1939,6 +1974,123 @@ export class Converter {
     const first = texts[0];
     p.ItemPaddingLeft = num(Math.max(0, this.offsetIn(n, first).x));
     return { name: this.makeName('lst', n, 'ListBox'), control: CONTROL.listbox, props: p, children: [] };
+  }
+
+  // ----- media and capture controls (Phase 6, part 2) -----
+  // Property lists checked against Studio by pasting each control: these controls take fewer
+  // properties than the classic ones (no corner radii on most, no AccessibleLabel on PDF and map).
+
+  /** Box-shaped media controls that fill the layer: camera, pen input, audio, video, microphone,
+   *  PDF viewer and map. Their content (a stream, a recording, a document) comes at run time. */
+  private mediaControl(role: 'camera' | 'pen' | 'audio' | 'video' | 'microphone' | 'pdf' | 'map', n: IRNode, place: Placement, op: number): Control {
+    this.count(role);
+    const p: Record<string, string> = {};
+    this.place(p, n, place);
+    this.border(p, n, op);
+    const bg = this.solidFill(n, op);
+    if (role === 'pen' || role === 'video' || role === 'microphone' || role === 'audio' || role === 'pdf') {
+      if (bg) p.Fill = bg;
+    }
+    if (role === 'pen') {
+      // Ink in the colour of the design's hint text, if any ("Sign here" in grey stays the pen colour).
+      const t = textDescendants(n)[0];
+      p.Color = t ? rgba(t.text!.style.color, op) : 'RGBA(0, 0, 0, 1)';
+      p.Mode = 'PenMode.Draw';
+    }
+    if (role === 'microphone') {
+      const t = textDescendants(n)[0];
+      if (t) p.Color = rgba(t.text!.style.color, op);
+      if (bg) p.HoverFill = p.PressedFill = 'ColorFade(Self.Fill, -10%)';
+    }
+    if (role === 'map') {
+      const r = Math.max(...n.radii);
+      if (r > 0) p.BorderRadius = num(Math.min(r, Math.min(n.width, n.height) / 2));
+    }
+    const prefix = { camera: 'cam', pen: 'pen', audio: 'aud', video: 'vid', microphone: 'mic', pdf: 'pdf', map: 'map' }[role];
+    const kind = { camera: 'Camera', pen: 'PenInput', audio: 'Audio', video: 'Video', microphone: 'Microphone', pdf: 'PdfViewer', map: 'Map' }[role];
+    return { name: this.makeName(prefix, n, kind), control: CONTROL[role], props: p, children: [] };
+  }
+
+  /** A button that opens the device's barcode scanner, with the design's text. */
+  private barcode(n: IRNode, place: Placement, op: number): Control {
+    this.count('barcode');
+    const p: Record<string, string> = {};
+    this.place(p, n, place);
+    const t = textDescendants(n)[0];
+    p.Text = fxString(t?.text!.characters.trim() || 'Scan');
+    if (t) {
+      const tp: Record<string, string> = {};
+      this.textProps(tp, t.text!.style, op, t);
+      p.Font = tp.Font;
+      p.FontWeight = tp.FontWeight;
+      // Fluent-style control: size in px, like the modern controls.
+      p.FontSize = num(t.text!.style.fontSize);
+    }
+    const r = Math.max(0, ...n.radii);
+    p.BorderRadius = num(Math.min(r, n.height / 2));
+    return { name: this.makeName('scn', n, 'BarcodeReader'), control: CONTROL.barcode, props: p, children: [] };
+  }
+
+  /** An address search box (needs the geospatial features turned on for the environment). */
+  private addressInput(n: IRNode, place: Placement, op: number): Control {
+    this.count('address');
+    const p: Record<string, string> = {};
+    this.place(p, n, place);
+    const t = textDescendants(n)[0];
+    if (t) {
+      p.HintText = fxString(t.text!.characters.trim());
+      const tp: Record<string, string> = {};
+      this.textProps(tp, t.text!.style, op, t);
+      p.Font = tp.Font;
+      p.FontWeight = tp.FontWeight;
+      p.FontSize = num(t.text!.style.fontSize);
+      p.PaddingLeft = num(Math.max(0, this.offsetIn(n, t).x));
+    }
+    const s = n.strokes.find((x): x is Extract<Paint, { kind: 'solid' }> => x.kind === 'solid');
+    if (s && n.strokeWeight > 0) {
+      p.BorderColor = rgba(s.color, op);
+      p.BorderThickness = num(n.strokeWeight);
+    }
+    const r = Math.max(0, ...n.radii);
+    if (r > 0) p.BorderRadius = num(Math.min(r, n.height / 2));
+    return { name: this.makeName('adr', n, 'Address'), control: CONTROL.address, props: p, children: [] };
+  }
+
+  /** Studio's Add picture: a picture that shows what was picked, under a see-through Add picture
+   *  button with the design's words. The frame keeps the design's box. */
+  private addPicture(n: IRNode, place: Placement, op: number): Control {
+    this.count('addpicture');
+    const w = this.wrap(n, place, []);
+    const bg = this.solidFill(n, op);
+    if (bg) w.props.Fill = bg;
+    this.border(w.props, n, op);
+    this.radius(w.props, n);
+    const btnName = this.makeName('add', n, 'AddPicture');
+    const imgName = this.makeName('img', n, 'Picture');
+    w.children.push({
+      name: imgName,
+      control: CONTROL.image,
+      props: { X: '0', Y: '0', Width: 'Parent.Width', Height: 'Parent.Height', Image: `${btnName}.Media`, ImagePosition: 'ImagePosition.Fill', AccessibleLabel: '""', BorderThickness: '0' },
+      children: [],
+    });
+    const t = textDescendants(n)[0];
+    const bp: Record<string, string> = { X: '0', Y: '0', Width: 'Parent.Width', Height: 'Parent.Height' };
+    bp.Text = fxString(t?.text!.characters.trim() || 'Add a picture');
+    bp.ChangePictureText = '""';
+    if (t) this.textProps(bp, t.text!.style, op, t);
+    delete bp.Italic;
+    delete bp.Underline;
+    delete bp.Strikethrough;
+    bp.Fill = 'RGBA(0, 0, 0, 0)';
+    bp.HoverFill = 'RGBA(0, 0, 0, 0.04)';
+    bp.PressedFill = 'RGBA(0, 0, 0, 0.08)';
+    bp.BorderThickness = '0';
+    bp.BorderStyle = 'BorderStyle.None';
+    bp.Align = 'Align.Center';
+    bp.VerticalAlign = 'VerticalAlign.Middle';
+    bp.AccessibleLabel = fxString(t?.text!.characters.trim() || 'Add a picture');
+    w.children.push({ name: btnName, control: CONTROL.addmedia, props: bp, children: [] });
+    return w;
   }
 
   /** A formatted text editor, starting with the text the design shows. */

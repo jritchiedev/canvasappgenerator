@@ -19,7 +19,7 @@ export function planAssets(root: IRNode, o: ClassifyOptions): AssetPlan {
     }
     for (const p of n.fills) if (p.kind === 'image') refs.add(p.ref);
     // Native input controls draw themselves; nothing inside them is exported.
-    if (['combobox', 'radio', 'slider', 'rating', 'icon', 'timer', 'progress', 'listbox', 'richeditor'].includes(role)) return;
+    if (['combobox', 'radio', 'slider', 'rating', 'icon', 'timer', 'progress', 'listbox', 'richeditor', 'camera', 'barcode', 'pen', 'addpicture', 'audio', 'video', 'microphone', 'pdf', 'map', 'address'].includes(role)) return;
     n.children.forEach((c) => walk(c, false));
   };
   walk(root, true);

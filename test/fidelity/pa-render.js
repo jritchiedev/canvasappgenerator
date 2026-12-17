@@ -417,6 +417,24 @@
         body.style.cssText = 'padding:6px;white-space:pre-wrap';
         body.textContent = str(get('Default', '')).replace(/<[^>]+>/g, '');
         el.appendChild(body);
+      } else if (['Camera', 'Video', 'Audio', 'Microphone', 'PDFViewer', 'Map', 'PenInput'].includes(type)) {
+        // Run-time content (a stream, a recording, a document, tiles): a neutral stand-in.
+        const look = { Camera: '#201f1e', Video: '#000', Audio: '#f3f2f1', Microphone: '#0078d4', PDFViewer: '#e1dfdd', Map: '#dfe9d8' }[type];
+        if (look && !get('Fill')) st.background = look;
+      } else if (type === 'BarcodeReader' || type === 'AddMedia') {
+        font();
+        if (type === 'BarcodeReader') { st.background = st.background || '#0f6cbd'; st.color = '#fff'; st.fontSize = `${num(get('FontSize', 14))}px`; st.borderRadius = `${num(get('BorderRadius', 4))}px`; }
+        textBox(str(get('Text', '')));
+        el.lastChild.style.textAlign = 'center';
+      } else if (type === 'AddressInput') {
+        st.border = st.border || '1px solid #8a8886';
+        st.fontSize = `${num(get('FontSize', 14))}px`;
+        st.paddingLeft = `${num(get('PaddingLeft', 8))}px`;
+        textBox(str(get('HintText', '')));
+        el.lastChild.style.color = 'rgba(96,94,92,1)';
+      } else if (type === 'ModernAttachments') {
+        st.border = st.border || '1px dashed #8a8886';
+        textBox(str(get('DropZoneText', '')));
       } else if (type === 'HtmlViewer') {
         font();
         pad();
