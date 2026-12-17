@@ -73,6 +73,10 @@ Without environment variables the dataset key is just the site address and the o
 
 Other keys seen: `AppDescription`, `DocumentType: "App"`, `AppCreationSource: "AppFromScratch"`, `DefaultConnectedDataSourceMaxGetRowsCount: 500` (Settings > data row limit), `EnableInstrumentation`, `ConnectionString` (Application Insights).
 
+### What happens when a generated app carries a SharePoint list
+
+Tested December 2026 by importing generated `.msapp` files: an app with a SharePoint entry in `DataSources.json` and `LocalConnectionReferences` opens, but the list shows "Not connected" with a banner asking to delete and re-add it, even with the maker's real connection id. Refresh does not fix it. Leaving out `DataEntityMetadataJson` makes the import fail (the app opens empty). Removing the list and adding it again in Studio under the same name makes every formula that names it work. So the converter writes formulas that name the list and leaves the data source out; Studio's own saved copy of a connected app has not been compared yet.
+
 ### Src/App.pa.yaml
 
 No `DataSources` section was written by Studio for this app, even though the public pa.yaml v3 schema has one. Data sources live only in the JSON above.

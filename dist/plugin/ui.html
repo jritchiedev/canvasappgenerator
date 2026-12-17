@@ -109,6 +109,13 @@
     <label title="People are asked before they leave the app."><input type="checkbox" id="appExit" /> Ask before leaving</label>
   </div>
 </details>
+<details id="spDetails">
+  <summary>SharePoint lists</summary>
+  <div class="opts">
+    <label class="wide" title="One list per line. A list named {Orders} in Figma reads the SharePoint list; after opening the app, add the list once in Studio (Data, Add data, SharePoint).">Link {Source} names to lists
+      <textarea id="spLinks" rows="3" spellcheck="false" placeholder="Orders = Order Requests | Status: Choice, Owner: Person"></textarea></label>
+  </div>
+</details>
 <details>
   <summary>Settings</summary>
   <div class="opts">
@@ -225,6 +232,7 @@
     controlSet: $('modernControls').checked ? 'modern' : 'classic',
     fontScale: parseFloat($('fontScale').value) || 0.75,
     existingFormulas: $('existingFormulas').value,
+    sharePointText: $('spLinks').value,
     app: {
       description: $('appDescription').value.trim() || undefined,
       color: $('appColor').value.toLowerCase() === '#00b0f0' ? undefined : $('appColor').value,
@@ -438,6 +446,8 @@
       $('appLocale').value = ap.locale || '';
       $('appErrors').checked = ap.errors === 'report';
       $('appExit').checked = !!ap.confirmExit;
+      $('spLinks').value = o.sharePointText || '';
+      if (o.sharePointText) $('spDetails').open = true;
       if (l.device) $('device').value = l.device;
       if (l.fit) $('fit').value = l.fit;
       if (l.orientation) $('orientation').value = l.orientation;

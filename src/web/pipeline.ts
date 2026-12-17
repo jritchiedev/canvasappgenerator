@@ -4,7 +4,7 @@ import {
   toYaml, formulaNamesById, screensYaml, buildMsapp, dataChecklist, type ScreenResult, type ConvertOptions, type Assets, type MediaFile,
   type VariablesMeta, contextFromRest, contextAssetRoots,
   pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, type AppLayout,
-  appSettingsProps, appSettingsSteps, type AppSettings,
+  appSettingsProps, appSettingsSteps, type AppSettings, addListSteps, type SpLinks,
 } from '../core';
 import type { FileApi } from './figma';
 
@@ -29,6 +29,8 @@ export interface WebOptions {
   layout?: Partial<AppLayout>;
   /** Description, tile colour, language, error handling and exit prompt of the app. */
   appSettings?: AppSettings;
+  /** {Source} names in the design linked to SharePoint lists. */
+  sharePoint?: SpLinks;
 }
 
 export interface OutFile { name: string; kind: 'screen' | 'all' | 'formulas' | 'report'; text: string; label: string; warnings: string[] }
@@ -52,6 +54,7 @@ export async function convert(input: ConvertInput, log: (s: string) => void): Pr
   const o: ConvertOptions = {
     ...defaultOptions,
     output: w.output,
+    sharePoint: w.sharePoint ?? [],
     fontScale: w.fontScale || 0.75,
     preserveAutoLayout: w.preserveAutoLayout,
     detectComponents: w.detectComponents,
@@ -140,7 +143,7 @@ export async function convert(input: ConvertInput, log: (s: string) => void): Pr
   }
   if (o.output === 'screen' && results.length) {
     const appName = String(file?.name || 'the app');
-    files.push({ name: 'DataChecklist.md', kind: 'report', text: dataChecklist(results, appName), label: 'Data checklist', warnings: [] });
+    files.push({ name: 'DataChecklist.md', kind: 'report', text: dataChecklist(results, appName, w.sharePoint ?? []), label: 'Data checklist', warnings: [] });
   }
   let app: Output['app'];
   if (o.output === 'screen' && o.imageMode !== 'media' && results.length) {
@@ -151,6 +154,8 @@ export async function convert(input: ConvertInput, log: (s: string) => void): Pr
   const steps: Step[] = [];
   for (const t of layoutSteps(layout)) steps.push({ text: t });
   for (const t of appSettingsSteps(w.appSettings)) steps.push({ text: t });
+  const usedLists = (w.sharePoint ?? []).filter((l) => results.some((r) => r.data?.some((d) => d.linked && d.source?.toLowerCase() === l.source.toLowerCase())));
+  for (const t of addListSteps(usedLists)) steps.push({ text: t });
   if (variables.count) steps.push({ text: 'Copy App.Formulas. In the Tree view select App, then paste into its Formulas property, replacing what is there.', copy: 'App.Formulas.txt' });
   const start = themeOnStart(variables.formulas);
   if (start) steps.push({ text: `For the light and dark theme, set App.OnStart to ${start}` });

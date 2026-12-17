@@ -2,6 +2,7 @@
 // maker's remaining work is a list to tick off (DataChecklist.md).
 
 import { CONTROL, type Control, type ScreenResult } from './convert';
+import { addListSteps, type SpLinks } from './sharepoint';
 
 export interface ChecklistItem {
   screen: string;
@@ -65,7 +66,7 @@ export function checklistItems(results: ScreenResult[]): ChecklistItem[] {
       // Layers named {Source.Field} in Figma already say which data they show.
       const known = r.data?.find((d) => d.control === c.name && (d.source || d.field));
       if (known && c.control !== CONTROL.gallery) {
-        add(known.property, known.todo);
+        add(known.property, known.todo, !!known.done);
         const inner = gallery;
         c.children.forEach((k) => visit(k, inner, c));
         return;
@@ -86,6 +87,7 @@ export function checklistItems(results: ScreenResult[]): ChecklistItem[] {
               : list.length
               ? `Replace the sample Table with your data source. The rows read the columns ${list.join(', ')}: rename them in the labels (ThisItem.…) to match your columns.`
               : 'Replace the sample Table with your data source, then point the row controls at its columns with ThisItem.',
+            !!known?.done,
           );
           break;
         }
@@ -130,7 +132,7 @@ export function checklistItems(results: ScreenResult[]): ChecklistItem[] {
 }
 
 /** DataChecklist.md: what is left to wire up after opening the converted app. */
-export function dataChecklist(results: ScreenResult[], appName = 'the app'): string {
+export function dataChecklist(results: ScreenResult[], appName = 'the app', links: SpLinks = []): string {
   const items = checklistItems(results);
   const open = items.filter((i) => !i.done).length;
   const lines = [
@@ -140,6 +142,8 @@ export function dataChecklist(results: ScreenResult[], appName = 'the app'): str
       ? `${open} control${open === 1 ? '' : 's'} still need${open === 1 ? 's' : ''} a data formula. Add your data sources first (Data > Add data), then work down the list. Ticked items already work from the Figma design.`
       : 'Nothing left to wire up: no galleries, inputs or buttons need a data formula.',
   ];
+  const used = links.filter((l) => results.some((r) => r.data?.some((d) => d.linked && d.source?.toLowerCase() === l.source.toLowerCase())));
+  if (used.length) lines.push('', '## First: add your SharePoint lists', '', ...addListSteps(used).map((t) => `- [ ] ${t}`));
   for (const r of results) {
     const mine = items.filter((i) => i.screen === r.name);
     if (!mine.length) continue;

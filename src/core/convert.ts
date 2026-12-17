@@ -6,6 +6,7 @@ import type { VariableTable } from './variables';
 import { classify, TAG_RE, findRepeatRun, isContainer, textDescendants, descendants, signature, type ClassifyOptions, type Role } from './classify';
 import { buildContext, type DesignContext } from './context';
 import { findSelectionGroups, stateLooksOf, lookOf, tintBetween, variantLabel, selectedRow, sid, pascal, type Look, type SelectionGroup } from './components';
+import { findLink, listIdent, listName, propertyFx, searchColumn, displayFx, fieldColumn, type SpLinks, type SpLink } from './sharepoint';
 import { parseDataName, stripDataName, fxIdent, fxComment, type DataBinding, type DataRef } from './databind';
 import { applyAccessibility, contrastIssues } from './a11y';
 import { dataUri } from './assets';
@@ -49,6 +50,9 @@ export interface ConvertOptions extends ClassifyOptions {
   components?: 'auto' | 'off';
   /** 'classic' (default): Classic/* input controls. 'modern': Fluent (modern) controls where one exists. */
   controlSet?: 'classic' | 'modern';
+  /** {Source} names linked to SharePoint lists: galleries read the list and {Source.Field} layers
+   *  show its columns (see sharepoint.ts). */
+  sharePoint?: SpLinks;
 }
 
 export const defaultOptions: ConvertOptions = {
@@ -320,6 +324,7 @@ export class Converter {
   /** Roles decided from a layer's siblings rather than the layer alone (see sameKindAsSiblings). */
   private roleOverride = new Map<string, Role>();
   private data: DataBinding[] = [];
+  private linkedGalleries: { gallery: string; link: SpLink; fields: string[] }[] = [];
   private ctx: DesignContext;
   /** > 0 while drawing a component definition: no nested components, overlays or screen variables there. */
   private inDef = 0;
@@ -393,6 +398,48 @@ export class Converter {
   navTargets = new Set<string>();
 
   /** A {Source.Field} layer outside a list: keep the sample value, note the field it should show. */
+  /** Galleries that read a SharePoint list: a search box on the screen filters them (StartsWith on
+   *  a text column, which SharePoint runs on the server for any number of items), and a message
+   *  shows when nothing matches. */
+  private wireLinkedGalleries(controls: Control[]) {
+    if (!this.linkedGalleries.length) return;
+    const all: Control[] = [];
+    const walk = (cs: Control[]) => cs.forEach((c) => (all.push(c), walk(c.children)));
+    walk(controls);
+    const search = all.filter((c) => c.control === CONTROL.input && (/search|find|filter/i.test(c.name) || /search|find/i.test(c.props.HintText ?? '')));
+    for (const g of this.linkedGalleries) {
+      const gal = all.find((c) => c.name === g.gallery);
+      if (!gal) continue;
+      const col = searchColumn(g.link, g.fields);
+      if (search.length === 1 && col) {
+        gal.props.Items = `Filter(${listIdent(g.link)}, StartsWith(${fxIdent(col)}, ${search[0].name}.Text))`;
+        const d = this.data.find((x) => x.control === gal.name);
+        if (d) d.todo += ` ${search[0].name} filters it by ${col}.`;
+        if (!this.data.some((x) => x.control === search[0].name))
+          this.data.push({ control: search[0].name, property: 'Default', source: g.link.source, field: null, todo: `Search box: filters ${gal.name} as the user types; starts empty.`, linked: true, done: true });
+      } else if (search.length > 1) this.warn(`${gal.name} reads ${listName(g.link)}; the screen has several search boxes, so none was wired to it.`, undefined, `Set its Items to Filter(${listIdent(g.link)}, StartsWith(Title, YourSearchBox.Text)).`, 'info');
+      const parent = all.find((c) => c.children.includes(gal));
+      const siblings = parent ? parent.children : controls;
+      const emptyName = this.makeName('lbl', null, `${gal.name.replace(/^gal/, '')}Empty`);
+      const gp = gal.props;
+      // In an auto layout container the message goes before the gallery: hidden, it takes no room,
+      // and shown it stays inside the container (after the gallery it can fall outside and be cut off).
+      const flow = !!parent?.props.LayoutDirection;
+      const props: Record<string, string> = {};
+      for (const k of flow ? ['Width', 'AlignInContainer', 'LayoutMinWidth'] : ['X', 'Y', 'Width']) if (gp[k] != null) props[k] = gp[k];
+      Object.assign(props, {
+        Height: '48',
+        Text: fxString(`No ${listName(g.link)} to show`),
+        Align: 'Align.Center',
+        VerticalAlign: 'VerticalAlign.Middle',
+        Color: 'RGBA(96, 94, 92, 1)',
+        Size: '11',
+        Visible: `IsEmpty(${gal.name}.AllItems)`,
+      });
+      siblings.splice(siblings.indexOf(gal) + (flow ? 0 : 1), 0, { name: emptyName, control: CONTROL.label, props, children: [] });
+    }
+  }
+
   private loneData(c: Control, ref: DataRef) {
     const target = c.control === CONTROL.container && c.name.startsWith('grp') && c.children[0] ? c.children[0] : c;
     const prop = (
@@ -410,6 +457,25 @@ export class Converter {
     )[target.control];
     if (!prop) return;
     const path = ref.field ? `${ref.source}.${ref.field}` : ref.source;
+    const link = findLink(this.o.sharePoint, ref.source);
+    if (link && ref.field) {
+      const col = fieldColumn(link, ref.field).column;
+      if (prop === 'Items') {
+        target.props.Items = propertyFx(link, '', ref.field, prop);
+        this.data.push({ control: target.name, property: prop, source: ref.source, field: ref.field, todo: `Lists the ${col} values of ${listName(link)}.`, linked: true, done: true });
+        return;
+      }
+      target.props[prop] = `${fxComment(`${path}: shows the first item of ${listName(link)}; point it at the item this screen is about`)}\n${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
+      this.data.push({
+        control: target.name,
+        property: prop,
+        source: ref.source,
+        field: ref.field,
+        todo: `Shows ${col} of the first item in ${listName(link)}; replace First(${listIdent(link)}) with the item this screen is about, such as a gallery's Selected item.`,
+        linked: true,
+      });
+      return;
+    }
     if (target.props[prop] != null) target.props[prop] = `${target.props[prop]} ${fxComment(`Data: ${path}`)}`;
     this.data.push({
       control: target.name,
@@ -511,6 +577,7 @@ export class Converter {
     const missing = [...this.navTargets]
       .filter((t) => t !== name && ![...(this.o.screenNames?.values() ?? [])].includes(t))
       .map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`);
+    this.wireLinkedGalleries(controls);
     if (this.o.controlSet === 'modern') modernize(controls);
     return {
       kind,
@@ -1909,11 +1976,25 @@ export class Converter {
       }
     });
 
+    const link = findLink(this.o.sharePoint, source);
+    if (link) {
+      // Rows read the list: only {Source.Field} layers have columns; other per-row differences in
+      // the drawing were sample data, so every row takes the first row's look.
+      const dropped = fields.filter((f) => !named.has(f.idx) || f.kind === 'fill' || f.kind === 'color' || (f.kind !== 'text' && fieldColumn(link, f.name).type !== 'hyperlink'));
+      if (dropped.length)
+        this.warn(`"${parent.name}": rows read ${listName(link)}, so ${dropped.map((f) => f.name).join(', ')} (different in each drawn row but not named {${source}.Field}) show the first row's look.`, parent, `Name those layers {${source}.Column} to show a column, or set them with a formula on ThisItem.`, 'info');
+      const keep = fields.filter((f) => !dropped.includes(f));
+      fields.length = 0;
+      fields.push(...keep);
+    }
     const bind: Bindings = new Map();
-    for (const f of fields) if (f.kind !== 'color') bind.set(tFlat[f.idx].id + (f.kind === 'fill' ? '#fill' : ''), `ThisItem.${fxIdent(f.name)}`);
+    for (const f of fields) if (f.kind !== 'color') {
+      const col = link ? fieldColumn(link, f.name) : null;
+      bind.set(tFlat[f.idx].id + (f.kind === 'fill' ? '#fill' : ''), col ? (f.kind === 'text' ? displayFx('ThisItem', col.column, col.type) : `ThisItem.${fxIdent(col.column)}`) : `ThisItem.${fxIdent(f.name)}`);
+    }
 
     // Tabs and nav items: one row looks selected. Its look follows a variable each row's click sets.
-    const selIdx = selectedRow(items, parent.name);
+    const selIdx = link ? -1 : selectedRow(items, parent.name);
     for (const it of items) {
       this.selection.delete(it.id);
       this.extraActions.delete(it.id);
@@ -1969,8 +2050,8 @@ export class Converter {
       });
       return `{${cols.length ? ' ' + cols.join(', ') + ' ' : ' Index: 0 '}}`;
     });
-    let itemsFx = `Table(\n${rows.map((r) => '  ' + r).join(',\n')}\n)`;
-    if (source) itemsFx = `${fxComment(`Sample rows from Figma. For live data replace this with ${fxIdent(source)}`)}\n${itemsFx}`;
+    let itemsFx = link ? listIdent(link) : `Table(\n${rows.map((r) => '  ' + r).join(',\n')}\n)`;
+    if (source && !link) itemsFx = `${fxComment(`Sample rows from Figma. For live data replace this with ${fxIdent(source)}`)}\n${itemsFx}`;
 
     const span = vertical
       ? items.reduce((s, i) => s + i.height, 0) + layout.gap * (items.length - 1)
@@ -2011,6 +2092,11 @@ export class Converter {
     }
     const galName = this.makeName('gal', parent, 'List');
     const cols = fields.map((f) => f.name).join(', ');
+    if (link) {
+      this.linkedGalleries.push({ gallery: galName, link, fields: fields.filter((f) => f.kind === 'text').map((f) => f.name) });
+      this.data.push({ control: galName, property: 'Items', source, field: null, todo: `Reads ${listName(link)}${cols ? ` (the rows show ${cols})` : ''}.`, linked: true, done: true });
+      return { name: galName, control: CONTROL.gallery, variant: vertical ? 'Vertical' : 'Horizontal', props: p, children: item ? [item] : [] };
+    }
     this.data.push({
       control: galName,
       property: 'Items',

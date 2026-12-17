@@ -156,6 +156,44 @@ Name layers after your data and the app comes out ready to connect:
 - A `{Orders.Title}` layer outside a list keeps its sample text with a `/* Data: Orders.Title */` note.
 - DataChecklist.md names the exact source and field for these controls.
 
+### Connect a {Source} to a SharePoint list
+
+Tell the converter which SharePoint list each `{Source}` is, and the gallery reads the list itself instead of sample rows.
+
+- **Web page:** Settings > **SharePoint lists** > **Add a list**. Fill in the Figma name (`Orders`), the list's name in SharePoint (`Order Requests`), its site, and any column types: `Status: Choice, Owner: Person (Requested By), Amount: Currency`. The name in brackets is the SharePoint column, when it differs from the Figma field.
+- **Figma plugin:** under **SharePoint lists**, one list per line: `Orders = Order Requests | Status: Choice, Owner: Person (Requested By)`.
+- **Command line:** `--sharepoint lists.json`:
+
+```json
+[
+  {
+    "source": "Orders",
+    "list": "Order Requests",
+    "site": "https://contoso.sharepoint.com/sites/Sales",
+    "fields": {
+      "Status": "choice",
+      "Owner": { "type": "person", "column": "Requested By" },
+      "Amount": "currency"
+    }
+  }
+]
+```
+
+Column types: text, note, number, currency, date, datetime, boolean, choice, person, lookup, hyperlink. A field you leave out is single line text with the same name.
+
+What you get:
+
+- The gallery's Items is the list (`'Order Requests'`), and each row shows its column the way the type needs: a choice or lookup shows `.Value`, a person `.DisplayName`, a date `Text(…, DateTimeFormat.ShortDate)`, currency `Text(…, "#,##0.00")`, Yes/No as "Yes" or "No".
+- If the screen has one search box (a text input named like Search, Find or Filter, or with "search" in its hint), the gallery filters as people type: `Filter('Order Requests', StartsWith(Title, txtSearch.Text))`. `StartsWith` keeps it delegable, so it works on lists over 500 items.
+- A "No Order Requests to show" message appears when the gallery is empty.
+- A `{Orders.Title}` layer outside a list shows the first item's column.
+
+**One step in Studio.** The app file does not carry the connection: Studio marks a list that arrives inside an imported file as "Not connected" (tested December 2026). So after importing, add each list once: **Data > Add data > SharePoint**, choose the site, tick the list, **Connect**. The screens show live data at once; nothing else needs editing. The steps and DataChecklist.md list the exact lists and sites.
+
+How to try it: in the web page, name a list frame `{Orders}` with `{Orders.Title}` layers in its row and a text input named Search, link Orders to one of your SharePoint lists under Settings, convert with **Whole app**, import the `.msapp`, and add the list as above. Type in the search box in Preview to see the filter and the empty message.
+
+Not yet: image and attachment columns, saving back to the list (forms), sort, and lists in other environments (solutions and environment variables) are later phases.
+
 ## Light and dark theme at run time
 
 When a Figma variable collection has Light and Dark modes, its mode formula reads a global variable: `ColorsMode = Coalesce(gblThemeMode, "Light")`, so `Set(gblThemeMode, "Dark")` anywhere switches every color bound to those variables while the app runs. The app file sets `gblThemeMode` in App.OnStart for you; when pasting instead, set App.OnStart to `Set(gblThemeMode, "Light")` once. A toggle layer named like "Dark mode toggle" or "Theme switch" is wired up to flip it. Turn this off with `--no-theme-switch` to keep a fixed mode.

@@ -986,6 +986,133 @@
     return once ? fills.indexOf(once[0]) : -1;
   }
 
+  // src/core/sharepoint.ts
+  var SP_COLUMN_LABELS = {
+    text: "Single line of text",
+    note: "Multiple lines of text",
+    number: "Number",
+    currency: "Currency",
+    date: "Date",
+    datetime: "Date and time",
+    boolean: "Yes/No",
+    choice: "Choice",
+    person: "Person",
+    lookup: "Lookup",
+    hyperlink: "Hyperlink"
+  };
+  function findLink(links, source) {
+    var _a;
+    if (!links || !source) return null;
+    const s = source.trim().toLowerCase();
+    return (_a = links.find((l) => l.source.trim().toLowerCase() === s)) != null ? _a : null;
+  }
+  var listName = (l) => {
+    var _a;
+    return ((_a = l.list) == null ? void 0 : _a.trim()) || l.source.trim();
+  };
+  function fieldColumn(l, field) {
+    var _a, _b, _c;
+    const key2 = Object.keys((_a = l.fields) != null ? _a : {}).find((k) => k.toLowerCase() === field.toLowerCase());
+    const f = key2 ? l.fields[key2] : void 0;
+    return { column: ((_b = f == null ? void 0 : f.column) == null ? void 0 : _b.trim()) || field, type: (_c = f == null ? void 0 : f.type) != null ? _c : "text" };
+  }
+  var ident = (s) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(s) ? s : `'${s.replace(/'/g, "''")}'`;
+  var listIdent = (l) => ident(listName(l));
+  function displayFx(record, column, type) {
+    const v = `${record}.${ident(column)}`;
+    switch (type) {
+      case "number":
+        return `Text(${v})`;
+      case "currency":
+        return `Text(${v}, "#,##0.00")`;
+      case "date":
+        return `Text(${v}, DateTimeFormat.ShortDate)`;
+      case "datetime":
+        return `Text(${v}, DateTimeFormat.ShortDateTime)`;
+      case "boolean":
+        return `If(${v}, "Yes", "No")`;
+      case "choice":
+      case "lookup":
+        return `${v}.Value`;
+      case "person":
+        return `${v}.DisplayName`;
+      default:
+        return v;
+    }
+  }
+  function propertyFx(l, record, field, property) {
+    const { column, type } = fieldColumn(l, field);
+    const raw = `${record}.${ident(column)}`;
+    if (property === "Items") return type === "choice" || type === "lookup" ? `Choices(${listIdent(l)}.${ident(column)})` : `Distinct(${listIdent(l)}, ${ident(column)})`;
+    if (property === "DefaultDate") return type === "date" || type === "datetime" ? raw : `DateValue(${displayFx(record, column, type)})`;
+    if (property === "Default" && type === "boolean") return raw;
+    if (property === "Image") return type === "hyperlink" ? raw : displayFx(record, column, type);
+    return displayFx(record, column, type);
+  }
+  function searchColumn(l, fields) {
+    var _a, _b, _c;
+    const cols = fields.map((f) => fieldColumn(l, f)).filter((c) => c.type === "text");
+    return (_c = (_b = (_a = cols.find((c) => c.column.toLowerCase() === "title")) != null ? _a : cols[0]) == null ? void 0 : _b.column) != null ? _c : null;
+  }
+  function addListSteps(links) {
+    return links.map((l) => {
+      const where = l.site ? ` (${l.site})` : "";
+      return `Add the SharePoint list "${listName(l)}": in Studio open Data > Add data > SharePoint, choose its site${where} and tick the list. The screens that use it show live data as soon as it is added.`;
+    });
+  }
+  var TYPE_WORDS = {
+    text: "text",
+    "single line of text": "text",
+    note: "note",
+    "multiple lines of text": "note",
+    number: "number",
+    currency: "currency",
+    date: "date",
+    datetime: "datetime",
+    "date and time": "datetime",
+    boolean: "boolean",
+    "yes/no": "boolean",
+    yesno: "boolean",
+    choice: "choice",
+    person: "person",
+    "person or group": "person",
+    lookup: "lookup",
+    hyperlink: "hyperlink",
+    link: "hyperlink",
+    url: "hyperlink"
+  };
+  function parseFieldList(text) {
+    const fields = {};
+    const errors = [];
+    for (const part of text.split(/[,;\n]/).map((s) => s.trim()).filter(Boolean)) {
+      const m = part.match(/^([^:()]+?)\s*:\s*([^()]+?)\s*(?:\(\s*([^()]+?)\s*\))?$/);
+      const type = m && TYPE_WORDS[m[2].trim().toLowerCase()];
+      if (!m || !type) {
+        errors.push(`"${part}": write it as Field: type, for example Status: Choice (types: ${Object.values(SP_COLUMN_LABELS).join(", ")}).`);
+        continue;
+      }
+      fields[m[1].trim()] = __spreadValues({ type }, m[3] ? { column: m[3].trim() } : {});
+    }
+    return { fields, errors };
+  }
+  function parseLinkLines(text) {
+    const links = [];
+    const errors = [];
+    for (const line of text.split("\n").map((s) => s.trim()).filter(Boolean)) {
+      const [head, types = ""] = line.split("|");
+      const [src, list = ""] = head.split("=");
+      const source = src.trim().replace(/^\{|\}$/g, "").trim();
+      if (!source) {
+        errors.push(`"${line}": start with the {Source} name from Figma, for example Orders = Order Requests.`);
+        continue;
+      }
+      const f = parseFieldList(types);
+      errors.push(...f.errors.map((e) => `${source}: ${e}`));
+      links.push(__spreadValues(__spreadValues({ source }, list.trim() ? { list: list.trim() } : {}), Object.keys(f.fields).length ? { fields: f.fields } : {}));
+    }
+    return { links, errors };
+  }
+
   // src/core/databind.ts
   var PART = String.raw`[A-Za-z_][A-Za-z0-9_ ]*?`;
   var REF = new RegExp(String.raw`\{\s*(${PART})\s*(?:\.\s*(${PART})\s*)?\}`);
@@ -1299,6 +1426,7 @@
       /** Roles decided from a layer's siblings rather than the layer alone (see sameKindAsSiblings). */
       this.roleOverride = /* @__PURE__ */ new Map();
       this.data = [];
+      this.linkedGalleries = [];
       /** > 0 while drawing a component definition: no nested components, overlays or screen variables there. */
       this.inDef = 0;
       /** Actions that run before a layer's own prototype actions (select a tab, switch a variant). */
@@ -1367,6 +1495,48 @@
       return parts.length ? parts.join("; ") : null;
     }
     /** A {Source.Field} layer outside a list: keep the sample value, note the field it should show. */
+    /** Galleries that read a SharePoint list: a search box on the screen filters them (StartsWith on
+     *  a text column, which SharePoint runs on the server for any number of items), and a message
+     *  shows when nothing matches. */
+    wireLinkedGalleries(controls) {
+      if (!this.linkedGalleries.length) return;
+      const all = [];
+      const walk2 = (cs) => cs.forEach((c) => (all.push(c), walk2(c.children)));
+      walk2(controls);
+      const search = all.filter((c) => {
+        var _a;
+        return c.control === CONTROL.input && (/search|find|filter/i.test(c.name) || /search|find/i.test((_a = c.props.HintText) != null ? _a : ""));
+      });
+      for (const g of this.linkedGalleries) {
+        const gal = all.find((c) => c.name === g.gallery);
+        if (!gal) continue;
+        const col2 = searchColumn(g.link, g.fields);
+        if (search.length === 1 && col2) {
+          gal.props.Items = `Filter(${listIdent(g.link)}, StartsWith(${fxIdent(col2)}, ${search[0].name}.Text))`;
+          const d = this.data.find((x) => x.control === gal.name);
+          if (d) d.todo += ` ${search[0].name} filters it by ${col2}.`;
+          if (!this.data.some((x) => x.control === search[0].name))
+            this.data.push({ control: search[0].name, property: "Default", source: g.link.source, field: null, todo: `Search box: filters ${gal.name} as the user types; starts empty.`, linked: true, done: true });
+        } else if (search.length > 1) this.warn(`${gal.name} reads ${listName(g.link)}; the screen has several search boxes, so none was wired to it.`, void 0, `Set its Items to Filter(${listIdent(g.link)}, StartsWith(Title, YourSearchBox.Text)).`, "info");
+        const parent = all.find((c) => c.children.includes(gal));
+        const siblings = parent ? parent.children : controls;
+        const emptyName = this.makeName("lbl", null, `${gal.name.replace(/^gal/, "")}Empty`);
+        const gp = gal.props;
+        const flow = !!(parent == null ? void 0 : parent.props.LayoutDirection);
+        const props2 = {};
+        for (const k of flow ? ["Width", "AlignInContainer", "LayoutMinWidth"] : ["X", "Y", "Width"]) if (gp[k] != null) props2[k] = gp[k];
+        Object.assign(props2, {
+          Height: "48",
+          Text: fxString2(`No ${listName(g.link)} to show`),
+          Align: "Align.Center",
+          VerticalAlign: "VerticalAlign.Middle",
+          Color: "RGBA(96, 94, 92, 1)",
+          Size: "11",
+          Visible: `IsEmpty(${gal.name}.AllItems)`
+        });
+        siblings.splice(siblings.indexOf(gal) + (flow ? 0 : 1), 0, { name: emptyName, control: CONTROL.label, props: props2, children: [] });
+      }
+    }
     loneData(c, ref) {
       var _a;
       const target = c.control === CONTROL.container && c.name.startsWith("grp") && c.children[0] ? c.children[0] : c;
@@ -1383,6 +1553,26 @@
       }[target.control];
       if (!prop) return;
       const path = ref.field ? `${ref.source}.${ref.field}` : ref.source;
+      const link = findLink(this.o.sharePoint, ref.source);
+      if (link && ref.field) {
+        const col2 = fieldColumn(link, ref.field).column;
+        if (prop === "Items") {
+          target.props.Items = propertyFx(link, "", ref.field, prop);
+          this.data.push({ control: target.name, property: prop, source: ref.source, field: ref.field, todo: `Lists the ${col2} values of ${listName(link)}.`, linked: true, done: true });
+          return;
+        }
+        target.props[prop] = `${fxComment(`${path}: shows the first item of ${listName(link)}; point it at the item this screen is about`)}
+${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
+        this.data.push({
+          control: target.name,
+          property: prop,
+          source: ref.source,
+          field: ref.field,
+          todo: `Shows ${col2} of the first item in ${listName(link)}; replace First(${listIdent(link)}) with the item this screen is about, such as a gallery's Selected item.`,
+          linked: true
+        });
+        return;
+      }
       if (target.props[prop] != null) target.props[prop] = `${target.props[prop]} ${fxComment(`Data: ${path}`)}`;
       this.data.push({
         control: target.name,
@@ -1479,6 +1669,7 @@
         var _a2, _b2;
         return t !== name && ![...(_b2 = (_a2 = this.o.screenNames) == null ? void 0 : _a2.values()) != null ? _b2 : []].includes(t);
       }).map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`);
+      this.wireLinkedGalleries(controls);
       if (this.o.controlSet === "modern") modernize(controls);
       return {
         kind,
@@ -2835,9 +3026,21 @@
           if (new Set(vals).size > 1) fields.push({ name: fieldName(node, "Icon"), kind: "image", idx });
         }
       });
+      const link = findLink(this.o.sharePoint, source);
+      if (link) {
+        const dropped = fields.filter((f) => !named.has(f.idx) || f.kind === "fill" || f.kind === "color" || f.kind !== "text" && fieldColumn(link, f.name).type !== "hyperlink");
+        if (dropped.length)
+          this.warn(`"${parent.name}": rows read ${listName(link)}, so ${dropped.map((f) => f.name).join(", ")} (different in each drawn row but not named {${source}.Field}) show the first row's look.`, parent, `Name those layers {${source}.Column} to show a column, or set them with a formula on ThisItem.`, "info");
+        const keep2 = fields.filter((f) => !dropped.includes(f));
+        fields.length = 0;
+        fields.push(...keep2);
+      }
       const bind = /* @__PURE__ */ new Map();
-      for (const f of fields) if (f.kind !== "color") bind.set(tFlat[f.idx].id + (f.kind === "fill" ? "#fill" : ""), `ThisItem.${fxIdent(f.name)}`);
-      const selIdx = selectedRow(items, parent.name);
+      for (const f of fields) if (f.kind !== "color") {
+        const col2 = link ? fieldColumn(link, f.name) : null;
+        bind.set(tFlat[f.idx].id + (f.kind === "fill" ? "#fill" : ""), col2 ? f.kind === "text" ? displayFx("ThisItem", col2.column, col2.type) : `ThisItem.${fxIdent(col2.column)}` : `ThisItem.${fxIdent(f.name)}`);
+      }
+      const selIdx = link ? -1 : selectedRow(items, parent.name);
       for (const it of items) {
         this.selection.delete(it.id);
         this.extraActions.delete(it.id);
@@ -2887,10 +3090,10 @@
         });
         return `{${cols2.length ? " " + cols2.join(", ") + " " : " Index: 0 "}}`;
       });
-      let itemsFx = `Table(
+      let itemsFx = link ? listIdent(link) : `Table(
 ${rows.map((r) => "  " + r).join(",\n")}
 )`;
-      if (source) itemsFx = `${fxComment(`Sample rows from Figma. For live data replace this with ${fxIdent(source)}`)}
+      if (source && !link) itemsFx = `${fxComment(`Sample rows from Figma. For live data replace this with ${fxIdent(source)}`)}
 ${itemsFx}`;
       const span = vertical ? items.reduce((s, i) => s + i.height, 0) + layout.gap * (items.length - 1) : items.reduce((s, i) => s + i.width, 0) + layout.gap * (items.length - 1);
       const cross = Math.max(...items.map((i) => vertical ? i.width : i.height));
@@ -2925,6 +3128,11 @@ ${itemsFx}`;
       }
       const galName = this.makeName("gal", parent, "List");
       const cols = fields.map((f) => f.name).join(", ");
+      if (link) {
+        this.linkedGalleries.push({ gallery: galName, link, fields: fields.filter((f) => f.kind === "text").map((f) => f.name) });
+        this.data.push({ control: galName, property: "Items", source, field: null, todo: `Reads ${listName(link)}${cols ? ` (the rows show ${cols})` : ""}.`, linked: true, done: true });
+        return { name: galName, control: CONTROL.gallery, variant: vertical ? "Vertical" : "Horizontal", props: p, children: item ? [item] : [] };
+      }
       this.data.push({
         control: galName,
         property: "Items",
@@ -9118,7 +9326,7 @@ ${body}
         const p = c.props;
         const known = (_a = r.data) == null ? void 0 : _a.find((d) => d.control === c.name && (d.source || d.field));
         if (known && c.control !== CONTROL.gallery) {
-          add(known.property, known.todo);
+          add(known.property, known.todo, !!known.done);
           const inner2 = gallery;
           c.children.forEach((k) => visit(k, inner2, c));
           return;
@@ -9134,7 +9342,8 @@ ${body}
             const list = [...cols];
             add(
               "Items",
-              (known == null ? void 0 : known.source) ? known.todo : list.length ? `Replace the sample Table with your data source. The rows read the columns ${list.join(", ")}: rename them in the labels (ThisItem.\u2026) to match your columns.` : "Replace the sample Table with your data source, then point the row controls at its columns with ThisItem."
+              (known == null ? void 0 : known.source) ? known.todo : list.length ? `Replace the sample Table with your data source. The rows read the columns ${list.join(", ")}: rename them in the labels (ThisItem.\u2026) to match your columns.` : "Replace the sample Table with your data source, then point the row controls at its columns with ThisItem.",
+              !!(known == null ? void 0 : known.done)
             );
             break;
           }
@@ -9176,7 +9385,7 @@ ${body}
     }
     return items;
   }
-  function dataChecklist(results, appName = "the app") {
+  function dataChecklist(results, appName = "the app", links = []) {
     const items = checklistItems(results);
     const open = items.filter((i) => !i.done).length;
     const lines = [
@@ -9184,6 +9393,14 @@ ${body}
       "",
       open ? `${open} control${open === 1 ? "" : "s"} still need${open === 1 ? "s" : ""} a data formula. Add your data sources first (Data > Add data), then work down the list. Ticked items already work from the Figma design.` : "Nothing left to wire up: no galleries, inputs or buttons need a data formula."
     ];
+    const used = links.filter((l) => results.some((r) => {
+      var _a;
+      return (_a = r.data) == null ? void 0 : _a.some((d) => {
+        var _a2;
+        return d.linked && ((_a2 = d.source) == null ? void 0 : _a2.toLowerCase()) === l.source.toLowerCase();
+      });
+    }));
+    if (used.length) lines.push("", "## First: add your SharePoint lists", "", ...addListSteps(used).map((t) => `- [ ] ${t}`));
     for (const r of results) {
       const mine = items.filter((i) => i.screen === r.name);
       if (!mine.length) continue;
@@ -9564,13 +9781,14 @@ ${body}
     figma.viewport.scrollAndZoomIntoView(figma.currentPage.selection);
   }
   async function convertSelection(options, snapshot = false) {
-    var _a, _b, _c, _d, _e;
+    var _a, _b, _c, _d, _e, _f;
     const sel = figma.currentPage.selection.filter((n) => FRAMEISH.has(n.type));
     if (sel.length === 0) {
       figma.ui.postMessage({ type: "empty" });
       return;
     }
-    const o = __spreadValues(__spreadValues({}, defaultOptions), options);
+    const spParsed = parseLinkLines(String((_a = options.sharePointText) != null ? _a : ""));
+    const o = __spreadProps(__spreadValues(__spreadValues({}, defaultOptions), options), { sharePoint: spParsed.links });
     const useVariables = options.useVariables !== false;
     const used = /* @__PURE__ */ new Set();
     const media = /* @__PURE__ */ new Map();
@@ -9585,8 +9803,8 @@ ${body}
       var _a2, _b2;
       return { id: n.id, name: n.name, width: n.width, height: n.height, context: (_b2 = (_a2 = boardOf(n)) == null ? void 0 : _a2.name) != null ? _b2 : null, i };
     });
-    const layoutIn = (_a = options.layout) != null ? _a : { fit: o.responsive === "off" ? "fixed" : "responsive" };
-    const picked = pickLayouts(o.output === "screen" && o.mergeBreakpoints !== false ? groupBreakpoints(refs) : refs.map((r) => [r]), (_b = layoutIn.device) != null ? _b : "any");
+    const layoutIn = (_b = options.layout) != null ? _b : { fit: o.responsive === "off" ? "fixed" : "responsive" };
+    const picked = pickLayouts(o.output === "screen" && o.mergeBreakpoints !== false ? groupBreakpoints(refs) : refs.map((r) => [r]), (_c = layoutIn.device) != null ? _c : "any");
     const groups = picked.groups;
     const layout = resolveLayout(layoutIn, groups.flat());
     o.responsive = layoutConvertOptions(layout, o.responsive).responsive;
@@ -9597,7 +9815,7 @@ ${body}
     if (snapshot) varMeta = await readVariables();
     else if (useVariables) {
       figma.ui.postMessage({ type: "progress", text: "Reading variables\u2026" });
-      const pasted = String((_c = options.existingFormulas) != null ? _c : "").trim();
+      const pasted = String((_d = options.existingFormulas) != null ? _d : "").trim();
       const existing = pasted || await figma.clientStorage.getAsync(formulasKey()) || "";
       const table = buildVariables(await readVariables(), formulaNamesById(existing));
       if (table.count || existing) {
@@ -9686,7 +9904,7 @@ ${body}
     else yaml = results.map((r) => r.controls.map((c) => controlYaml(c, 0)).join("")).join("");
     let msapp = null;
     const appName = (figma.root.name || "Figma app").slice(0, 60);
-    const settings = (_d = options.app) != null ? _d : {};
+    const settings = (_e = options.app) != null ? _e : {};
     const settingProps = appSettingsProps(settings);
     if (o.output === "screen" && o.imageMode !== "media") {
       try {
@@ -9695,11 +9913,18 @@ ${body}
         console.warn("App file failed", e);
       }
     }
-    const warnings = [.../* @__PURE__ */ new Set([...layoutNotes, ...results.flatMap((r) => r.warnings)])];
+    const warnings = [.../* @__PURE__ */ new Set([...spParsed.errors, ...layoutNotes, ...results.flatMap((r) => r.warnings)])];
     const findings = groupIssues(results.flatMap((r) => r.issues));
-    const checklist = dataChecklist(results, appName);
+    const checklist = dataChecklist(results, appName, spParsed.links);
+    const usedLists = spParsed.links.filter((l) => results.some((r) => {
+      var _a2;
+      return (_a2 = r.data) == null ? void 0 : _a2.some((d) => {
+        var _a3;
+        return d.linked && ((_a3 = d.source) == null ? void 0 : _a3.toLowerCase()) === l.source.toLowerCase();
+      });
+    }));
     const stats = {};
-    for (const r of results) for (const [k, v] of Object.entries(r.stats)) stats[k] = ((_e = stats[k]) != null ? _e : 0) + v;
+    for (const r of results) for (const [k, v] of Object.entries(r.stats)) stats[k] = ((_f = stats[k]) != null ? _f : 0) + v;
     figma.ui.postMessage({
       type: "result",
       yaml,
@@ -9712,7 +9937,7 @@ ${body}
       formulaNote,
       stats,
       layout,
-      layoutSteps: [...layoutSteps(layout), ...appSettingsSteps(settings)],
+      layoutSteps: [...layoutSteps(layout), ...appSettingsSteps(settings), ...addListSteps(usedLists)],
       frames: results.map((r) => ({ name: r.name, width: Math.round(r.width), height: Math.round(r.height) })),
       fileName: (results.length === 1 ? results[0].name : "Screens") + ".pa.yaml",
       msapp,

@@ -19,6 +19,10 @@ export interface DataBinding {
   field: string | null;
   /** What to do in Studio, in a sentence. */
   todo: string;
+  /** Already reads a linked SharePoint list (it works once the list is added in Studio). */
+  linked?: boolean;
+  /** Works as generated: nothing left to do in Studio beyond adding the list. */
+  done?: boolean;
 }
 
 const PART = String.raw`[A-Za-z_][A-Za-z0-9_ ]*?`;
