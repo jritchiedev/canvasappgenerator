@@ -1,0 +1,17 @@
+{
+ "dashboard--dashboard": {
+  "layersOff": 0,
+  "looksOff": 0,
+  "pixelDiff": 0.03
+ },
+ "mobile-form--new-request-mobile": {
+  "layersOff": 0,
+  "looksOff": 0,
+  "pixelDiff": 0.36
+ },
+ "fixture--sign-in": {
+  "layersOff": 0,
+  "looksOff": 2,
+  "pixelDiff": 0.41
+ }
+}

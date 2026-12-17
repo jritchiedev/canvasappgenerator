@@ -7,6 +7,7 @@
     "build": "tsc -p . && node build.mjs",
     "test": "node build.mjs && node test/run.mjs && node test/designcheck.mjs && node test/data-theme-a11y.mjs && node test/plugin-smoke.mjs",
     "preview": "node test/preview.mjs",
+    "fidelity": "node build.mjs && node test/fidelity.mjs --check",
     "site": "node build.mjs && node build-web.mjs",
     "publish-check": "node build.mjs && node publish/check.mjs",
     "publish-art": "node publish/render.mjs"
