@@ -41,3 +41,4 @@ export * from './databind';
 export * from './a11y';
 export * from './appsettings';
 export * from './sharepoint';
+export * from './logic';

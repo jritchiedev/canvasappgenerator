@@ -3,6 +3,7 @@
 
 import { CONTROL, type Control, type ScreenResult } from './convert';
 import { addListSteps, type SpLinks } from './sharepoint';
+import { logicSteps } from './logic';
 
 export interface ChecklistItem {
   screen: string;
@@ -144,6 +145,8 @@ export function dataChecklist(results: ScreenResult[], appName = 'the app', link
   ];
   const used = links.filter((l) => results.some((r) => r.data?.some((d) => d.linked && d.source?.toLowerCase() === l.source.toLowerCase())));
   if (used.length) lines.push('', '## First: add your SharePoint lists', '', ...addListSteps(used).map((t) => `- [ ] ${t}`));
+  const logic = logicSteps(results);
+  if (logic.length) lines.push('', '## Connectors the app logic uses', '', ...logic.map((t) => `- [ ] ${t}`));
   for (const r of results) {
     const mine = items.filter((i) => i.screen === r.name);
     if (!mine.length) continue;

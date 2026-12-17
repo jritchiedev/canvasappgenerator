@@ -3,6 +3,7 @@
 import { modernize } from './modern';
 import type { Assets, AutoLayout, IRNode, Paint, RGBA, TextStyle, VarSlot, Constraint } from './ir';
 import type { VariableTable } from './variables';
+import { liftLogicTags, notifyFx, roleCondition, fieldValidFx, formatFx, SUBMIT_WORDS, type InputKind } from './logic';
 import { classify, TAG_RE, findRepeatRun, isContainer, textDescendants, descendants, signature, type ClassifyOptions, type Role } from './classify';
 import { buildContext, type DesignContext } from './context';
 import { findSelectionGroups, stateLooksOf, lookOf, tintBetween, variantLabel, selectedRow, sid, pascal, type Look, type SelectionGroup } from './components';
@@ -154,6 +155,8 @@ export interface ScreenResult {
   sources?: Record<string, string>;
   /** Canvas component definitions the screen uses (shared definitions appear in each screen that uses them). */
   components?: ComponentDef[];
+  /** Microsoft 365 groups that [role: …] layers are shown to (see logic.ts). */
+  roles?: string[];
 }
 
 export interface ComponentProp {
@@ -392,7 +395,195 @@ export class Converter {
         this.navTargets.add(target);
       }
     }
+    return this.logicActions(n, parts);
+  }
+
+  // ----- app logic from layer-name tags (logic.ts) -----
+
+  private dialogs: { name: string; message: string; actions: string; confirmText: string; fill: string; color: string }[] = [];
+  private dialogFor = new Map<string, string>();
+  private roles = new Set<string>();
+
+  /** The click's actions with the layer's [notify] messages after them; behind a dialog when it has [confirm]. */
+  private logicActions(n: IRNode, parts: string[]): string | null {
+    const lg = n.logic;
+    if (lg) {
+      parts.push(...lg.notify.map(notifyFx));
+      if (lg.confirm && this.inDef) this.warn(`"${n.name}": [confirm] inside a component is not converted; the click runs without asking.`, n, 'Put the tag on the component instance on the screen instead.', 'info');
+      else if (lg.confirm) {
+        if (!parts.length) {
+          this.warn(`"${n.name}": [confirm] asks before a click that does nothing yet; the dialog's button only closes it.`, n, 'Add a prototype link or another tag ([notify], [flow]) for the dialog to run.', 'info');
+        }
+        let name = this.dialogFor.get(n.id);
+        if (!name) {
+          name = this.makeName('dlg', null, 'Confirm ' + n.name);
+          this.dialogFor.set(n.id, name);
+          const text = textDescendants(n)[0]?.text?.characters?.trim() ?? (n.type === 'TEXT' ? n.text?.characters?.trim() : '');
+          const fill = lookFill(n);
+          const solid = fill && !/, 0\)$/.test(fill) && !/RGBA\(25[0-5], 25[0-5], 25[0-5]/.test(fill) ? fill : 'RGBA(0, 120, 212, 1)';
+          const color = n.type !== 'TEXT' && textDescendants(n)[0]?.text?.style.color && solid !== 'RGBA(0, 120, 212, 1)'
+            ? rgba(textDescendants(n)[0].text!.style.color!, 1)
+            : 'RGBA(255, 255, 255, 1)';
+          this.dialogs.push({
+            name,
+            message: lg.confirm,
+            actions: [`UpdateContext({${OVERLAY_VAR}: ""})`, ...parts].join('; '),
+            confirmText: text && text.length <= 24 && !text.includes('\n') ? text : 'Confirm',
+            fill: solid,
+            color,
+          });
+        }
+        this.count('confirm');
+        return `UpdateContext({${OVERLAY_VAR}: ${fxString(name)}})`;
+      }
+    }
     return parts.length ? parts.join('; ') : null;
+  }
+
+  /** One full-screen layer per [confirm] dialog: a dimmed backdrop and a card with the question,
+   *  Cancel and the confirm button (which closes the dialog, then runs the click). */
+  private dialogLayers(): Control[] {
+    const out: Control[] = [];
+    const radius = (r: string) => ({ RadiusTopLeft: r, RadiusTopRight: r, RadiusBottomLeft: r, RadiusBottomRight: r });
+    for (const d of this.dialogs) {
+      const close = `UpdateContext({${OVERLAY_VAR}: ""})`;
+      const lines = Math.max(1, Math.ceil(d.message.length / 44));
+      const msgH = lines * 22 + 8;
+      const cardH = 24 + msgH + 20 + 40 + 24;
+      const backdrop: Control = {
+        name: this.makeName('btn', null, d.name.replace(/^dlg/, '') + 'Backdrop'),
+        control: CONTROL.button,
+        props: {
+          X: '0', Y: '0', Width: 'Parent.Width', Height: 'Parent.Height', Text: '""',
+          Fill: 'RGBA(0, 0, 0, 0.4)', HoverFill: 'Self.Fill', PressedFill: 'Self.Fill',
+          BorderStyle: 'BorderStyle.None', BorderThickness: '0', FocusedBorderThickness: '0', TabIndex: '-1',
+          ...radius('0'),
+          OnSelect: close,
+        },
+        children: [],
+      };
+      const message: Control = {
+        name: this.makeName('lbl', null, d.name.replace(/^dlg/, '') + 'Message'),
+        control: CONTROL.label,
+        props: {
+          X: '24', Y: '24', Width: 'Parent.Width - 48', Height: String(msgH),
+          Text: fxString(d.message), Size: '12', Color: 'RGBA(36, 36, 36, 1)', VerticalAlign: 'VerticalAlign.Top',
+        },
+        children: [],
+      };
+      const btn = (suffix: string, text: string, x: string, fill: string, color: string, border: string, onSelect: string): Control => ({
+        name: this.makeName('btn', null, d.name.replace(/^dlg/, '') + suffix),
+        control: CONTROL.button,
+        props: {
+          X: x, Y: 'Parent.Height - 64', Width: '120', Height: '40', Text: fxString(text), Size: '11',
+          Fill: fill, Color: color, HoverFill: 'ColorFade(Self.Fill, -10%)', PressedFill: 'ColorFade(Self.Fill, -20%)',
+          HoverColor: 'Self.Color', PressedColor: 'Self.Color',
+          BorderColor: border, BorderThickness: '1', BorderStyle: 'BorderStyle.Solid', ...radius('4'),
+          OnSelect: onSelect,
+        },
+        children: [],
+      });
+      const card: Control = {
+        name: this.makeName('con', null, d.name.replace(/^dlg/, '') + 'Card'),
+        control: CONTROL.container,
+        variant: 'ManualLayout',
+        props: {
+          X: '(Parent.Width - Self.Width) / 2', Y: '(Parent.Height - Self.Height) / 2',
+          Width: 'Min(400, Parent.Width - 32)', Height: String(cardH),
+          Fill: 'RGBA(255, 255, 255, 1)', BorderThickness: '0', BorderStyle: 'BorderStyle.None', DropShadow: 'DropShadow.Regular',
+          ...radius('8'),
+        },
+        children: [
+          message,
+          btn('Cancel', 'Cancel', 'Parent.Width - 280', 'RGBA(255, 255, 255, 1)', 'RGBA(36, 36, 36, 1)', 'RGBA(209, 209, 209, 1)', close),
+          btn('Confirm', d.confirmText, 'Parent.Width - 144', d.fill, d.color, d.fill, d.actions),
+        ],
+      };
+      out.push({
+        name: d.name,
+        control: CONTROL.container,
+        variant: 'ManualLayout',
+        props: {
+          X: '0', Y: '0', Width: 'Parent.Width', Height: 'Parent.Height',
+          Visible: `${OVERLAY_VAR} = ${fxString(d.name)}`,
+          Fill: 'RGBA(0, 0, 0, 0)', BorderThickness: '0', BorderStyle: 'BorderStyle.None', DropShadow: 'DropShadow.None',
+          ...radius('0'),
+        },
+        children: [backdrop, card],
+      });
+    }
+    return out;
+  }
+
+  /** [role: Group]: the layer shows only for members of the group. */
+  private applyRoles(n: IRNode, c: Control) {
+    const groups = n.logic?.roles ?? [];
+    if (!groups.length) return;
+    if (this.inDef) {
+      this.warn(`"${n.name}": [role] inside a component is not converted; the layer shows to everyone.`, n, 'Put the tag on the component instance on the screen instead.');
+      return;
+    }
+    groups.forEach((g) => this.roles.add(g));
+    const cond = roleCondition(groups);
+    c.props.Visible = c.props.Visible ? `(${c.props.Visible}) && (${cond})` : cond;
+    this.count('role');
+  }
+
+  /** [required], [email], [number], [phone] fields: the screen's submit buttons stay disabled until
+   *  they check out, and a field with a format gets a red border while its text does not fit. */
+  private applyValidation(controls: Control[]) {
+    const modern = this.o.controlSet === 'modern';
+    const KIND: Record<string, InputKind> = {
+      [CONTROL.input]: 'input', [CONTROL.dropdown]: 'dropdown', [CONTROL.combobox]: 'combobox', [CONTROL.checkbox]: 'checkbox',
+      [CONTROL.toggle]: 'toggle', [CONTROL.datepicker]: 'datepicker', [CONTROL.radio]: 'radio',
+    };
+    const checks: string[] = [];
+    const marked: Control[] = [];
+    const auto: Control[] = [];
+    const seen = new Set<string>();
+    const firstInput = (c: Control): Control | null => (KIND[c.control] ? c : c.children.reduce<Control | null>((f, k) => f ?? firstInput(k), null));
+    const clickOf = (c: Control): Control | null =>
+      c.control === CONTROL.button ? c : c.children.reduce<Control | null>((f, k) => f ?? clickOf(k), null);
+    const visit = (c: Control) => {
+      if (c.control === CONTROL.gallery) return; // rows repeat; checks per row are left to the maker
+      const n = this.nodeOf.get(c.name);
+      const lg = n?.logic;
+      if (n && lg && (lg.required || lg.format) && !seen.has(n.id + '#v')) {
+        const input = firstInput(c);
+        if (!input) this.warn(`"${n.name}": [${lg.required ? 'required' : lg.format}] is on a layer that is not an input; nothing is checked.`, n, 'Put the tag on the text field, dropdown or check box itself.');
+        else {
+          seen.add(n.id + '#v');
+          const fx = fieldValidFx(input.name, KIND[input.control], modern, lg.required, lg.format);
+          if (fx) checks.push(fx);
+          if (lg.format && KIND[input.control] === 'input') {
+            const text = 'Self.Text';
+            const bad = `!IsBlank(${text}) && !${formatFx(text, lg.format)}`;
+            input.props.BorderColor = `If(${bad}, RGBA(209, 52, 56, 1), ${input.props.BorderColor ?? 'RGBA(166, 166, 166, 1)'})`;
+          }
+          this.count('validated');
+        }
+      }
+      if (n && lg?.submit && !seen.has(n.id + '#s')) {
+        seen.add(n.id + '#s');
+        const b = clickOf(c);
+        if (b) marked.push(b);
+      } else if (c.control === CONTROL.button && !n?.logic?.submit) {
+        const words = c.props.Text && c.props.Text !== '""' ? c.props.Text.replace(/^"|"$/g, '') : n ? textDescendants(n)[0]?.text?.characters ?? (n.text?.characters ?? '') : '';
+        if (SUBMIT_WORDS.test(words) && c.props.OnSelect !== `UpdateContext({${OVERLAY_VAR}: ""})`) auto.push(c);
+      }
+      c.children.forEach(visit);
+    };
+    controls.forEach(visit);
+    if (!checks.length) return;
+    const buttons = marked.length ? marked : auto;
+    if (!buttons.length) {
+      this.warn(`The screen checks ${checks.length} field${checks.length === 1 ? '' : 's'}, but no button submits them, so nothing waits for them.`, undefined, 'Add [submit] to the layer name of the button that saves or sends the screen.');
+      return;
+    }
+    const ok = checks.join(' && ');
+    for (const b of buttons) {
+      b.props.DisplayMode = b.props.DisplayMode ? `If(${ok}, ${b.props.DisplayMode}, DisplayMode.Disabled)` : `If(${ok}, DisplayMode.Edit, DisplayMode.Disabled)`;
+    }
   }
 
   navTargets = new Set<string>();
@@ -522,7 +713,10 @@ export class Converter {
   // ----- entry point -----
 
   convertFrame(root: IRNode): ScreenResult {
+    liftLogicTags(root);
     if (!this.o.context) this.ctx = buildContext([root]);
+    for (const o of this.ctx.overlays.values()) liftLogicTags(o);
+    for (const set of this.ctx.variantSets.values()) set.forEach(liftLogicTags);
     const kind = this.o.output;
     const op = root.opacity;
     let name: string;
@@ -556,7 +750,8 @@ export class Converter {
       name = c.name;
       controls = [c];
     }
-    const overlays = this.overlayLayers(root);
+    const overlays = [...this.overlayLayers(root), ...this.dialogLayers()];
+    this.applyValidation([...controls, ...overlays]);
     if (overlays.length) {
       screenProps.OnVisible = `UpdateContext({${OVERLAY_VAR}: ""})`;
       if (kind === 'screen') controls.push(...overlays);
@@ -593,6 +788,7 @@ export class Converter {
       data: this.data,
       components: [...this.usedDefs].map((k) => (this.ctx.definitions.get(k) as DefEntry).def),
       sources: this.sources,
+      ...(this.roles.size ? { roles: [...this.roles] } : {}),
     };
   }
 
@@ -985,6 +1181,7 @@ export class Converter {
     if (ref?.field && bind.size === 0) this.loneData(c, ref);
     const vis = bind.get(n.id + '#visible') ?? this.v(n, 'visible');
     if (vis) c.props.Visible = vis;
+    this.applyRoles(n, c);
     this.applySelection(n, c);
     this.applyStates(n, c);
     const action = this.onSelect(n);

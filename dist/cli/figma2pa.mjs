@@ -442,6 +442,133 @@ function modernize(controls) {
   return controls;
 }
 
+// src/core/logic.ts
+var KEYS = "notify(?:\\s+(?:success|error|warning|info))?|confirm|role|roles|flow|required|optional|email|number|phone|submit";
+var TAG = new RegExp(`\\[\\s*(${KEYS})\\s*(?::\\s*([^\\]]*?))?\\s*\\]`, "gi");
+function parseLogicTags(name) {
+  const tags = { notify: [], confirm: null, roles: [], required: false, format: null, submit: false, flow: null };
+  let found = false;
+  const clean = name.replace(TAG, (_m, rawKey, rawVal) => {
+    found = true;
+    const key2 = rawKey.toLowerCase().replace(/\s+/g, " ");
+    const val = (rawVal ?? "").trim();
+    if (key2.startsWith("notify")) {
+      if (val) tags.notify.push({ text: val, kind: key2.split(" ")[1] ?? "success" });
+    } else if (key2 === "confirm") tags.confirm = val || "Are you sure?";
+    else if (key2 === "role" || key2 === "roles") tags.roles.push(...val.split(/[,|]/).map((s) => s.trim()).filter(Boolean));
+    else if (key2 === "required") tags.required = true;
+    else if (key2 === "email" || key2 === "number" || key2 === "phone") tags.format = key2;
+    else if (key2 === "submit") tags.submit = true;
+    else if (key2 === "flow" && val) {
+      const m = val.match(/^(.*?)\s*(?:\(([^)]*)\))?$/);
+      tags.flow = { name: m[1].trim(), args: m[2] != null ? m[2].split(",").map((s) => s.trim()).filter(Boolean) : null };
+    }
+    return " ";
+  });
+  if (!found) return null;
+  return { tags, name: clean.replace(/\s{2,}/g, " ").trim() };
+}
+function liftLogicTags(root) {
+  const walk2 = (n) => {
+    const p = parseLogicTags(n.name);
+    if (p) {
+      n.logic = mergeTags(n.logic, p.tags);
+      n.name = p.name || n.name.replace(TAG, "").trim() || n.type.toLowerCase();
+    }
+    n.children.forEach(walk2);
+  };
+  walk2(root);
+}
+function mergeTags(a, b) {
+  if (!a) return b;
+  return {
+    notify: [...a.notify, ...b.notify],
+    confirm: b.confirm ?? a.confirm,
+    roles: [...a.roles, ...b.roles],
+    required: a.required || b.required,
+    format: b.format ?? a.format,
+    submit: a.submit || b.submit,
+    flow: b.flow ?? a.flow
+  };
+}
+var fxStr = (s) => `"${s.replace(/"/g, '""')}"`;
+var NOTIFY_TYPE = {
+  success: "NotificationType.Success",
+  error: "NotificationType.Error",
+  warning: "NotificationType.Warning",
+  info: "NotificationType.Information"
+};
+function notifyFx(n) {
+  return `Notify(${fxStr(n.text)}, ${NOTIFY_TYPE[n.kind]})`;
+}
+var MY_GROUPS = "MyGroups";
+var GROUPS_CONNECTOR = "Office 365 Groups";
+var GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function roleFormulaName(group) {
+  const base = GUID.test(group) ? "Group" + group.slice(0, 8) : group.includes("@") ? group.split("@")[0] : group;
+  const words2 = base.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+  let pascal3 = words2.map((w) => w[0].toUpperCase() + w.slice(1)).join("").slice(0, 40) || "Role";
+  if (/^[0-9]/.test(pascal3)) pascal3 = "_" + pascal3;
+  return "Is" + pascal3;
+}
+function roleFormula(group) {
+  const col2 = GUID.test(group) ? "id" : group.includes("@") ? "mail" : "displayName";
+  return `${roleFormulaName(group)} = !IsBlank(LookUp(${MY_GROUPS}, ${col2} = ${fxStr(group)}));`;
+}
+function rolesFormulas(groups) {
+  const list = [...new Set(groups)].sort((a, b) => a.localeCompare(b));
+  if (!list.length) return "";
+  return `// Roles: Microsoft 365 groups the signed-in user belongs to (needs the ${GROUPS_CONNECTOR} connector).
+${MY_GROUPS} = Office365Groups.ListOwnedGroupsV3().value;
+` + list.map(roleFormula).join("\n") + "\n";
+}
+function roleCondition(groups) {
+  return [...new Set(groups)].map(roleFormulaName).join(" || ");
+}
+function filledFx(name, kind, modern) {
+  switch (kind) {
+    case "input":
+      return `!IsBlank(${name}.Text)`;
+    // classic and modern text inputs both output Text
+    case "dropdown":
+    case "radio":
+      return `!IsBlank(${name}.Selected)`;
+    case "combobox":
+      return `!IsEmpty(${name}.SelectedItems)`;
+    case "checkbox":
+    case "toggle":
+      return `${name}.${modern ? "Checked" : "Value"}`;
+    case "datepicker":
+      return `!IsBlank(${name}.SelectedDate)`;
+  }
+}
+var PHONE_RE = "^\\+?[0-9 ()./-]{7,20}$";
+function formatFx(text, format) {
+  if (format === "email") return `IsMatch(${text}, Match.Email)`;
+  if (format === "number") return `IsNumeric(${text})`;
+  return `IsMatch(${text}, ${fxStr(PHONE_RE)})`;
+}
+function fieldValidFx(name, kind, modern, required, format) {
+  const parts = [];
+  const text = `${name}.Text`;
+  if (format && kind === "input") parts.push(required ? formatFx(text, format) : `(IsBlank(${text}) || ${formatFx(text, format)})`);
+  if (required && !(format && kind === "input")) parts.push(filledFx(name, kind, modern));
+  return parts.length ? parts.join(" && ") : null;
+}
+var SUBMIT_WORDS = /^\s*(save|submit|send|continue|next|sign ?in|log ?in|sign ?up|register|create|confirm|apply|book|request|place order|pay|finish|done|update|add)\b/i;
+function withLogicFormulas(formulas, results) {
+  const roles = rolesFormulas(results.flatMap((r) => r.roles ?? []));
+  if (!roles) return formulas;
+  return formulas.trim() ? formulas.replace(/\s+$/, "") + "\n\n" + roles : roles;
+}
+function logicSteps(results) {
+  const roles = [...new Set(results.flatMap((r) => r.roles ?? []))];
+  if (!roles.length) return [];
+  return [
+    `Add the ${GROUPS_CONNECTOR} connector (Data > Add data > ${GROUPS_CONNECTOR}). Layers tagged [role: \u2026] show only to members of ${roles.map((g) => `"${g}"`).join(", ")}; until it is added they stay hidden.`
+  ];
+}
+
 // src/core/rest.ts
 var aliasId = (x) => {
   if (!x) return void 0;
@@ -1070,7 +1197,7 @@ var fxComment = (s) => `/* ${s.replace(/\*\//g, "* /")} */`;
 // src/core/a11y.ts
 var FOCUS_COLOR = "RGBA(0, 120, 212, 1)";
 var GENERIC = /^(frame|group|rectangle|ellipse|vector|line|text|container|component|instance|union|subtract|intersect|exclude|polygon|star|image|auto layout|section|layer|shape|icon|ic|button|btn|mask)\s*\d*$/i;
-var fxStr = (s) => `"${s.replace(/"/g, '""')}"`;
+var fxStr2 = (s) => `"${s.replace(/"/g, '""')}"`;
 function humanize(name) {
   if (!name) return "";
   const parts = stripDataName(name.replace(/\s*\[\s*[a-z ]+?\s*\]\s*/gi, " ").trim()).split("/").map((p) => p.replace(/\b\w+\s*=\s*[^,]+,?/g, "").trim()).map((p) => p.replace(/^(ic|icon|img|image|btn|button)[\s_-]+/i, "").replace(/[_-]+/g, " ").replace(/^[\s,]+|[\s,]+$/g, "").replace(/\s+/g, " ")).filter((p) => p && !GENERIC.test(p));
@@ -1116,7 +1243,7 @@ function applyAccessibility(controls, nodeOf) {
     if (isType(c, "Classic/Button")) {
       if (p.Text === '""') {
         const words2 = labelFor(n, "text") || "Button";
-        p.Text = fxStr(words2);
+        p.Text = fxStr2(words2);
         p.Color = p.HoverColor = p.PressedColor = p.DisabledColor = "RGBA(0, 0, 0, 0)";
         p.Size = "1";
       }
@@ -1124,30 +1251,30 @@ function applyAccessibility(controls, nodeOf) {
       p.TabIndex = "0";
     } else if (isType(c, "Classic/TextInput")) {
       const words2 = labelFor(n);
-      p.AccessibleLabel = words2 ? fxStr(words2) : p.HintText ? "Self.HintText" : '"Text input"';
+      p.AccessibleLabel = words2 ? fxStr2(words2) : p.HintText ? "Self.HintText" : '"Text input"';
       focusRing(p);
     } else if (isType(c, "Classic/DropDown") || isType(c, "Classic/DatePicker") || isType(c, "Classic/Toggle")) {
-      p.AccessibleLabel = fxStr(labelFor(n, "text") || (isType(c, "Classic/Toggle") ? "Switch" : isType(c, "Classic/DatePicker") ? "Date" : "Choose an option"));
+      p.AccessibleLabel = fxStr2(labelFor(n, "text") || (isType(c, "Classic/Toggle") ? "Switch" : isType(c, "Classic/DatePicker") ? "Date" : "Choose an option"));
       p.TabIndex = "0";
       p.FocusedBorderThickness ??= "2";
     } else if (isType(c, "Classic/CheckBox")) {
-      if (p.Text === '""') p.Text = fxStr(labelFor(n, "text") || "Check box");
+      if (p.Text === '""') p.Text = fxStr2(labelFor(n, "text") || "Check box");
       p.TabIndex = "0";
     } else if (isType(c, "Gallery")) {
       const ref = parseDataName(n?.name);
-      p.AccessibleLabel = fxStr(labelFor(n) || (ref ? humanize(ref.source) : "") || "List");
+      p.AccessibleLabel = fxStr2(labelFor(n) || (ref ? humanize(ref.source) : "") || "List");
     } else if (isType(c, "Image")) {
       const words2 = labelFor(n);
       if (clickable) {
-        p.AccessibleLabel = fxStr(words2 || "Image button");
+        p.AccessibleLabel = fxStr2(words2 || "Image button");
         p.TabIndex = "0";
         focusRing(p);
-      } else p.AccessibleLabel = words2 && !inGallery ? fxStr(words2) : '""';
+      } else p.AccessibleLabel = words2 && !inGallery ? fxStr2(words2) : '""';
     } else if (isType(c, "Label") || isType(c, "Rectangle")) {
       if (clickable) {
         p.TabIndex = "0";
         focusRing(p);
-        if (isType(c, "Rectangle")) p.AccessibleLabel = fxStr(labelFor(n) || "Button");
+        if (isType(c, "Rectangle")) p.AccessibleLabel = fxStr2(labelFor(n) || "Button");
       }
     }
     const g = inGallery || isType(c, "Gallery");
@@ -1367,6 +1494,10 @@ var Converter = class {
     /** Overlay frame id -> name of its layer on the screen. */
     this.overlayNames = /* @__PURE__ */ new Map();
     this.usedDefs = /* @__PURE__ */ new Set();
+    // ----- app logic from layer-name tags (logic.ts) -----
+    this.dialogs = [];
+    this.dialogFor = /* @__PURE__ */ new Map();
+    this.roles = /* @__PURE__ */ new Set();
     this.navTargets = /* @__PURE__ */ new Set();
     this.names = usedNames ?? /* @__PURE__ */ new Set();
     if (mediaPool) this.media = mediaPool;
@@ -1419,7 +1550,225 @@ var Converter = class {
         this.navTargets.add(target);
       }
     }
+    return this.logicActions(n, parts);
+  }
+  /** The click's actions with the layer's [notify] messages after them; behind a dialog when it has [confirm]. */
+  logicActions(n, parts) {
+    const lg = n.logic;
+    if (lg) {
+      parts.push(...lg.notify.map(notifyFx));
+      if (lg.confirm && this.inDef) this.warn(`"${n.name}": [confirm] inside a component is not converted; the click runs without asking.`, n, "Put the tag on the component instance on the screen instead.", "info");
+      else if (lg.confirm) {
+        if (!parts.length) {
+          this.warn(`"${n.name}": [confirm] asks before a click that does nothing yet; the dialog's button only closes it.`, n, "Add a prototype link or another tag ([notify], [flow]) for the dialog to run.", "info");
+        }
+        let name = this.dialogFor.get(n.id);
+        if (!name) {
+          name = this.makeName("dlg", null, "Confirm " + n.name);
+          this.dialogFor.set(n.id, name);
+          const text = textDescendants(n)[0]?.text?.characters?.trim() ?? (n.type === "TEXT" ? n.text?.characters?.trim() : "");
+          const fill = lookFill(n);
+          const solid = fill && !/, 0\)$/.test(fill) && !/RGBA\(25[0-5], 25[0-5], 25[0-5]/.test(fill) ? fill : "RGBA(0, 120, 212, 1)";
+          const color = n.type !== "TEXT" && textDescendants(n)[0]?.text?.style.color && solid !== "RGBA(0, 120, 212, 1)" ? rgba(textDescendants(n)[0].text.style.color, 1) : "RGBA(255, 255, 255, 1)";
+          this.dialogs.push({
+            name,
+            message: lg.confirm,
+            actions: [`UpdateContext({${OVERLAY_VAR}: ""})`, ...parts].join("; "),
+            confirmText: text && text.length <= 24 && !text.includes("\n") ? text : "Confirm",
+            fill: solid,
+            color
+          });
+        }
+        this.count("confirm");
+        return `UpdateContext({${OVERLAY_VAR}: ${fxString2(name)}})`;
+      }
+    }
     return parts.length ? parts.join("; ") : null;
+  }
+  /** One full-screen layer per [confirm] dialog: a dimmed backdrop and a card with the question,
+   *  Cancel and the confirm button (which closes the dialog, then runs the click). */
+  dialogLayers() {
+    const out = [];
+    const radius = (r) => ({ RadiusTopLeft: r, RadiusTopRight: r, RadiusBottomLeft: r, RadiusBottomRight: r });
+    for (const d of this.dialogs) {
+      const close = `UpdateContext({${OVERLAY_VAR}: ""})`;
+      const lines = Math.max(1, Math.ceil(d.message.length / 44));
+      const msgH = lines * 22 + 8;
+      const cardH = 24 + msgH + 20 + 40 + 24;
+      const backdrop = {
+        name: this.makeName("btn", null, d.name.replace(/^dlg/, "") + "Backdrop"),
+        control: CONTROL.button,
+        props: {
+          X: "0",
+          Y: "0",
+          Width: "Parent.Width",
+          Height: "Parent.Height",
+          Text: '""',
+          Fill: "RGBA(0, 0, 0, 0.4)",
+          HoverFill: "Self.Fill",
+          PressedFill: "Self.Fill",
+          BorderStyle: "BorderStyle.None",
+          BorderThickness: "0",
+          FocusedBorderThickness: "0",
+          TabIndex: "-1",
+          ...radius("0"),
+          OnSelect: close
+        },
+        children: []
+      };
+      const message = {
+        name: this.makeName("lbl", null, d.name.replace(/^dlg/, "") + "Message"),
+        control: CONTROL.label,
+        props: {
+          X: "24",
+          Y: "24",
+          Width: "Parent.Width - 48",
+          Height: String(msgH),
+          Text: fxString2(d.message),
+          Size: "12",
+          Color: "RGBA(36, 36, 36, 1)",
+          VerticalAlign: "VerticalAlign.Top"
+        },
+        children: []
+      };
+      const btn = (suffix, text, x, fill, color, border, onSelect) => ({
+        name: this.makeName("btn", null, d.name.replace(/^dlg/, "") + suffix),
+        control: CONTROL.button,
+        props: {
+          X: x,
+          Y: "Parent.Height - 64",
+          Width: "120",
+          Height: "40",
+          Text: fxString2(text),
+          Size: "11",
+          Fill: fill,
+          Color: color,
+          HoverFill: "ColorFade(Self.Fill, -10%)",
+          PressedFill: "ColorFade(Self.Fill, -20%)",
+          HoverColor: "Self.Color",
+          PressedColor: "Self.Color",
+          BorderColor: border,
+          BorderThickness: "1",
+          BorderStyle: "BorderStyle.Solid",
+          ...radius("4"),
+          OnSelect: onSelect
+        },
+        children: []
+      });
+      const card = {
+        name: this.makeName("con", null, d.name.replace(/^dlg/, "") + "Card"),
+        control: CONTROL.container,
+        variant: "ManualLayout",
+        props: {
+          X: "(Parent.Width - Self.Width) / 2",
+          Y: "(Parent.Height - Self.Height) / 2",
+          Width: "Min(400, Parent.Width - 32)",
+          Height: String(cardH),
+          Fill: "RGBA(255, 255, 255, 1)",
+          BorderThickness: "0",
+          BorderStyle: "BorderStyle.None",
+          DropShadow: "DropShadow.Regular",
+          ...radius("8")
+        },
+        children: [
+          message,
+          btn("Cancel", "Cancel", "Parent.Width - 280", "RGBA(255, 255, 255, 1)", "RGBA(36, 36, 36, 1)", "RGBA(209, 209, 209, 1)", close),
+          btn("Confirm", d.confirmText, "Parent.Width - 144", d.fill, d.color, d.fill, d.actions)
+        ]
+      };
+      out.push({
+        name: d.name,
+        control: CONTROL.container,
+        variant: "ManualLayout",
+        props: {
+          X: "0",
+          Y: "0",
+          Width: "Parent.Width",
+          Height: "Parent.Height",
+          Visible: `${OVERLAY_VAR} = ${fxString2(d.name)}`,
+          Fill: "RGBA(0, 0, 0, 0)",
+          BorderThickness: "0",
+          BorderStyle: "BorderStyle.None",
+          DropShadow: "DropShadow.None",
+          ...radius("0")
+        },
+        children: [backdrop, card]
+      });
+    }
+    return out;
+  }
+  /** [role: Group]: the layer shows only for members of the group. */
+  applyRoles(n, c) {
+    const groups = n.logic?.roles ?? [];
+    if (!groups.length) return;
+    if (this.inDef) {
+      this.warn(`"${n.name}": [role] inside a component is not converted; the layer shows to everyone.`, n, "Put the tag on the component instance on the screen instead.");
+      return;
+    }
+    groups.forEach((g) => this.roles.add(g));
+    const cond = roleCondition(groups);
+    c.props.Visible = c.props.Visible ? `(${c.props.Visible}) && (${cond})` : cond;
+    this.count("role");
+  }
+  /** [required], [email], [number], [phone] fields: the screen's submit buttons stay disabled until
+   *  they check out, and a field with a format gets a red border while its text does not fit. */
+  applyValidation(controls) {
+    const modern = this.o.controlSet === "modern";
+    const KIND2 = {
+      [CONTROL.input]: "input",
+      [CONTROL.dropdown]: "dropdown",
+      [CONTROL.combobox]: "combobox",
+      [CONTROL.checkbox]: "checkbox",
+      [CONTROL.toggle]: "toggle",
+      [CONTROL.datepicker]: "datepicker",
+      [CONTROL.radio]: "radio"
+    };
+    const checks = [];
+    const marked = [];
+    const auto = [];
+    const seen = /* @__PURE__ */ new Set();
+    const firstInput = (c) => KIND2[c.control] ? c : c.children.reduce((f, k) => f ?? firstInput(k), null);
+    const clickOf = (c) => c.control === CONTROL.button ? c : c.children.reduce((f, k) => f ?? clickOf(k), null);
+    const visit = (c) => {
+      if (c.control === CONTROL.gallery) return;
+      const n = this.nodeOf.get(c.name);
+      const lg = n?.logic;
+      if (n && lg && (lg.required || lg.format) && !seen.has(n.id + "#v")) {
+        const input2 = firstInput(c);
+        if (!input2) this.warn(`"${n.name}": [${lg.required ? "required" : lg.format}] is on a layer that is not an input; nothing is checked.`, n, "Put the tag on the text field, dropdown or check box itself.");
+        else {
+          seen.add(n.id + "#v");
+          const fx = fieldValidFx(input2.name, KIND2[input2.control], modern, lg.required, lg.format);
+          if (fx) checks.push(fx);
+          if (lg.format && KIND2[input2.control] === "input") {
+            const text = "Self.Text";
+            const bad = `!IsBlank(${text}) && !${formatFx(text, lg.format)}`;
+            input2.props.BorderColor = `If(${bad}, RGBA(209, 52, 56, 1), ${input2.props.BorderColor ?? "RGBA(166, 166, 166, 1)"})`;
+          }
+          this.count("validated");
+        }
+      }
+      if (n && lg?.submit && !seen.has(n.id + "#s")) {
+        seen.add(n.id + "#s");
+        const b = clickOf(c);
+        if (b) marked.push(b);
+      } else if (c.control === CONTROL.button && !n?.logic?.submit) {
+        const words2 = c.props.Text && c.props.Text !== '""' ? c.props.Text.replace(/^"|"$/g, "") : n ? textDescendants(n)[0]?.text?.characters ?? (n.text?.characters ?? "") : "";
+        if (SUBMIT_WORDS.test(words2) && c.props.OnSelect !== `UpdateContext({${OVERLAY_VAR}: ""})`) auto.push(c);
+      }
+      c.children.forEach(visit);
+    };
+    controls.forEach(visit);
+    if (!checks.length) return;
+    const buttons = marked.length ? marked : auto;
+    if (!buttons.length) {
+      this.warn(`The screen checks ${checks.length} field${checks.length === 1 ? "" : "s"}, but no button submits them, so nothing waits for them.`, void 0, "Add [submit] to the layer name of the button that saves or sends the screen.");
+      return;
+    }
+    const ok = checks.join(" && ");
+    for (const b of buttons) {
+      b.props.DisplayMode = b.props.DisplayMode ? `If(${ok}, ${b.props.DisplayMode}, DisplayMode.Disabled)` : `If(${ok}, DisplayMode.Edit, DisplayMode.Disabled)`;
+    }
   }
   /** A {Source.Field} layer outside a list: keep the sample value, note the field it should show. */
   /** Galleries that read a SharePoint list: a search box on the screen filters them (StartsWith on
@@ -1536,7 +1885,10 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
   }
   // ----- entry point -----
   convertFrame(root) {
+    liftLogicTags(root);
     if (!this.o.context) this.ctx = buildContext([root]);
+    for (const o of this.ctx.overlays.values()) liftLogicTags(o);
+    for (const set of this.ctx.variantSets.values()) set.forEach(liftLogicTags);
     const kind = this.o.output;
     const op = root.opacity;
     let name;
@@ -1568,7 +1920,8 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
       name = c.name;
       controls = [c];
     }
-    const overlays = this.overlayLayers(root);
+    const overlays = [...this.overlayLayers(root), ...this.dialogLayers()];
+    this.applyValidation([...controls, ...overlays]);
     if (overlays.length) {
       screenProps.OnVisible = `UpdateContext({${OVERLAY_VAR}: ""})`;
       if (kind === "screen") controls.push(...overlays);
@@ -1601,7 +1954,8 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
       media: [...this.media.values()],
       data: this.data,
       components: [...this.usedDefs].map((k) => this.ctx.definitions.get(k).def),
-      sources: this.sources
+      sources: this.sources,
+      ...this.roles.size ? { roles: [...this.roles] } : {}
     };
   }
   // ----- prototype overlays -----
@@ -1984,6 +2338,7 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
     if (ref?.field && bind.size === 0) this.loneData(c, ref);
     const vis = bind.get(n.id + "#visible") ?? this.v(n, "visible");
     if (vis) c.props.Visible = vis;
+    this.applyRoles(n, c);
     this.applySelection(n, c);
     this.applyStates(n, c);
     const action = this.onSelect(n);
@@ -3279,7 +3634,7 @@ var RESERVED = new Set(
   "Color Font Text Value Align Icon Self Parent ThisItem App Screen Theme Width Height Size Fill Border Today Now Blank If Switch Table Record true false Left Right Mid Len Sum Max Min Abs Round Char Back Navigate Launch Set Collect Patch Filter Sort Search Lookup LookUp First Last Index Concat Concatenate Date Time Year Month Day Hour Minute Second Weekday Language User Param Host Notify Reset Select Visible Error Errors Not And Or Mod Power Sqrt Pi Rand Int Trunc Upper Lower Proper Trim Substitute Replace Split Find IsBlank IsEmpty Coalesce With Sequence Shuffle Distinct GroupBy Ungroup AddColumns DropColumns RenameColumns ShowColumns ColorValue ColorFade RGBA FontWeight Transparent DropShadow BorderStyle LayoutDirection ImagePosition TextMode VerticalAlign DisplayMode ScreenTransition DesignWidth DesignHeight ActiveScreen MinScreenHeight MinScreenWidth SizeBreakpoints StudioVersion Testing".split(" ").map((s) => s.toLowerCase())
 );
 var pascal2 = (s) => s.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("");
-var fxStr2 = (s) => `"${s.replace(/"/g, '""')}"`;
+var fxStr3 = (s) => `"${s.replace(/"/g, '""')}"`;
 function literal(type, v) {
   if (v == null) return null;
   if (typeof v === "object" && v.type === "VARIABLE_ALIAS") return null;
@@ -3291,7 +3646,7 @@ function literal(type, v) {
     case "FLOAT":
       return String(Math.round(Number(v) * 1e3) / 1e3);
     case "STRING":
-      return fxStr2(String(v));
+      return fxStr3(String(v));
     case "BOOLEAN":
       return v ? "true" : "false";
   }
@@ -3365,11 +3720,11 @@ function buildVariables(meta, preferred, opts = {}) {
         const dark = modes.find((m) => /dark/i.test(m.name))?.name ?? null;
         theme ??= { variable: THEME_VAR, modes: modes.map((m) => m.name), initial: defName, dark };
         lines.push(`// Modes: ${modes.map((m) => m.name).join(", ")}. Switch the theme while the app runs with`);
-        lines.push(`// Set(${THEME_VAR}, ${fxStr2(dark ?? modes.find((m) => m.name !== defName).name)}); App.OnStart sets it to ${fxStr2(defName)}.`);
-        lines.push(`${modeVar} = Coalesce(${THEME_VAR}, ${fxStr2(defName)});`);
+        lines.push(`// Set(${THEME_VAR}, ${fxStr3(dark ?? modes.find((m) => m.name !== defName).name)}); App.OnStart sets it to ${fxStr3(defName)}.`);
+        lines.push(`${modeVar} = Coalesce(${THEME_VAR}, ${fxStr3(defName)});`);
       } else {
         lines.push(`// Modes: ${modes.map((m) => m.name).join(", ")}. Change ${modeVar} to switch every value below.`);
-        lines.push(`${modeVar} = ${fxStr2(defName)};`);
+        lines.push(`${modeVar} = ${fxStr3(defName)};`);
       }
     }
     for (const v of list) {
@@ -3381,7 +3736,7 @@ function buildVariables(meta, preferred, opts = {}) {
         continue;
       }
       const others = modes.filter((m) => m.modeId !== def).map((m) => [m.name, valueFx(v, m.modeId)]).filter(([, x]) => x !== dv);
-      lines.push((others.length ? `${name} = Switch(${modeVar}, ${others.map(([m, x]) => `${fxStr2(m)}, ${x}`).join(", ")}, ${dv});` : `${name} = ${dv};`) + mark);
+      lines.push((others.length ? `${name} = Switch(${modeVar}, ${others.map(([m, x]) => `${fxStr3(m)}, ${x}`).join(", ")}, ${dv});` : `${name} = ${dv};`) + mark);
     }
   }
   return { byId, formulas: lines.join("\n") + "\n", count: vars.length, theme };
@@ -9230,6 +9585,8 @@ function dataChecklist(results, appName = "the app", links = []) {
   ];
   const used = links.filter((l) => results.some((r) => r.data?.some((d) => d.linked && d.source?.toLowerCase() === l.source.toLowerCase())));
   if (used.length) lines.push("", "## First: add your SharePoint lists", "", ...addListSteps(used).map((t) => `- [ ] ${t}`));
+  const logic = logicSteps(results);
+  if (logic.length) lines.push("", "## Connectors the app logic uses", "", ...logic.map((t) => `- [ ] ${t}`));
   for (const r of results) {
     const mine = items.filter((i) => i.screen === r.name);
     if (!mine.length) continue;
@@ -9530,14 +9887,16 @@ async function main() {
   if (settings.color && !hexToRgba(settings.color)) throw new Error(`--app-color ${settings.color}: use a colour like #1F6FEB.`);
   if (settings.locale && !cleanLocale(settings.locale)) throw new Error(`--locale ${settings.locale}: use a language tag like en-GB.`);
   const settingProps = appSettingsProps(settings);
-  if (Object.keys(settingProps).length && !(variables.count || existingFormulas)) writeFileSync(join(out, "App.pa.yaml"), appYaml("", settingProps));
-  if (variables.count || existingFormulas) {
-    const merged = mergeFormulas(existingFormulas, variables.count ? variables.formulas : "");
+  const incoming = withLogicFormulas(variables.count ? variables.formulas : "", results);
+  if (Object.keys(settingProps).length && !(incoming.trim() || existingFormulas)) writeFileSync(join(out, "App.pa.yaml"), appYaml("", settingProps));
+  if (incoming.trim() || existingFormulas) {
+    const merged = mergeFormulas(existingFormulas, incoming);
     formulas = merged.text;
     writeFileSync(join(out, "App.pa.yaml"), appYaml(formulas, settingProps));
     writeFileSync(join(out, "App.Formulas.txt"), formulas);
     const how = existingFormulas ? ` (merged with ${formulasPath}: ${merged.added.length} added, ${merged.updated.length} updated)` : "";
-    console.error(`\u2713 ${variables.count} variables -> ${join(out, "App.Formulas.txt")}${how} (paste into App > Formulas, replacing what is there)`);
+    console.error(`\u2713 ${variables.count} variables${incoming !== (variables.count ? variables.formulas : "") ? " and role checks" : ""} -> ${join(out, "App.Formulas.txt")}${how} (paste into App > Formulas, replacing what is there)`);
+    for (const t of logicSteps(results)) console.error(`  ${t}`);
   }
   let appFile = "";
   if (o.output === "screen" && o.imageMode !== "media" && !a["no-app"]) {

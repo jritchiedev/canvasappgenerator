@@ -194,6 +194,21 @@ How to try it: in the web page, name a list frame `{Orders}` with `{Orders.Title
 
 Not yet: image and attachment columns, saving back to the list (forms), sort, and lists in other environments (solutions and environment variables) are later phases.
 
+## App logic from layer names
+
+Tags in square brackets after a layer's name add behaviour. They come off the name before conversion, so control names stay clean. Several tags can sit on one layer.
+
+| Tag | What the app does |
+| --- | --- |
+| `Save [notify: Saved]` | After the click, shows "Saved" as a green notification. Also `[notify error: …]`, `[notify warning: …]`, `[notify info: …]`. |
+| `Delete [confirm: Delete this order?]` | The click first opens a dialog with the question, Cancel, and a button with the layer's own label ("Delete") in its colour. That button runs the click: its prototype link, `[notify]` and `[flow]`. |
+| `Approve all [role: Finance Admins]` | The layer shows only to members of that Microsoft 365 group. Give the group's name, email or id; several with commas. Each group becomes a named formula (`IsFinanceAdmins`) in App.Formulas, read once from `Office365Groups.ListOwnedGroupsV3()` (groups the user belongs to or owns). Add the **Office 365 Groups** connector once in Studio; until then those layers stay hidden. |
+| `Title [required]` | The screen's submit buttons stay disabled until the field is filled in. Works on text inputs, dropdowns, combo boxes, check boxes, toggles, date pickers and radios. |
+| `Email [email]`, `[number]`, `[phone]` | The text must look like an email, a number or a phone number; the border turns red while it does not. With `[required]` it must also be filled in. |
+| `Go [submit]` | Marks which buttons wait for the checked fields. Without it, buttons whose label starts with Save, Submit, Send, Continue, Next, Sign in, Register, Create and similar words wait. |
+
+Tested in Studio (December 2026) with classic and modern controls: the disabled Send button, the red email border, the notifications and the confirm dialog all work in Preview, and the app checker shows no errors besides the role checks waiting for the Office 365 Groups connector.
+
 ## Light and dark theme at run time
 
 When a Figma variable collection has Light and Dark modes, its mode formula reads a global variable: `ColorsMode = Coalesce(gblThemeMode, "Light")`, so `Set(gblThemeMode, "Dark")` anywhere switches every color bound to those variables while the app runs. The app file sets `gblThemeMode` in App.OnStart for you; when pasting instead, set App.OnStart to `Set(gblThemeMode, "Light")` once. A toggle layer named like "Dark mode toggle" or "Theme switch" is wired up to flip it. Turn this off with `--no-theme-switch` to keep a fixed mode.
