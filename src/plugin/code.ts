@@ -1,7 +1,7 @@
 // Figma plugin main thread: serialises the selection into the REST shape, exports icons and
 // images, runs the shared converter and sends the Power Apps YAML to the UI.
 
-import { fromRest, planAssets, convertFrame, defaultOptions, emptyAssets, dataUri, screensYaml, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, formulaNamesById, type ConvertOptions, type ScreenResult, type MediaFile, type VariablesMeta } from '../core';
+import { fromRest, planAssets, convertFrame, defaultOptions, emptyAssets, dataUri, screensYaml, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, formulaNamesById, designCheck, groupIssues, dataChecklist, type ConvertOptions, type ScreenResult, type MediaFile, type VariablesMeta } from '../core';
 import { controlYaml } from '../core/yaml';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -91,6 +91,7 @@ async function serialize(n: SceneNode): Promise<J> {
     opacity: a.opacity ?? 1,
     isMask: !!a.isMask,
     clipsContent: a.clipsContent,
+    blendMode: a.blendMode,
   };
   if ('fills' in n && n.type !== 'TEXT' && !mixed(a.fills)) o.fills = paints(a.fills);
   if ('strokes' in n) {
@@ -257,6 +258,66 @@ function selectSimilar() {
   return hits.length;
 }
 
+/** Pixel size of every image fill in the trees, for the huge-picture check. */
+async function imageSizes(irs: ReturnType<typeof fromRest>[]): Promise<Map<string, { width: number; height: number }>> {
+  const refs = new Set<string>();
+  const walk = (n: ReturnType<typeof fromRest>) => {
+    for (const p of n.fills) if (p.kind === 'image') refs.add(p.ref);
+    n.children.forEach(walk);
+  };
+  irs.forEach(walk);
+  const out = new Map<string, { width: number; height: number }>();
+  for (const ref of refs) {
+    try {
+      const img = figma.getImageByHash(ref);
+      if (img) out.set(ref, await img.getSizeAsync());
+    } catch (e) {
+      console.warn('Image size failed', ref, e);
+    }
+  }
+  return out;
+}
+
+/** Design check: what the conversion would warn about, per layer, without exporting anything. */
+async function checkSelection(options: Partial<ConvertOptions>) {
+  const sel = figma.currentPage.selection.filter((n) => FRAMEISH.has(n.type));
+  if (sel.length === 0) {
+    figma.ui.postMessage({ type: 'empty' });
+    return;
+  }
+  const o: ConvertOptions = { ...defaultOptions, ...options };
+  const irs: ReturnType<typeof fromRest>[] = [];
+  for (const [i, node] of sel.entries()) {
+    figma.ui.postMessage({ type: 'progress', text: `Checking "${node.name}" (${i + 1}/${sel.length})…` });
+    irs.push(fromRest(await serialize(node)));
+  }
+  const findings = designCheck({ roots: irs, options: o, imageSizes: await imageSizes(irs) });
+  figma.ui.postMessage({ type: 'check', findings, frames: sel.map((n) => n.name) });
+}
+
+/** Selects layers from a design check finding and zooms to them. */
+async function selectLayers(ids: string[]) {
+  const nodes: SceneNode[] = [];
+  for (const id of ids) {
+    const n = await figma.getNodeByIdAsync(id);
+    if (n && 'visible' in n) nodes.push(n as SceneNode);
+  }
+  if (!nodes.length) {
+    figma.notify('That layer is gone; run the check again.');
+    return;
+  }
+  // Layers can sit on another page; switch to it first.
+  let page: BaseNode | null = nodes[0];
+  while (page && page.type !== 'PAGE') page = page.parent;
+  if (page && page !== figma.currentPage) await figma.setCurrentPageAsync(page as PageNode);
+  figma.currentPage.selection = nodes.filter((n) => {
+    let p: BaseNode | null = n;
+    while (p && p.type !== 'PAGE') p = p.parent;
+    return p === figma.currentPage;
+  });
+  figma.viewport.scrollAndZoomIntoView(figma.currentPage.selection);
+}
+
 async function convertSelection(options: Partial<ConvertOptions>) {
   const sel = figma.currentPage.selection.filter((n) => FRAMEISH.has(n.type));
   if (sel.length === 0) {
@@ -350,6 +411,8 @@ async function convertSelection(options: Partial<ConvertOptions>) {
     }
   }
   const warnings = [...new Set(results.flatMap((r) => r.warnings))];
+  const findings = groupIssues(results.flatMap((r) => r.issues));
+  const checklist = dataChecklist(results, appName);
   const stats: Record<string, number> = {};
   for (const r of results) for (const [k, v] of Object.entries(r.stats)) stats[k] = (stats[k] ?? 0) + v;
   figma.ui.postMessage({
@@ -359,6 +422,8 @@ async function convertSelection(options: Partial<ConvertOptions>) {
     appYaml: formulas ? appYaml(formulas) : '',
     media: [...media.values()],
     warnings,
+    findings,
+    checklist,
     formulaNote,
     stats,
     frames: results.map((r) => ({ name: r.name, width: Math.round(r.width), height: Math.round(r.height) })),
@@ -377,7 +442,14 @@ figma.ui.onmessage = async (msg: J) => {
     } catch (e) {
       figma.ui.postMessage({ type: 'error', text: String((e as Error)?.message ?? e) });
     }
-  } else if (msg.type === 'notify') figma.notify(msg.text);
+  } else if (msg.type === 'check') {
+    try {
+      await checkSelection(msg.options);
+    } catch (e) {
+      figma.ui.postMessage({ type: 'error', text: String((e as Error)?.message ?? e) });
+    }
+  } else if (msg.type === 'select') await selectLayers(msg.ids ?? []);
+  else if (msg.type === 'notify') figma.notify(msg.text);
   else if (msg.type === 'selectSimilar') {
     const n = selectSimilar();
     figma.notify(n ? `Selected ${n} frames of the same size.` : 'Select one screen frame first.');

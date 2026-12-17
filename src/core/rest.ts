@@ -243,6 +243,8 @@ export function fromRest(n: J, names: ComponentNames = {}, parentBox?: { x: numb
     isMask: !!n.isMask,
     shadow: ds ? { radius: ds.radius ?? 0, offsetX: ds.offset?.x ?? 0, offsetY: ds.offset?.y ?? 0, color: col(ds.color) } : null,
     blurred: effects.some((e) => e.type === 'LAYER_BLUR' || e.type === 'BACKGROUND_BLUR'),
+    innerShadow: effects.some((e) => e.type === 'INNER_SHADOW'),
+    blendMode: typeof n.blendMode === 'string' ? n.blendMode : undefined,
     layout,
     child: { grow, stretch, absolute: n.layoutPositioning === 'ABSOLUTE' },
     constraints: { h: constraintOf(n.constraints?.horizontal), v: constraintOf(n.constraints?.vertical) },
