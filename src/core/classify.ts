@@ -98,6 +98,8 @@ function looksLikeButton(n: IRNode): boolean {
   if (Math.max(...bg.radii) <= 0) return false;
   // Small pills with a word in them and nothing to press are badges and tags.
   if (n.height < 32 && iconParts.length === 0) return false;
+  // A sentence in a box (an announcement, a tooltip) is a message; button words are short.
+  if (iconParts.length === 0 && t.characters.trim().split(/\s+/).length > 3) return false;
   // Button text sits in the middle; a field's text starts at the left.
   const tx = offsetIn(n, texts[0]);
   // Icons on both sides of the text (minus 1 plus) are a stepper, not one button.

@@ -63,6 +63,7 @@ function looksLikeButton(n) {
   if (!bg || DISPLAY_WORDS.test(label(n))) return false;
   if (Math.max(...bg.radii) <= 0) return false;
   if (n.height < 32 && iconParts.length === 0) return false;
+  if (iconParts.length === 0 && t.characters.trim().split(/\s+/).length > 3) return false;
   const tx = offsetIn(n, texts[0]);
   const sides = new Set(iconParts.map((d) => offsetIn(n, d).x + d.width / 2 < tx.x + texts[0].width / 2 ? "L" : "R"));
   if (sides.size > 1) return false;
