@@ -2625,7 +2625,9 @@ function controlName(prefix, n, fallback = "") {
 
 // src/core/yaml.ts
 var pad = (n) => " ".repeat(n);
+var yamlText = (s) => s.replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ufeff]/g, "");
 function formula(key, expr, indent) {
+  expr = yamlText(expr);
   const v = "=" + expr;
   const unsafe = /[:#{}[\]]|\n|^\s|\s$|^[|>]/.test(expr);
   if (!unsafe) return `${pad(indent)}${key}: ${v}
@@ -2659,7 +2661,7 @@ function controlYaml(c, indent) {
   }
   return out;
 }
-var yamlString = (s) => JSON.stringify(s);
+var yamlString = (s) => JSON.stringify(yamlText(s));
 function componentDefYaml(d, indent = 2) {
   const i = indent;
   let out = `${pad(i)}${d.name}:
@@ -2851,7 +2853,7 @@ function themeOnStart(formulas) {
   return m ? `Set(${THEME_VAR}, ${m[1]})` : null;
 }
 function appYaml(formulas) {
-  const body = formulas.trimEnd().split("\n").map((l, i) => "      " + (i === 0 ? "=" : "") + l).join("\n");
+  const body = yamlText(formulas).trimEnd().split("\n").map((l, i) => "      " + (i === 0 ? "=" : "") + l).join("\n");
   const start = themeOnStart(formulas);
   return `App:
   Properties:
@@ -8115,7 +8117,7 @@ function appSource(formulas, start) {
   let out = "App:\n  Properties:\n";
   const f = (formulas ?? "").trimEnd();
   if (f) {
-    out += "    Formulas: |-\n" + f.split("\n").map((l, i) => "      " + (i === 0 ? "=" : "") + l).join("\n") + "\n";
+    out += "    Formulas: |-\n" + yamlText(f).split("\n").map((l, i) => "      " + (i === 0 ? "=" : "") + l).join("\n") + "\n";
   }
   const onStart = themeOnStart(formulas);
   if (onStart) out += `    OnStart: =${onStart}
@@ -8658,5 +8660,6 @@ export {
   topFrames,
   variantLabel,
   variantsFromJson,
+  yamlText,
   zipStore
 };
