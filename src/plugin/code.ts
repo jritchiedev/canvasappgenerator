@@ -40,7 +40,22 @@ function lineHeightPx(lh: LineHeight, size: number): { lineHeightPx?: number; li
 }
 
 function textFields(n: TextNode): J {
-  const segs = n.getStyledTextSegments(['fontName', 'fontSize', 'fontWeight', 'fills', 'textDecoration', 'textCase', 'lineHeight', 'letterSpacing']);
+  let segs = n.getStyledTextSegments(['fontName', 'fontSize', 'fontWeight', 'fills', 'textDecoration', 'textCase', 'lineHeight', 'letterSpacing']);
+  // An empty text layer has no segments; describe it with the layer's own (unmixed) style.
+  if (!segs.length) {
+    const pick = <T,>(v: T | typeof figma.mixed, d: T): T => (v === figma.mixed ? d : (v as T));
+    segs = [{
+      characters: '', start: 0, end: 0,
+      fontName: pick(n.fontName, { family: 'Inter', style: 'Regular' }),
+      fontSize: pick(n.fontSize, 14),
+      fontWeight: pick(n.fontWeight, 400),
+      fills: pick(n.fills, []),
+      textDecoration: pick(n.textDecoration, 'NONE'),
+      textCase: pick(n.textCase, 'ORIGINAL'),
+      lineHeight: pick(n.lineHeight, { unit: 'AUTO' } as LineHeight),
+      letterSpacing: pick(n.letterSpacing, { unit: 'PIXELS', value: 0 } as LetterSpacing),
+    }] as unknown as typeof segs;
+  }
   const styleOf = (s: (typeof segs)[number]) => ({
     fontFamily: s.fontName.family,
     fontWeight: s.fontWeight,

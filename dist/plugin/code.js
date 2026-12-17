@@ -8524,7 +8524,23 @@ ${body}
     return { lineHeightUnit: "AUTO" };
   }
   function textFields(n) {
-    const segs = n.getStyledTextSegments(["fontName", "fontSize", "fontWeight", "fills", "textDecoration", "textCase", "lineHeight", "letterSpacing"]);
+    let segs = n.getStyledTextSegments(["fontName", "fontSize", "fontWeight", "fills", "textDecoration", "textCase", "lineHeight", "letterSpacing"]);
+    if (!segs.length) {
+      const pick = (v, d) => v === figma.mixed ? d : v;
+      segs = [{
+        characters: "",
+        start: 0,
+        end: 0,
+        fontName: pick(n.fontName, { family: "Inter", style: "Regular" }),
+        fontSize: pick(n.fontSize, 14),
+        fontWeight: pick(n.fontWeight, 400),
+        fills: pick(n.fills, []),
+        textDecoration: pick(n.textDecoration, "NONE"),
+        textCase: pick(n.textCase, "ORIGINAL"),
+        lineHeight: pick(n.lineHeight, { unit: "AUTO" }),
+        letterSpacing: pick(n.letterSpacing, { unit: "PIXELS", value: 0 })
+      }];
+    }
     const styleOf = (s) => __spreadProps(__spreadValues({
       fontFamily: s.fontName.family,
       fontWeight: s.fontWeight,
