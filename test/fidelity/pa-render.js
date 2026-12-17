@@ -435,6 +435,14 @@
       } else if (type === 'ModernAttachments') {
         st.border = st.border || '1px dashed #8a8886';
         textBox(str(get('DropZoneText', '')));
+      } else if (type === 'ModernDataGrid') {
+        // Studio shows the column children last to first; Size is in pixels.
+        st.fontSize = `${num(get('Size', 14))}px`;
+        st.color = css(get('Color', { r: 36, g: 36, b: 36, a: 1 }));
+        const cols = [...(c.children || [])].reverse().map((k) => ({ title: str(safeEval(k.props.FieldDisplayName, ctx, k.name) ?? ''), field: String(k.props.Text || '').replace(/^ThisItem\./, ''), w: Number(k.props.Width || 150) }));
+        const items = get('Items', []);
+        const rowEl = (cells, bold) => `<div style="display:flex;height:40px;align-items:center;border-bottom:1px solid #e0e0e0${bold ? ';font-weight:600' : ''}">${cells.map((t, i) => `<div style="width:${cols[i].w}px;padding-left:8px;overflow:hidden;white-space:nowrap">${String(t).replace(/</g, '&lt;')}</div>`).join('')}</div>`;
+        el.innerHTML = rowEl(cols.map((k) => k.title), true) + (Array.isArray(items) ? items : []).map((r) => rowEl(cols.map((k) => r?.[k.field] ?? ''), false)).join('');
       } else if (type === 'BarChart' || type === 'PieChart') {
         // Draw the data roughly as Power Apps does: columns from the baseline, or pie slices.
         const items = get('Items', []);

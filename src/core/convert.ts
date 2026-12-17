@@ -9,6 +9,7 @@ import { classify, TAG_RE, findRepeatRun, isContainer, textDescendants, descenda
 import { buildContext, type DesignContext } from './context';
 import { findSelectionGroups, stateLooksOf, lookOf, tintBetween, variantLabel, selectedRow, sid, pascal, type Look, type SelectionGroup } from './components';
 import { findLink, listIdent, listName, propertyFx, searchColumn, displayFx, fieldColumn, pickFilterFx, canSort, type SpLinks, type SpLink } from './sharepoint';
+import { readTable, type TableData } from './tables';
 import { itemVar, fieldValueFx, fieldDefaultFx, patchColumn, saveFx, deleteFx, passItem, SAVE_RE, DELETE_RE, CANCEL_RE, NEW_RE, type FieldControl } from './forms';
 import { parseDataName, stripDataName, fxIdent, fxComment, type DataBinding, type DataRef } from './databind';
 import { applyAccessibility, contrastIssues } from './a11y';
@@ -135,6 +136,8 @@ export interface Control {
   hint?: 'spinner' | 'progress' | 'attachments';
   /** With hint 'attachments': the design's words, for the empty attachments box. */
   hintText?: string;
+  /** Written as IsLocked: true (Data Grid columns). */
+  locked?: boolean;
 }
 
 /** A converter warning tied to the layer it is about, for the design check and its select-layer links. */
@@ -223,6 +226,8 @@ export const CONTROL = {
   address: 'AddressInput@1.3.21',
   columnchart: 'BarChart@2.4.0',
   piechart: 'PieChart@2.3.0',
+  dataGrid: 'ModernDataGrid@1.8.0',
+  gridColumn: 'ModernDataGridColumn@1.2.0',
 };
 
 export const CANVAS_COMPONENT = 'CanvasComponent';
@@ -1611,7 +1616,23 @@ export class Converter {
     // A layer named {Orders} is a list even when the design draws only one or two rows.
     if (!run && named && layout && !layout.wrap && !kids.some((k) => k.child.absolute)) run = dataRun(kids);
     if (named && !run) this.warn(`"${n.name}": a {Source} list needs auto layout and at least one row frame to become a gallery.`, n, 'Turn on auto layout for the list and keep each row as its own frame.');
+    // Modern apps: a header row over rows of plain text cells is a table, drawn as a Data Grid.
+    // The header is a row above the repeated rows, or the first of them when drawn alike.
+    let table: TableData | null = null;
+    let tableStart = -1;
+    if (run && this.o.controlSet === 'modern' && !named && !this.inDef
+      && !kids.slice(Math.max(0, run.start - 1), run.end).some((k) => [k, ...descendants(k)].some((d) => parseDataName(d.name)))) {
+      // Rows drawn a little differently (a wider status pill) can sit between the header and the
+      // run, so the earliest sibling that reads as the header of everything after it wins.
+      for (let h = 0; h <= run.start && !table; h++)
+        if ((table = readTable(kids[h], kids.slice(h + 1, run.end), h === run.start))) tableStart = h;
+    }
     for (let i = 0; i < kids.length; i++) {
+      if (table && run && i === tableStart) {
+        out.push(this.dataGrid(n, table, layout, op));
+        i = run.end - 1;
+        continue;
+      }
       if (run && i === run.start) {
         out.push(this.gallery(n, kids.slice(run.start, run.end), op));
         i = run.end - 1;
@@ -2685,6 +2706,53 @@ export class Converter {
     const fc = solid(stars[0]) ?? solid(descendants(stars[0]).find((x) => solid(x)) ?? stars[0]);
     if (fc) p.RatingFill = rgba(fc, op);
     return { name: this.makeName('rtg', n, 'Rating'), control: CONTROL.rating, props: p, children: [] };
+  }
+
+  // ----- tables -----
+
+  /** A modern Data Grid for a drawn table (header row + text rows). Checked in Studio 2026-12-17:
+   *  an imported app shows the rows; the grid lists its column children last to first; the grid has
+   *  no TabIndex, BorderRadius, FontWeight or header styling, columns have no Align. */
+  private dataGrid(parent: IRNode, t: TableData, layout: AutoLayout | null, op: number): Control {
+    this.count('datagrid');
+    const last = t.rows[t.rows.length - 1];
+    const box: IRNode = { ...t.header, height: last.y + last.height - t.header.y };
+    const place: Placement = layout ? { kind: 'auto', parent: layout } : { kind: 'manual', x: box.x, y: box.y, pw: parent.width, ph: parent.height };
+    const p: Record<string, string> = {};
+    this.place(p, box, place);
+    const row = (v: string[]) => '{' + t.columns.map((c, i) => `${fxIdent(c.field)}: ${fxString(v[i])}`).join(', ') + '}';
+    p.Items = `Table(${t.values.map(row).join(', ')})`;
+    const s = t.sample.text!.style;
+    const tp: Record<string, string> = {};
+    this.textProps(tp, s, op * t.sample.opacity, t.sample);
+    if (tp.Font?.startsWith('Font.')) p.Font = tp.Font;
+    const pt = Number(tp.Size);
+    if (Number.isFinite(pt)) p.Size = String(Math.round((pt * 4) / 3));
+    p.Color = tp.Color;
+    p.Fill = this.solidFill(t.rows[0], op) ?? this.solidFill(parent, op) ?? 'RGBA(0, 0, 0, 0)';
+    p.BorderThickness = '0';
+    p.ShowSelector = 'false';
+    p.AccessibleLabel = fxString(isGenericName(parent.name) ? 'Table' : stripDataName(parent.name).replace(TAG_RE, '').trim() || 'Table');
+    const name = this.makeName('grd', parent, 'Table');
+    this.sources[name] = t.header.id;
+    const columns: Control[] = t.columns.map((c) => {
+      const cn = this.makeName('col', { ...c.titleNode, name: c.title }, 'Column');
+      return {
+        name: cn,
+        control: CONTROL.gridColumn,
+        variant: 'Textual',
+        props: {
+          FieldDisplayName: fxString(c.title),
+          FieldName: fxString(c.field),
+          FieldVariantName: '"textualColumn"',
+          Text: `ThisItem.${fxIdent(c.field)}`,
+          Width: num(c.width),
+        },
+        children: [],
+        locked: true,
+      };
+    });
+    return { name, control: CONTROL.dataGrid, props: p, children: columns.reverse() };
   }
 
   // ----- galleries -----

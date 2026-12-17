@@ -2123,6 +2123,61 @@ function parseLinkLines(text) {
   return { links, errors };
 }
 
+// src/core/tables.ts
+var NO_CELL = /* @__PURE__ */ new Set(["VECTOR", "ELLIPSE", "STAR", "POLYGON", "BOOLEAN_OPERATION"]);
+function cells(row) {
+  const out = [];
+  let ok = true;
+  const walk2 = (n, dx) => {
+    for (const c of n.children) {
+      if (!c.visible) continue;
+      if (c.fills.some((f) => f.kind === "image") || NO_CELL.has(c.type)) ok = false;
+      if (c.type === "TEXT") {
+        if (c.text?.characters.trim()) out.push({ node: c, x: dx + c.x });
+      } else walk2(c, dx + c.x);
+    }
+  };
+  walk2(row, 0);
+  return ok ? out.sort((a, b) => a.x - b.x) : null;
+}
+var fieldOf = (title, used) => {
+  let b = title.replace(/[^A-Za-z0-9]/g, "") || "Column";
+  if (/^[0-9]/.test(b)) b = "F" + b;
+  let name = b;
+  for (let i = 2; used.has(name.toLowerCase()); i++) name = b + i;
+  used.add(name.toLowerCase());
+  return name;
+};
+function readTable(header2, rows, sameShape = false) {
+  if (!header2 || rows.length < 3) return null;
+  const head = cells(header2);
+  if (!head || head.length < 2) return null;
+  const body = rows.map(cells);
+  if (body.some((r) => !r || r.length !== head.length)) return null;
+  const tol = 8;
+  for (let r = 0; r < rows.length; r++)
+    for (let i = 0; i < head.length; i++) {
+      const x2 = rows[r].x + body[r][i].x - header2.x;
+      const end = i + 1 < head.length ? head[i + 1].x : header2.width;
+      if (x2 < head[i].x - tol || x2 >= end - tol) return null;
+    }
+  const used = /* @__PURE__ */ new Set();
+  const columns = head.map((h, i) => {
+    const next = i + 1 < head.length ? head[i + 1].x : header2.width;
+    const title = h.node.text.characters.trim();
+    return { title, titleNode: h.node, x: h.x, width: Math.max(40, next - (i === 0 ? 0 : h.x)), field: fieldOf(title, used) };
+  });
+  const look = (r, c) => {
+    const st = c.node.text.style;
+    const fill = r.fills.find((f) => f.kind === "solid");
+    return JSON.stringify([st.fontWeight, st.color, st.textCase, !sameShape && fill && fill.kind === "solid" ? fill.color : null]);
+  };
+  if (look(header2, head[0]) === look(rows[0], body[0][0])) return null;
+  const values = body.map((r) => r.map((c) => c.node.text.characters.trim()));
+  if (values.some((v) => v.every((s, i) => s === columns[i].title))) return null;
+  return { header: header2, rows, columns, values, sample: body[0][0].node };
+}
+
 // src/core/forms.ts
 var ident2 = (s) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(s) ? s : `'${s.replace(/'/g, "''")}'`;
 var fxStr2 = (s) => `"${s.replace(/"/g, '""')}"`;
@@ -2450,7 +2505,9 @@ var CONTROL = {
   map: "Map@1.8.27",
   address: "AddressInput@1.3.21",
   columnchart: "BarChart@2.4.0",
-  piechart: "PieChart@2.3.0"
+  piechart: "PieChart@2.3.0",
+  dataGrid: "ModernDataGrid@1.8.0",
+  gridColumn: "ModernDataGridColumn@1.2.0"
 };
 var CANVAS_COMPONENT = "CanvasComponent";
 var allNodes = (n) => n.children.flatMap((c) => [c, ...allNodes(c)]);
@@ -3781,7 +3838,18 @@ ${propertyFx(link2, `First(${listIdent(link2)})`, ref.field, prop)}`;
     let run = layout && (this.o.detectGalleries || named) && bind.size === 0 ? findRepeatRun(n, this.o) : null;
     if (!run && named && layout && !layout.wrap && !kids.some((k) => k.child.absolute)) run = dataRun(kids);
     if (named && !run) this.warn(`"${n.name}": a {Source} list needs auto layout and at least one row frame to become a gallery.`, n, "Turn on auto layout for the list and keep each row as its own frame.");
+    let table = null;
+    let tableStart = -1;
+    if (run && this.o.controlSet === "modern" && !named && !this.inDef && !kids.slice(Math.max(0, run.start - 1), run.end).some((k) => [k, ...descendants(k)].some((d) => parseDataName(d.name)))) {
+      for (let h = 0; h <= run.start && !table; h++)
+        if (table = readTable(kids[h], kids.slice(h + 1, run.end), h === run.start)) tableStart = h;
+    }
     for (let i = 0; i < kids.length; i++) {
+      if (table && run && i === tableStart) {
+        out.push(this.dataGrid(n, table, layout, op));
+        i = run.end - 1;
+        continue;
+      }
       if (run && i === run.start) {
         out.push(this.gallery(n, kids.slice(run.start, run.end), op));
         i = run.end - 1;
@@ -4765,6 +4833,51 @@ ${propertyFx(link2, `First(${listIdent(link2)})`, ref.field, prop)}`;
     if (fc) p.RatingFill = rgba(fc, op);
     return { name: this.makeName("rtg", n, "Rating"), control: CONTROL.rating, props: p, children: [] };
   }
+  // ----- tables -----
+  /** A modern Data Grid for a drawn table (header row + text rows). Checked in Studio 2026-12-17:
+   *  an imported app shows the rows; the grid lists its column children last to first; the grid has
+   *  no TabIndex, BorderRadius, FontWeight or header styling, columns have no Align. */
+  dataGrid(parent, t, layout, op) {
+    this.count("datagrid");
+    const last = t.rows[t.rows.length - 1];
+    const box = { ...t.header, height: last.y + last.height - t.header.y };
+    const place = layout ? { kind: "auto", parent: layout } : { kind: "manual", x: box.x, y: box.y, pw: parent.width, ph: parent.height };
+    const p = {};
+    this.place(p, box, place);
+    const row = (v) => "{" + t.columns.map((c, i) => `${fxIdent(c.field)}: ${fxString2(v[i])}`).join(", ") + "}";
+    p.Items = `Table(${t.values.map(row).join(", ")})`;
+    const s = t.sample.text.style;
+    const tp = {};
+    this.textProps(tp, s, op * t.sample.opacity, t.sample);
+    if (tp.Font?.startsWith("Font.")) p.Font = tp.Font;
+    const pt = Number(tp.Size);
+    if (Number.isFinite(pt)) p.Size = String(Math.round(pt * 4 / 3));
+    p.Color = tp.Color;
+    p.Fill = this.solidFill(t.rows[0], op) ?? this.solidFill(parent, op) ?? "RGBA(0, 0, 0, 0)";
+    p.BorderThickness = "0";
+    p.ShowSelector = "false";
+    p.AccessibleLabel = fxString2(isGenericName(parent.name) ? "Table" : stripDataName(parent.name).replace(TAG_RE, "").trim() || "Table");
+    const name = this.makeName("grd", parent, "Table");
+    this.sources[name] = t.header.id;
+    const columns = t.columns.map((c) => {
+      const cn = this.makeName("col", { ...c.titleNode, name: c.title }, "Column");
+      return {
+        name: cn,
+        control: CONTROL.gridColumn,
+        variant: "Textual",
+        props: {
+          FieldDisplayName: fxString2(c.title),
+          FieldName: fxString2(c.field),
+          FieldVariantName: '"textualColumn"',
+          Text: `ThisItem.${fxIdent(c.field)}`,
+          Width: num2(c.width)
+        },
+        children: [],
+        locked: true
+      };
+    });
+    return { name, control: CONTROL.dataGrid, props: p, children: columns.reverse() };
+  }
   // ----- galleries -----
   /** Per-row colors: point the control drawn for each varying layer (or, when the layer was
    *  folded into a parent control such as a button's label, that parent) at its Items column. */
@@ -5123,6 +5236,8 @@ function controlYaml(c, indent) {
   if (c.componentName) out += `${pad(inner)}ComponentName: ${key(c.componentName)}
 `;
   else if (c.variant) out += `${pad(inner)}Variant: ${key(c.variant)}
+`;
+  if (c.locked) out += `${pad(inner)}IsLocked: true
 `;
   out += props(c.props, inner);
   if (c.children.length) {
@@ -11736,6 +11851,7 @@ export {
   propertyFx,
   readColumnChart,
   readPieChart,
+  readTable,
   resolveLayout,
   rgba,
   roleCondition,

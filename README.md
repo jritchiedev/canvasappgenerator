@@ -301,6 +301,7 @@ Turn it off with `--no-accessibility` (option `accessibility: false`).
 | Address search / Address input | `AddressInput` with the placeholder as hint text |
 | Column chart: three or more bars of similar width on one baseline, with a category label under each | A title `Label` and `BarChart` in the chart's card. Values come from the numbers over the bars, else from the y-axis ticks, else from the bar heights; bar colours go to `ItemColorSet` |
 | Pie or donut chart: same-size ellipse slices with a legend of swatch, name and number | `PieChart` with the legend's names and numbers; the drawn legend stays as labels |
+| Table: a header row over three or more rows of text cells lined up under its titles (modern mode) | `ModernDataGrid` with one text column per title, sized like the drawing, filled with the drawn rows. Classic mode keeps the gallery, since Studio no longer offers a classic data table |
 | Drop shadow | `DropShadow.Light/Regular/Bold` (closest preset) |
 
 Detection weighs layer names, component and variant names, the layer's shape and contents, and prototype clicks. Naming layers clearly in Figma (for example "Button/Primary", "Email input", "Nav item") gives the best results.
@@ -320,6 +321,7 @@ Detection weighs layer names, component and variant names, the layer's shape and
 - Named formulas are fixed values: to switch Light/Dark at runtime, change `ThemeMode = "Light";` to read a variable, for example `ThemeMode = Coalesce(gblThemeMode, "Light");`.
 - Prototype overlays, swaps and scroll-to actions are not converted (they are listed as warnings).
 - Map and address input need the geospatial features turned on for the environment in the Power Platform admin center; until then Studio shows a notice in their place. Barcode reader, address input, map and PDF viewer have no accessible label property in Studio.
+- Tables in modern mode show plain text: status pills, per-row colours and header styling are not kept (the Data Grid has no per-column styling). Rows with pictures, icons or controls stay a gallery.
 - Charts hold the numbers read from the drawing as a fixed `Table(...)`. Point `Items` at your data. Line charts and charts that can't be read stay as pictures.
 - Galleries are filled with static rows from the design. Point `Items` at your data source and the `ThisItem.*` fields at its columns.
 
