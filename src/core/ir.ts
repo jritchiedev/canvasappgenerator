@@ -103,6 +103,8 @@ export interface IRNode {
   constraints: { h: Constraint; v: Constraint };
   text: TextInfo | null;
   componentName: string | null; // main component (or component set) name for instances
+  /** Component description (main component's for instances); used as the screen reader label. */
+  description?: string;
   /** Figma variables bound to this node: slot -> variable id (see VarSlot). */
   vars: Partial<Record<VarSlot, string>>;
   /** Prototype interactions that run on click. */
