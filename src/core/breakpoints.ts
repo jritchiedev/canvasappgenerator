@@ -107,6 +107,7 @@ export function convertBreakpointScreen(
   const issues: ScreenResult['issues'] = [];
   const stats: Record<string, number> = {};
   let media: MediaFile[] = [];
+  const data: NonNullable<ScreenResult['data']> = [];
   let screenProps: Record<string, string> = {};
   const labels = new Set<string>();
   const context = o.context ?? buildContext(roots);
@@ -119,6 +120,7 @@ export function convertBreakpointScreen(
     issues.push(...r.issues);
     for (const [k, v] of Object.entries(r.stats)) stats[k] = (stats[k] ?? 0) + v;
     media = r.media;
+    data.push(...(r.data ?? []));
     for (const d of r.components ?? []) components.set(d.name, d);
 
     let label = deviceLabel(root.name, root.width);
@@ -166,6 +168,7 @@ export function convertBreakpointScreen(
     issues,
     stats,
     media,
+    data,
     components: [...components.values()],
   };
 }

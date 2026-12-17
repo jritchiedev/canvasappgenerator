@@ -62,6 +62,14 @@ export function checklistItems(results: ScreenResult[]): ChecklistItem[] {
       const add = (property: string, todo: string, done = false) =>
         items.push({ screen, control: c.name, kind: KIND[c.control] ?? c.control, property, todo, done, ...(gallery ? { inGallery: gallery } : {}) });
       const p = c.props;
+      // Layers named {Source.Field} in Figma already say which data they show.
+      const known = r.data?.find((d) => d.control === c.name && (d.source || d.field));
+      if (known && c.control !== CONTROL.gallery) {
+        add(known.property, known.todo);
+        const inner = gallery;
+        c.children.forEach((k) => visit(k, inner, c));
+        return;
+      }
       switch (c.control) {
         case CONTROL.gallery: {
           const cols = new Set<string>();
@@ -73,7 +81,9 @@ export function checklistItems(results: ScreenResult[]): ChecklistItem[] {
           const list = [...cols];
           add(
             'Items',
-            list.length
+            known?.source
+              ? known.todo
+              : list.length
               ? `Replace the sample Table with your data source. The rows read the columns ${list.join(', ')}: rename them in the labels (ThisItem.…) to match your columns.`
               : 'Replace the sample Table with your data source, then point the row controls at its columns with ThisItem.',
           );
@@ -96,7 +106,8 @@ export function checklistItems(results: ScreenResult[]): ChecklistItem[] {
           const on = p.OnSelect;
           const nav = on ? navTarget(on) : null;
           // A transparent click layer over a drawn button or card: name what it sits on.
-          const over = p.Text === '""' && parent ? parent.children.find((s) => s !== c)?.name : null;
+          const overlay = p.Text === '""' || (p.Fill === 'RGBA(0, 0, 0, 0)' && p.Color === 'RGBA(0, 0, 0, 0)');
+          const over = overlay && parent ? parent.children.find((s) => s !== c)?.name : null;
           const what = over ? ` (the click area over ${over})` : '';
           if (!on) add('OnSelect', `Say what the click does${what}: Patch or SubmitForm to save, Navigate to move, or Set/UpdateContext for state.`);
           else if (nav) add('OnSelect', `Already ${nav}${what}; add any save or data step before it.`, true);

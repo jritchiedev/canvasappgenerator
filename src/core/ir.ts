@@ -106,6 +106,8 @@ export interface IRNode {
   constraints: { h: Constraint; v: Constraint };
   text: TextInfo | null;
   componentName: string | null; // main component (or component set) name for instances
+  /** Component description (main component's for instances); used as the screen reader label. */
+  description?: string;
   /** For instances (and main components): which component and variant this is. */
   component?: ComponentRef | null;
   /** Component properties this layer is wired to (clean names, without Figma's #id suffix). */
