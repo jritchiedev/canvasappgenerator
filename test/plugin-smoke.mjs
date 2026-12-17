@@ -62,7 +62,7 @@ const figma = {
 const ctx = vm.createContext({ figma, __html__: '', console, Promise, Symbol, Uint8Array, JSON, Math, Object, Array, Set, Map, String, Number, RegExp, Error });
 vm.runInContext(readFileSync(new URL('../dist/plugin/code.js', import.meta.url), 'utf8'), ctx);
 
-for (const [output, imageMode] of [['container', 'inline'], ['screen', 'media']]) {
+for (const [output, imageMode] of [['container', 'inline'], ['screen', 'media'], ['screen', 'inline']]) {
   posted.length = 0;
   await onmessage({ type: 'convert', options: { output, imageMode } });
   const res = posted.find((m) => m.type === 'result');
@@ -74,5 +74,7 @@ for (const [output, imageMode] of [['container', 'inline'], ['screen', 'media']]
   if (!/^BrandPrimary = RGBA\(26, 102, 230, 1\); \/\/ fig:/m.test(res.formulas) || !/^SpaceSm = 8; \/\/ fig:/m.test(res.formulas)) { console.log('FAIL formulas\n' + res.formulas); process.exit(1); }
   if (imageMode === 'media' && res.media.length !== 1) { console.log('FAIL media', res.media); process.exit(1); }
   for (const re of checks) if (!re.test(res.yaml)) { console.log('FAIL', output, re, '\n' + res.yaml); process.exit(1); }
-  console.log('ok    plugin', output, JSON.stringify(res.stats));
+  const wantApp = output === 'screen' && imageMode === 'inline';
+  if (wantApp !== !!res.msapp || (wantApp && !(res.msapp.length > 100000 && res.appFileName.endsWith('.msapp')))) { console.log('FAIL app file', output, imageMode, res.msapp?.length); process.exit(1); }
+  console.log('ok    plugin', output, imageMode, JSON.stringify(res.stats), res.msapp ? `app ${Math.round(res.msapp.length / 1024)} KB` : '');
 }

@@ -2,7 +2,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta } from '../core';
+import { fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta } from '../core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
@@ -39,6 +39,10 @@ Options
                        sensible guesses; constraints: only what Figma sets; off: fixed pixels)
   --no-breakpoints     Keep Mobile/Tablet/Desktop versions of a screen as separate screens instead
                        of one screen that switches layout by width
+  --app-name <name>    Name of the generated app file (default: the Figma file name). With Screen
+                       output and embedded images, <name>.msapp is written: in Power Apps, Apps >
+                       Import app > From file opens the whole app.
+  --no-app             Do not write the .msapp app file
   --list               List frames and exit
 `;
 
@@ -220,12 +224,20 @@ async function main() {
     const how = existingFormulas ? ` (merged with ${formulasPath}: ${merged.added.length} added, ${merged.updated.length} updated)` : '';
     console.error(`✓ ${variables.count} variables -> ${join(out, 'App.Formulas.txt')}${how} (paste into App > Formulas, replacing what is there)`);
   }
+  let appFile = '';
+  if (o.output === 'screen' && o.imageMode !== 'media' && !a['no-app']) {
+    const appName = String(a['app-name'] || file.name || 'Figma app').slice(0, 60);
+    appFile = join(out, appName.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.msapp');
+    writeFileSync(appFile, buildMsapp({ appName, screens: results, formulas, responsive: o.responsive !== 'off' }));
+    console.error(`✓ whole app -> ${appFile} (Power Apps: Apps > Import app > From file)`);
+  }
   if (media.size) {
     mkdirSync(join(out, 'media'), { recursive: true });
     for (const m of media.values()) writeFileSync(join(out, 'media', m.fileName), Buffer.from(m.dataUri.split(',')[1], 'base64'));
     console.error(`✓ ${media.size} images -> ${join(out, 'media')} (upload in Studio: Media > Upload)`);
   }
-  report.splice(2, 0, 'Steps in Power Apps Studio:', '',
+  if (appFile) report.splice(2, 0, `Fastest: in Power Apps, Apps > Import app > From file (.msapp), pick ${appFile.split(/[\\/]/).pop()}. Studio opens the whole app. Or paste into an existing app:`, '');
+  report.splice(appFile ? 4 : 2, 0, 'Steps in Power Apps Studio:', '',
     o.responsive === 'off'
       ? '1. Set the screen size to the design size (Settings > Display > Size).'
       : '1. Once per app: set App layout to Responsive (Settings > Display; older Studio: turn off Scale to fit) so screens follow the device size.',

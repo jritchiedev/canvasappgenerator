@@ -2,6 +2,7 @@
 // against Microsoft's pa.yaml v3 schema.
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import YAML from 'yaml';
@@ -272,6 +273,28 @@ test('phone, tablet and desktop frames become one screen that switches by width'
   // control names stay unique across layouts
   const all = [...y.matchAll(/^\s*- (\w+):$/gm)].map((m) => m[1]);
   assert.equal(new Set(all).size, all.length, all.join(','));
+});
+test('whole app file (.msapp): screens, App.Formulas and settings Studio loads from YAML', () => {
+  const r = core.convertFrame(ir, assets, { output: 'screen', variables }).result;
+  const bytes = core.buildMsapp({ appName: 'Test App', screens: [r], formulas: variables.formulas, now: new Date('2026-12-17T00:00:00Z'), ids: { app: 'a', file: 'f' } });
+  const path = join(outDir, 'Test App.msapp');
+  writeFileSync(path, bytes);
+  const py = `import zipfile,json,sys\nz=zipfile.ZipFile(sys.argv[1])\nassert z.testzip() is None\nprint(json.dumps({n: z.read(n).decode('utf-8') for n in z.namelist() if not n.startswith('References/Themes')}))`;
+  const files = JSON.parse(execFileSync('python3', ['-c', py, path]).toString());
+  for (const n of ['Header.json', 'Properties.json', 'Resources/PublishInfo.json', 'Src/App.pa.yaml', `Src/${r.name}.pa.yaml`, 'Src/_EditorState.pa.yaml', 'packed.json']) assert.ok(n in files, 'missing ' + n);
+  assert.equal(JSON.parse(files['packed.json']).LoadConfiguration.LoadFromYaml, true);
+  const props = JSON.parse(files['Properties.json']);
+  assert.equal(props.DocumentLayoutScaleToFit, false);
+  assert.equal(JSON.parse(files['Resources/PublishInfo.json']).AppName, 'Test App');
+  const app = YAML.parse(files['Src/App.pa.yaml']);
+  assert.equal(app.App.Properties.StartScreen, '=' + r.name);
+  assert.match(app.App.Properties.Formulas, /ColorPrimary = Switch/);
+  const scr = YAML.parse(files[`Src/${r.name}.pa.yaml`]);
+  assert.ok(validate(scr), JSON.stringify(validate.errors?.slice(0, 3)));
+  assert.ok(!Object.keys(files).some((n) => n.startsWith('Controls/') && n !== 'Controls/1.json'));
+  // the fixture links to a frame that is not in this one-screen app: no broken Navigate
+  assert.doesNotMatch(files[`Src/${r.name}.pa.yaml`], /Navigate\(/);
+  assert.match(files[`Src/${r.name}.pa.yaml`], /Notify\("Add the \w+ screen/);
 });
 test('media mode references uploaded files by name and lists them', () => {
   const { yaml: y, result } = core.convertFrame(ir, assets, { output: 'screen', variables, imageMode: 'media' });
