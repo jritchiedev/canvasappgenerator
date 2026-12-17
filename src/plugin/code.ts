@@ -1,7 +1,7 @@
 // Figma plugin main thread: serialises the selection into the REST shape, exports icons and
 // images, runs the shared converter and sends the Power Apps YAML to the UI.
 
-import { fromRest, planAssets, convertFrame, defaultOptions, emptyAssets, dataUri, screensYaml, buildVariables, appYaml, planScreenNames, mergeFormulas, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, formulaNamesById, type ConvertOptions, type ScreenResult, type MediaFile, type VariablesMeta } from '../core';
+import { fromRest, planAssets, convertFrame, defaultOptions, emptyAssets, dataUri, screensYaml, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, formulaNamesById, type ConvertOptions, type ScreenResult, type MediaFile, type VariablesMeta } from '../core';
 import { controlYaml } from '../core/yaml';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -339,6 +339,16 @@ async function convertSelection(options: Partial<ConvertOptions>) {
   let yaml: string;
   if (o.output === 'screen') yaml = screensYaml(results);
   else yaml = results.map((r) => r.controls.map((c) => controlYaml(c, 0)).join('')).join('');
+  // A whole app file needs screens and embedded pictures (Media files would have to be uploaded).
+  let msapp: Uint8Array | null = null;
+  const appName = (figma.root.name || 'Figma app').slice(0, 60);
+  if (o.output === 'screen' && o.imageMode !== 'media') {
+    try {
+      msapp = buildMsapp({ appName, screens: results, formulas, responsive: o.responsive !== 'off' });
+    } catch (e) {
+      console.warn('App file failed', e);
+    }
+  }
   const warnings = [...new Set(results.flatMap((r) => r.warnings))];
   const stats: Record<string, number> = {};
   for (const r of results) for (const [k, v] of Object.entries(r.stats)) stats[k] = (stats[k] ?? 0) + v;
@@ -353,6 +363,8 @@ async function convertSelection(options: Partial<ConvertOptions>) {
     stats,
     frames: results.map((r) => ({ name: r.name, width: Math.round(r.width), height: Math.round(r.height) })),
     fileName: (results.length === 1 ? results[0].name : 'Screens') + '.pa.yaml',
+    msapp,
+    appFileName: appName.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.msapp',
   });
 }
 

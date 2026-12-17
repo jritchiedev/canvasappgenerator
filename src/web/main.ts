@@ -196,6 +196,7 @@ function renderResults() {
   }
   $('media').hidden = !out.media.length;
   $('media').textContent = `Download ${out.media.length} images (.zip)`;
+  $('app').hidden = !out.app;
 }
 
 $('copy').onclick = async () => {
@@ -222,6 +223,9 @@ $('download-all').onclick = () => {
     ...out.files.map((f) => ({ name: f.name, data: enc.encode(f.text) })),
     ...out.media.map((m) => ({ name: `media/${m.fileName}`, data: bytesOf(m.dataUri) })),
   ]), 'powerapps.zip');
+};
+$('app').onclick = () => {
+  if (out?.app) save(new Blob([out.app.bytes as BlobPart], { type: 'application/octet-stream' }), `${out.app.name}.msapp`);
 };
 $('media').onclick = () => {
   if (out) save(zip(out.media.map((m) => ({ name: m.fileName, data: bytesOf(m.dataUri) }))), 'powerapps-images.zip');

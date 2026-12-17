@@ -3,7 +3,7 @@
 import {
   fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions,
   buildVariables, appYaml, mergeFormulas, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen,
-  toYaml, formulaNamesById, screensYaml, type ScreenResult, type ConvertOptions, type Assets, type MediaFile,
+  toYaml, formulaNamesById, screensYaml, buildMsapp, type ScreenResult, type ConvertOptions, type Assets, type MediaFile,
   type VariablesMeta,
 } from '../core';
 
@@ -77,7 +77,7 @@ export interface WebOptions {
 }
 
 export interface OutFile { name: string; kind: 'screen' | 'all' | 'formulas' | 'report'; text: string; label: string; warnings: string[] }
-export interface Output { files: OutFile[]; media: MediaFile[]; steps: string[]; variableCount: number }
+export interface Output { files: OutFile[]; media: MediaFile[]; steps: string[]; variableCount: number; app?: { name: string; bytes: Uint8Array } }
 
 export async function convert(
   file: J,
@@ -154,6 +154,13 @@ export async function convert(
     files.push({ name: 'App.Formulas.txt', kind: 'formulas', text: merged.text, label: 'App.Formulas', warnings: [] });
     files.push({ name: 'App.pa.yaml', kind: 'formulas', text: appYaml(merged.text), label: 'App.pa.yaml', warnings: [] });
   }
+  // Whole app in one file: open it with Apps > Import app > From file. Pictures must be inline for that.
+  let app: Output['app'];
+  if (o.output === 'screen' && o.imageMode !== 'media' && results.length) {
+    const name = String(file?.name || 'Figma app').replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 60) || 'Figma app';
+    const merged = mergeFormulas(existingFormulas, variables.count ? variables.formulas : '');
+    app = { name, bytes: buildMsapp({ appName: name, screens: results, formulas: merged.text, responsive: o.responsive !== 'off' }) };
+  }
   const steps = [
     o.responsive === 'off'
       ? 'Set the screen size to the design size (Settings > Display > Size).'
@@ -164,5 +171,6 @@ export async function convert(
   if (o.output === 'container') steps.push('Copy a screen file, select a screen in Studio and press Ctrl+V on the canvas.');
   else if (results.length > 1) steps.push('Copy AllScreens.pa.yaml, then in the Tree view open a screen\'s "..." menu and choose Paste: every screen arrives at once.');
   else steps.push('Copy the screen file, then in the Tree view open a screen\'s "..." menu and choose Paste.');
-  return { files, media: [...media.values()], steps, variableCount: variables.count };
+  if (app) steps.unshift(`Fastest: Download app, then in Power Apps go to Apps > Import app > From file and pick ${app.name}.msapp. Every screen, App.Formulas and picture is already in it (pictures need a Figma link, not a JSON file). Or paste the files below into an app you have.`);
+  return { files, media: [...media.values()], steps, variableCount: variables.count, app };
 }

@@ -16,6 +16,18 @@ It has three front ends that share one converter:
 - **Figma plugin**: select frames in Figma, click Convert, copy, paste into Studio. No token needed.
 - **Command line (`figma2pa`)**: converts a whole Figma file (or one node from a link) through the Figma REST API and writes `.pa.yaml` files.
 
+## Fastest: the whole app in one file
+
+Convert with **Output: Screen** and the web page, plugin and command line also give you a ready-made Power Apps app file (`<Figma file name>.msapp`) holding every screen, the App.Formulas from your variables, the pictures and App layout: Responsive. There is nothing to paste:
+
+1. Plugin or web page: click **Download app**. Command line: the `.msapp` is written next to the YAML.
+2. In Power Apps (make.powerapps.com), go to **Apps > Import app > From file (.msapp)** (older menus: **Open > Browse**) and pick the file.
+3. Studio opens the app. Save it under the name you want, then wire up your data.
+
+A click that goes to a frame you did not convert shows a short "Add the X screen" note instead of a broken formula, so the app opens with no formula errors. Tested in Studio: the sample design opens with zero formula errors, and `examples/FigmaOrdersTest.msapp` (a phone and desktop design) opens with both layouts and the responsive preview. The app file needs pictures embedded, so it is not made with Images = Media files.
+
+How it works: the file is a blank app saved from Studio (`template/`, turned into code by `node tools-make-template.mjs`) plus the screens as `Src/*.pa.yaml` and a `packed.json` that tells Studio to load them, the same layout `pac canvas pack` produces.
+
 ## Quick start: Figma plugin
 
 1. Open the **Figma desktop app** (development plugins need it).
@@ -27,7 +39,7 @@ It has three front ends that share one converter:
    3. **Images tab** (only with Images = Media files): download the zip and upload every file under **Media > Upload**, keeping the names.
    4. **Screen YAML tab**: copy, then
       - **Container** output (default): select a screen and press **Ctrl+V**.
-      - **Screen** output: right-click in the Tree view and **Paste**.
+      - **Screen** output: in the Tree view, open a screen's **...** menu and choose **Paste**.
 
    For click-throughs between screens, name your Studio screens as the plugin does (frame name + `Screen`, for example `DashboardScreen`); the warnings list the names it expects.
 
@@ -45,7 +57,7 @@ node dist/cli/figma2pa.mjs KEY --output container        # pasteable containers
 
 Each frame becomes `<Name>Screen.pa.yaml`, plus `conversion-report.md` listing anything that could not be matched exactly.
 
-Options: `--page`, `--font-scale` (default 0.75), `--images inline|media`, `--no-autolayout`, `--no-components`, `--no-galleries`, `--include-hidden`, `--no-variables`, `--variables file.json`, `--input file.json` (offline, from a saved API response).
+Options: `--page`, `--font-scale` (default 0.75), `--images inline|media`, `--no-autolayout`, `--no-components`, `--no-galleries`, `--include-hidden`, `--no-variables`, `--variables file.json`, `--input file.json` (offline, from a saved API response), `--app-name "My app"` (name of the `.msapp`, default the Figma file name), `--no-app` (skip the `.msapp`).
 
 The output folder also gets `App.Formulas.txt` (paste into App > Formulas), `App.pa.yaml` (the same for source control) and, with `--images media`, a `media/` folder to upload.
 
@@ -54,7 +66,7 @@ Note: Figma's REST API only exposes variables on Enterprise plans. On other plan
 ## Several screens or a whole design at once
 
 1. In Figma, select every screen frame you want. **Select all frames this size** (under *Several screens and App.Formulas*) selects every frame on the page that matches the size of the one you picked, which is handy when screens sit inside boards.
-2. Choose **Screen** and **Convert**. The Screen YAML holds every screen. In Studio, right-click in the Tree view and **Paste**: they all arrive at once. Studio accepts several screens in one paste (tested).
+2. Choose **Screen** and **Convert**. **Download app** gives you all of them in one app file (see above). Or copy the Screen YAML and, in Studio's Tree view, open a screen's **...** menu and choose **Paste**: they all arrive at once. Studio accepts several screens in one paste (tested).
 3. Screens get unique names. When two frames share a name (a Light and a Dark board both holding "Home"), the board's name goes in front: `LightHomeScreen`, `DarkHomeScreen`. Prototype links between the screens point at the right one.
 4. **App.Formulas** is one set for all of them. It is merged, so it never has to be pieced together by hand:
    - Each run of the plugin on a file merges with the formulas from earlier runs of that file, so a screen that adds a new color adds one formula and changes nothing else. *Forget earlier conversions* starts over.

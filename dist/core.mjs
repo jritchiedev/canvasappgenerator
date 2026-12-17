@@ -1672,6 +1672,5162 @@ function planGroupScreenNames(groups, taken) {
   return m;
 }
 
+// src/core/msapp-template.ts
+var MSAPP_TEMPLATE = { "Header.json": '{"DocVersion":"1.349","MinVersionToLoad":"1.349","MSAppStructureVersion":"2.4.0","LastSavedDateTimeUTC":"12/17/2026 01:10:56","AnalysisOptions":{"DataflowAnalysisEnabled":true,"DataflowAnalysisFlagStateToggledByUser":false}}', "Properties.json": '{\r\n  "Author": "",\r\n  "Name": "RjJQQVRlbXBsYXRl.msapp",\r\n  "Id": "2ff39846-bb28-402c-9acd-bd3f87708931",\r\n  "FileID": "5eab2399-744c-41f8-ad67-6cfb155f5153",\r\n  "LocalConnectionReferences": "{}",\r\n  "LocalDatabaseReferences": "",\r\n  "LibraryDependencies": "[]",\r\n  "AppPreviewFlagsMap": {\r\n    "delayloadscreens": true,\r\n    "errorhandling": true,\r\n    "enableappembeddingux": false,\r\n    "blockmovingcontrol": true,\r\n    "projectionmapping": true,\r\n    "usedisplaynamemetadata": true,\r\n    "usenonblockingonstartrule": true,\r\n    "useguiddatatypes": true,\r\n    "useexperimentalcdsconnector": true,\r\n    "useenforcesavedatalimits": true,\r\n    "webbarcodescanner": false,\r\n    "datatablev2control": false,\r\n    "nativecdsexperimental": true,\r\n    "delaycontrolrendering": true,\r\n    "useexperimentalsqlconnector": true,\r\n    "formuladataprefetch": true,\r\n    "generatedebugpublishedapp": false,\r\n    "keeprecentscreensloaded": false,\r\n    "aibuilderserviceenrollment": false,\r\n    "dynamicschema": false,\r\n    "enablerowscopeonetonexpand": false,\r\n    "herocontrols": false,\r\n    "classiccontrols": false,\r\n    "fluentv9controls": false,\r\n    "fluentv9controlspreview": true,\r\n    "onegrid": false,\r\n    "enablepcfmoderndatasets": true,\r\n    "optimizedforteamsmeeting": false,\r\n    "behaviorpropertyui": true,\r\n    "autocreateenvironmentvariables": false,\r\n    "externalmessage": false,\r\n    "enableonstartnavigate": false,\r\n    "enableexcelonlinebusinessv2connector": true,\r\n    "enableonstart": true,\r\n    "exportimportcomponents2": true,\r\n    "copyandmerge": false,\r\n    "allowmultiplescreensincanvaspages": false,\r\n    "enablecomponentscopeoldbehavior": false,\r\n    "enablecomponentnamemaps": false,\r\n    "enablecreateaformula": true,\r\n    "enablesaveloadcleardataonweb": true,\r\n    "rtlsupport": false,\r\n    "improvedtabstopbehavior": false,\r\n    "rtlinstudiopreview": false,\r\n    "cdsdataformatting": false,\r\n    "enablerpawarecomponentdependency": true,\r\n    "expandedsavedatasupport": true,\r\n    "appinsightserrortracing": false,\r\n    "appinstrumentationcorrelationtracing": false,\r\n    "powerfxv1": false,\r\n    "zeroalltabindexes": true,\r\n    "dataverseactionsenabled": true,\r\n    "pdffunction": false,\r\n    "packagemodernruntime": false,\r\n    "enablecopilotcontrol": false,\r\n    "disablem365copilot": false,\r\n    "showm365copilot": false,\r\n    "enablecopilotknowledgesource": false,\r\n    "enablecopilotanswercontrol": false,\r\n    "disableruntimepolicies": false,\r\n    "enablelegacybarcodescanner": false,\r\n    "enabledataverseoffline": false,\r\n    "mobilenativerendering": false,\r\n    "smartemaildatacard": false,\r\n    "enableupdateifdelegation": true,\r\n    "dataflowanalysisenabled": true,\r\n    "showclassicthemes": false,\r\n    "userdefinedtypes": true,\r\n    "enableeditinmcs": true,\r\n    "disablebehaviorreturntypecheck": false,\r\n    "commentgeneratedformulasv2": true,\r\n    "enablecanvasappruntimecopilot": false,\r\n    "offlineprofilegenerationemitscolumns": false,\r\n    "proactivecontrolrename": true,\r\n    "sharepointselectsenabled": false,\r\n    "adaptivepaging": false,\r\n    "optimizestartscreenpublishedappload": true,\r\n    "loadcomponentdefinitionsondemand": true,\r\n    "tabledoesntwraprecords": true,\r\n    "consistentreturnschemafortabularfunctions": true,\r\n    "supportcolumnnamesasidentifiers": true,\r\n    "powerfxdecimal": false,\r\n    "reservedkeywords": false,\r\n    "isemptyrequirestableargument": true,\r\n    "primaryoutputpropertycoerciondeprecated": true\r\n  },\r\n  "DocumentLayoutWidth": 1366,\r\n  "DocumentLayoutHeight": 768,\r\n  "DocumentLayoutOrientation": "landscape",\r\n  "DocumentLayoutScaleToFit": true,\r\n  "DocumentLayoutMaintainAspectRatio": true,\r\n  "DocumentLayoutLockOrientation": false,\r\n  "ShowStatusBar": false,\r\n  "OriginatingVersion": "1.349",\r\n  "DocumentAppType": "DesktopOrTablet",\r\n  "DocumentType": "App",\r\n  "AppCreationSource": "AppFromScratch",\r\n  "AppDescription": "",\r\n  "ManualOfflineProfileId": null,\r\n  "DefaultConnectedDataSourceMaxGetRowsCount": 500,\r\n  "ContainsThirdPartyPcfControls": false,\r\n  "ParserErrorCount": 0,\r\n  "BindingErrorCount": 0,\r\n  "ConnectionString": "",\r\n  "EnableInstrumentation": false,\r\n  "ControlCount": {},\r\n  "AnalysisLoadTime": 0.0840478\r\n}', "Controls/4.json": '{\r\n  "TopParent": {\r\n    "Type": "ControlInfo",\r\n    "Name": "Screen1",\r\n    "Template": {\r\n      "Id": "http://microsoft.com/appmagic/screen",\r\n      "Version": "1.0",\r\n      "LastModifiedTimestamp": "0",\r\n      "Name": "screen",\r\n      "FirstParty": true,\r\n      "IsPremiumPcfControl": false,\r\n      "IsCustomGroupControlTemplate": false,\r\n      "CustomGroupControlTemplateName": "",\r\n      "IsComponentDefinition": false,\r\n      "OverridableProperties": {}\r\n    },\r\n    "Index": 0,\r\n    "PublishOrderIndex": 0,\r\n    "VariantName": "",\r\n    "LayoutName": "",\r\n    "MetaDataIDKey": "",\r\n    "PersistMetaDataIDKey": false,\r\n    "IsFromScreenLayout": false,\r\n    "StyleName": "defaultScreenStyle",\r\n    "Parent": "",\r\n    "IsDataControl": false,\r\n    "AllowAccessToGlobals": true,\r\n    "OptimizeForDevices": "Off",\r\n    "IsGroupControl": false,\r\n    "IsAutoGenerated": false,\r\n    "Rules": [\r\n      {\r\n        "Property": "CopilotContext",\r\n        "Category": "Data",\r\n        "InvariantScript": "{ ScreenName: Self.Name }",\r\n        "RuleProviderType": "Unknown"\r\n      },\r\n      {\r\n        "Property": "CopilotPromptSuggestions",\r\n        "Category": "Data",\r\n        "InvariantScript": "[]",\r\n        "RuleProviderType": "Unknown"\r\n      },\r\n      {\r\n        "Property": "Fill",\r\n        "Category": "Design",\r\n        "InvariantScript": "Color.White",\r\n        "RuleProviderType": "Unknown"\r\n      },\r\n      {\r\n        "Property": "ImagePosition",\r\n        "Category": "Design",\r\n        "InvariantScript": "ImagePosition.Fit",\r\n        "RuleProviderType": "Unknown"\r\n      },\r\n      {\r\n        "Property": "Height",\r\n        "Category": "Design",\r\n        "InvariantScript": "Max(App.Height, App.MinScreenHeight)",\r\n        "RuleProviderType": "Unknown"\r\n      },\r\n      {\r\n        "Property": "Width",\r\n        "Category": "Design",\r\n        "InvariantScript": "Max(App.Width, App.MinScreenWidth)",\r\n        "RuleProviderType": "Unknown"\r\n      },\r\n      {\r\n        "Property": "Size",\r\n        "Category": "Design",\r\n        "InvariantScript": "1 + CountRows(App.SizeBreakpoints) - CountIf(App.SizeBreakpoints, Value >= Self.Width)",\r\n        "RuleProviderType": "Unknown"\r\n      },\r\n      {\r\n        "Property": "Orientation",\r\n        "Category": "Design",\r\n        "InvariantScript": "If(Self.Width < Self.Height, Layout.Vertical, Layout.Horizontal)",\r\n        "RuleProviderType": "Unknown"\r\n      },\r\n      {\r\n        "Property": "LoadingSpinner",\r\n        "Category": "Design",\r\n        "InvariantScript": "LoadingSpinner.None",\r\n        "RuleProviderType": "Unknown"\r\n      },\r\n      {\r\n        "Property": "LoadingSpinnerColor",\r\n        "Category": "Design",\r\n        "InvariantScript": "App.Theme.Colors.Primary",\r\n        "RuleProviderType": "Unknown"\r\n      }\r\n    ],\r\n    "ControlPropertyState": [\r\n      "Fill",\r\n      "ImagePosition",\r\n      "Height",\r\n      "Width",\r\n      "Size",\r\n      "Orientation",\r\n      "LoadingSpinner",\r\n      "LoadingSpinnerColor",\r\n      "CopilotContext",\r\n      "CopilotPromptSuggestions"\r\n    ],\r\n    "IsLocked": false,\r\n    "ControlUniqueId": "4",\r\n    "Children": []\r\n  }\r\n}', "Controls/1.json": '{\r\n  "TopParent": {\r\n    "Type": "ControlInfo",\r\n    "Name": "App",\r\n    "Template": {\r\n      "Id": "http://microsoft.com/appmagic/appinfo",\r\n      "Version": "1.0",\r\n      "LastModifiedTimestamp": "0",\r\n      "Name": "appinfo",\r\n      "FirstParty": true,\r\n      "IsPremiumPcfControl": false,\r\n      "IsCustomGroupControlTemplate": false,\r\n      "CustomGroupControlTemplateName": "",\r\n      "IsComponentDefinition": false,\r\n      "OverridableProperties": {}\r\n    },\r\n    "Index": 0,\r\n    "PublishOrderIndex": 0,\r\n    "VariantName": "",\r\n    "LayoutName": "",\r\n    "MetaDataIDKey": "",\r\n    "PersistMetaDataIDKey": false,\r\n    "IsFromScreenLayout": false,\r\n    "StyleName": "",\r\n    "Parent": "",\r\n    "IsDataControl": true,\r\n    "AllowAccessToGlobals": true,\r\n    "OptimizeForDevices": "Off",\r\n    "IsGroupControl": false,\r\n    "IsAutoGenerated": false,\r\n    "Rules": [\r\n      {\r\n        "Property": "ConfirmExit",\r\n        "Category": "Data",\r\n        "InvariantScript": "false",\r\n        "RuleProviderType": "Unknown"\r\n      },\r\n      {\r\n        "Property": "BackEnabled",\r\n        "Category": "Data",\r\n        "InvariantScript": "true",\r\n        "RuleProviderType": "Unknown"\r\n      },\r\n      {\r\n        "Property": "MinScreenHeight",\r\n        "Category": "Design",\r\n        "InvariantScript": "320",\r\n        "RuleProviderType": "Unknown"\r\n      },\r\n      {\r\n        "Property": "MinScreenWidth",\r\n        "Category": "Design",\r\n        "InvariantScript": "320",\r\n        "RuleProviderType": "Unknown"\r\n      },\r\n      {\r\n        "Property": "Theme",\r\n        "Category": "Design",\r\n        "InvariantScript": "PowerAppsTheme",\r\n        "RuleProviderType": "Unknown"\r\n      },\r\n      {\r\n        "Property": "SizeBreakpoints",\r\n        "Category": "ConstantData",\r\n        "InvariantScript": "[600, 900, 1200]",\r\n        "RuleProviderType": "Unknown"\r\n      }\r\n    ],\r\n    "ControlPropertyState": [\r\n      "MinScreenHeight",\r\n      "MinScreenWidth",\r\n      "ConfirmExit",\r\n      "SizeBreakpoints",\r\n      "BackEnabled",\r\n      "Theme"\r\n    ],\r\n    "IsLocked": false,\r\n    "ControlUniqueId": "1",\r\n    "Children": [\r\n      {\r\n        "Type": "ControlInfo",\r\n        "Name": "Host",\r\n        "HasDynamicProperties": false,\r\n        "Template": {\r\n          "Id": "http://microsoft.com/appmagic/hostcontrol",\r\n          "Version": "1.6.0",\r\n          "LastModifiedTimestamp": "0",\r\n          "Name": "hostControl",\r\n          "FirstParty": true,\r\n          "IsPremiumPcfControl": false,\r\n          "IsCustomGroupControlTemplate": false,\r\n          "CustomGroupControlTemplateName": "",\r\n          "IsComponentDefinition": false,\r\n          "HostType": "Default",\r\n          "OverridableProperties": {}\r\n        },\r\n        "Index": 0,\r\n        "PublishOrderIndex": 0,\r\n        "VariantName": "DefaultHostControlVariant",\r\n        "LayoutName": "",\r\n        "MetaDataIDKey": "",\r\n        "PersistMetaDataIDKey": false,\r\n        "IsFromScreenLayout": false,\r\n        "StyleName": "",\r\n        "Parent": "App",\r\n        "IsDataControl": true,\r\n        "AllowAccessToGlobals": true,\r\n        "OptimizeForDevices": "Off",\r\n        "IsGroupControl": false,\r\n        "IsAutoGenerated": false,\r\n        "Rules": [\r\n          {\r\n            "Property": "OnNew",\r\n            "Category": "Behavior",\r\n            "InvariantScript": "false",\r\n            "RuleProviderType": "Unknown"\r\n          },\r\n          {\r\n            "Property": "OnEdit",\r\n            "Category": "Behavior",\r\n            "InvariantScript": "false",\r\n            "RuleProviderType": "Unknown"\r\n          },\r\n          {\r\n            "Property": "OnView",\r\n            "Category": "Behavior",\r\n            "InvariantScript": "false",\r\n            "RuleProviderType": "Unknown"\r\n          },\r\n          {\r\n            "Property": "OnSave",\r\n            "Category": "Behavior",\r\n            "InvariantScript": "false",\r\n            "RuleProviderType": "Unknown"\r\n          },\r\n          {\r\n            "Property": "OnCancel",\r\n            "Category": "Behavior",\r\n            "InvariantScript": "false",\r\n            "RuleProviderType": "Unknown"\r\n          }\r\n        ],\r\n        "ControlPropertyState": [\r\n          "OnNew",\r\n          "OnEdit",\r\n          "OnView",\r\n          "OnSave",\r\n          "OnCancel"\r\n        ],\r\n        "IsLocked": false,\r\n        "ControlUniqueId": "3",\r\n        "Children": []\r\n      }\r\n    ]\r\n  }\r\n}', "References/Themes.json": `{\r
+  "CurrentTheme": "modernesqueTheme",\r
+  "CustomThemes": [\r
+    {\r
+      "name": "defaultTheme",\r
+      "palette": [\r
+        {\r
+          "name": "ScreenBkgColor",\r
+          "value": "%Color.RESERVED%.White",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "InvertedBkgColor",\r
+          "value": "RGBA(56, 96, 178, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "PrimaryColor1",\r
+          "value": "RGBA(56, 96, 178, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "PrimaryColor2",\r
+          "value": "RGBA(0, 18, 107, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "PrimaryColor3",\r
+          "value": "RGBA(186, 202, 226, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "PrimaryColor1Light",\r
+          "value": "RGBA(56, 96, 178, .2)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "PrimaryColor2Light",\r
+          "value": "RGBA(0, 18, 107, .2)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "PrimaryColor3Light",\r
+          "value": "RGBA(186, 202, 226, .2)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "PrimaryColor3Fade",\r
+          "value": "ColorFade(RGBA(186, 202, 226, 1), 70%)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "Transparency",\r
+          "value": "RGBA(0, 0, 0, 0)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "TextMainColor",\r
+          "value": "RGBA(0, 0, 0, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "TextMainColorInverted",\r
+          "value": "RGBA(255, 255, 255, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "TextLinkColor",\r
+          "value": "RGBA(0, 134, 208, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "TextFooterFontColor",\r
+          "value": "RGBA(117, 117, 117, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "InputBkgColor",\r
+          "value": "RGBA(255, 255, 255, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "InputTextColor",\r
+          "value": "RGBA(0, 0, 0, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "InputBorderColor",\r
+          "value": "RGBA(0, 18, 107, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "RailBkgColor",\r
+          "value": "RGBA(128, 130, 133, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "HandleBkgColor",\r
+          "value": "RGBA(255, 255, 255, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "InnerCircleBkgColor",\r
+          "value": "RGBA(255, 255, 255, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "DisabledBorderColor",\r
+          "value": "RGBA(166, 166, 166, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "DisabledTextMainColor",\r
+          "value": "RGBA(166, 166, 166, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "DisabledInputBkgColor",\r
+          "value": "RGBA(244, 244, 244, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "DisabledButtonBkgColor",\r
+          "value": "RGBA(244, 244, 244, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "HoverButtonBkgColor",\r
+          "value": "ColorFade(RGBA(56, 96, 178, 1), -20%)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "HoverCancelButtonBkgColor",\r
+          "value": "ColorFade(RGBA(62, 96, 170, 1), 20%)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "HoverInputBkgColor",\r
+          "value": "RGBA(186, 202, 226, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "OverlayBkgColor",\r
+          "value": "RGBA(0, 0, 0, 0.4)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "ReservedInfoColor",\r
+          "value": "RGBA(0, 134, 208, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "ReservedSuccessColor",\r
+          "value": "RGBA(141, 198, 63, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "ReservedWarningColor",\r
+          "value": "RGBA(252, 219, 2, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "ReservedErrorColor",\r
+          "value": "RGBA(246, 88, 16, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "ReservedCriticalErrorColor",\r
+          "value": "RGBA(168, 0, 0, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "ReservedDisabledStatusColor",\r
+          "value": "RGBA(193, 193, 193, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "ReservedWhiteColor",\r
+          "value": "RGBA(255, 255, 255, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "ReservedGrayColor",\r
+          "value": "RGBA(240, 240, 240, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "ReservedBlackColor",\r
+          "value": "RGBA(47, 41, 43, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "ReservedChartColorSet",\r
+          "value": "[RGBA(49, 130, 93, 1),RGBA(48,166,103, 1), RGBA(94,193,108,1), RGBA(246,199,144,1), RGBA(247,199,114,1), RGBA(247,180,91,1), RGBA(246,143,100,1), RGBA(212,96,104,1), RGBA(148, 110, 176, 1), RGBA(118, 154, 204, 1), RGBA(96, 197, 234, 1)]",\r
+          "type": "![]"\r
+        },\r
+        {\r
+          "name": "TextBodyFontWeight",\r
+          "value": "%FontWeight.RESERVED%.Normal",\r
+          "type": "e"\r
+        },\r
+        {\r
+          "name": "TextEmphasisFontWeight",\r
+          "value": "%FontWeight.RESERVED%.Semibold",\r
+          "type": "e"\r
+        },\r
+        {\r
+          "name": "TextBodyFontFace",\r
+          "value": "%Font.RESERVED%.'Open Sans'",\r
+          "type": "e"\r
+        },\r
+        {\r
+          "name": "InputBorderThickness",\r
+          "value": "2",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "InputFocusedBorderThickness",\r
+          "value": "4",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "TextHeaderFontSize",\r
+          "value": "18",\r
+          "phoneValue": "27",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "TextTitleFontSize",\r
+          "value": "20",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "TextSubtitleFontSize",\r
+          "value": "18",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "TextContentFontSize",\r
+          "value": "16",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "TextTitleFontSize_galleryLayouts_ver5",\r
+          "value": "14",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "TextSubtitleFontSize_galleryLayouts_ver5",\r
+          "value": "12",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "TextContentFontSize_galleryLayouts_ver5",\r
+          "value": "12",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "DividerColor2020",\r
+          "value": "RGBA(255, 255, 255, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "TextTitleColor_galleryLayouts_ver5",\r
+          "value": "RGBA(50, 49, 48, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "TableNameLabelPadding_copilotAppSinglePage",\r
+          "value": "16",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "SearchContainerFill_copilotAppPage",\r
+          "value": "RGBA(245, 245, 245, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "ContainerRadius",\r
+          "value": "4",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "TextHeaderFontSize2020",\r
+          "value": "16",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "TextEmphasisFontSize",\r
+          "value": "15",\r
+          "phoneValue": "24",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "TextBodyFontSize",\r
+          "value": "13",\r
+          "phoneValue": "21",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "TextFooterFontSize",\r
+          "value": "11",\r
+          "phoneValue": "18",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "TextMiniFontSize",\r
+          "value": "9",\r
+          "phoneValue": "15",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "IconFillColorInverted",\r
+          "value": "RGBA(255, 255, 255, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "IconPressedFillColorInverted",\r
+          "value": "RGBA(255, 255, 255, 0.3)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "DatePickerSelectedColor",\r
+          "value": "RGBA(37, 70, 148, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "DatePickerHeaderColor",\r
+          "value": "RGBA(68, 97, 165, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "NoAttachmentPaddingLeft",\r
+          "value": "12",\r
+          "phoneValue": "20",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "DefaultSize",\r
+          "value": "14",\r
+          "phoneValue": "24",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "DefaultSize2",\r
+          "value": "13",\r
+          "type": "n"\r
+        },\r
+        {\r
+          "name": "DropTargetBorderColor",\r
+          "value": "RGBA(0, 0, 0, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "DropTargetBackgroundColor",\r
+          "value": "RGBA(255, 255, 255, 0.8)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "DropTargetTextColor",\r
+          "value": "RGBA(0, 0, 0, 1)",\r
+          "type": "c"\r
+        },\r
+        {\r
+          "name": "DropTargetBorderThickness",\r
+          "value": "2",\r
+          "type": "n"\r
+        }\r
+      ],\r
+      "styles": [\r
+        {\r
+          "name": "defaultScreenStyle",\r
+          "controlTemplateName": "screen",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.ScreenBkgColor%"\r
+            },\r
+            {\r
+              "property": "LoadingSpinnerColor",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            },\r
+            {\r
+              "property": "LineHeight",\r
+              "value": "1.2"\r
+            },\r
+            {\r
+              "property": "Overflow",\r
+              "value": "%Overflow.RESERVED%.Hidden"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "RGBA(56, 56, 56, 1)"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "RGBA(0, 0, 0, 0)"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "RGBA(0, 0, 0, 0)"\r
+            },\r
+            {\r
+              "property": "Italic",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Underline",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Strikethrough",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "PaddingTop",\r
+              "value": "5"\r
+            },\r
+            {\r
+              "property": "PaddingRight",\r
+              "value": "5"\r
+            },\r
+            {\r
+              "property": "PaddingBottom",\r
+              "value": "5"\r
+            },\r
+            {\r
+              "property": "PaddingLeft",\r
+              "value": "5"\r
+            },\r
+            {\r
+              "property": "VerticalAlign",\r
+              "value": "%VerticalAlign.RESERVED%.Middle"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "basicNoSizeLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "basicNoSizeInvertedBkgLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "basicNoSizeWeightColorLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "invertedBkgHeaderLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextHeaderFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "invertedBkgTitleLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextTitleFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "linkLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextLinkColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "headerLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextHeaderFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "subHeaderLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextEmphasisFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "titleLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextEmphasisFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextTitleFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "overlayTitleLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextEmphasisFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextTitleFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "subtitleLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextSubtitleFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "overlaySubtitleLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextSubtitleFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "contentLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextContentFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "titleLabelStyle_galleryLayouts_ver5",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextTitleColor_galleryLayouts_ver5%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextTitleFontSize_galleryLayouts_ver5%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "subtitleLabelStyle_galleryLayouts_ver5",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextSubtitleFontSize_galleryLayouts_ver5%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "contentLabelStyle_galleryLayouts_ver5",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextContentFontSize_galleryLayouts_ver5%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "dividerStyle2020",\r
+          "controlTemplateName": "rectangle",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.DividerColor2020%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "tableNameLabelStyle_copilotAppSinglePage",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.ReservedWhiteColor%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "PaddingLeft",\r
+              "value": "%Palette.TableNameLabelPadding_copilotAppSinglePage%"\r
+            },\r
+            {\r
+              "property": "PaddingRight",\r
+              "value": "%Palette.TableNameLabelPadding_copilotAppSinglePage%"\r
+            },\r
+            {\r
+              "property": "PaddingTop",\r
+              "value": "%Palette.TableNameLabelPadding_copilotAppSinglePage%"\r
+            },\r
+            {\r
+              "property": "PaddingBottom",\r
+              "value": "%Palette.TableNameLabelPadding_copilotAppSinglePage%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "containerStyle_copilotAppPage",\r
+          "controlTemplateName": "groupContainer",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "DropShadow",\r
+              "value": "%DropShadow.RESERVED%.None"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "searchContainerStyle_copilotAppPage",\r
+          "controlTemplateName": "groupContainer",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.SearchContainerFill_copilotAppPage%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "searchInputStyle_copilotAppPage",\r
+          "controlTemplateName": "text",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.None"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.Transparency%"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "%Palette.Transparency%"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "%Palette.Transparency%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "searchIconStyle_copilotAppPage",\r
+          "controlTemplateName": "icon",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.Transparency%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "headerIconStyle_copilotAppSinglePage",\r
+          "controlTemplateName": "icon",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.ReservedWhiteColor%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "accentLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            },\r
+            {\r
+              "property": "LineHeight",\r
+              "value": "1.2"\r
+            },\r
+            {\r
+              "property": "Overflow",\r
+              "value": "%Overflow.RESERVED%.Hidden"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "RGBA(56, 56, 56, 1)"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "RGBA(0, 0, 0, 1)"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "RGBA(0, 0, 0, 0)"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "RGBA(0, 0, 0, 0)"\r
+            },\r
+            {\r
+              "property": "Italic",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Underline",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Strikethrough",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "PaddingTop",\r
+              "value": "5"\r
+            },\r
+            {\r
+              "property": "PaddingRight",\r
+              "value": "5"\r
+            },\r
+            {\r
+              "property": "PaddingBottom",\r
+              "value": "5"\r
+            },\r
+            {\r
+              "property": "PaddingLeft",\r
+              "value": "5"\r
+            },\r
+            {\r
+              "property": "VerticalAlign",\r
+              "value": "%VerticalAlign.RESERVED%.Middle"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "pickerEmphasisLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextEmphasisFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextEmphasisFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "pickerEmphasisWithAccentLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextEmphasisFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextEmphasisFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "pickerEmphasisSecondaryLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextFooterFontColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextEmphasisFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "footerAccentLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextFooterFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "footerLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextFooterFontColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextFooterFontSize%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "RGBA(0, 0, 0, 1)"\r
+            },\r
+            {\r
+              "property": "LineHeight",\r
+              "value": "1.2"\r
+            },\r
+            {\r
+              "property": "Overflow",\r
+              "value": "%Overflow.RESERVED%.Hidden"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "RGBA(56, 56, 56, 1)"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "RGBA(0, 0, 0, 0)"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "RGBA(0, 0, 0, 0)"\r
+            },\r
+            {\r
+              "property": "Italic",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Underline",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Strikethrough",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "PaddingTop",\r
+              "value": "5"\r
+            },\r
+            {\r
+              "property": "PaddingRight",\r
+              "value": "5"\r
+            },\r
+            {\r
+              "property": "PaddingBottom",\r
+              "value": "5"\r
+            },\r
+            {\r
+              "property": "PaddingLeft",\r
+              "value": "5"\r
+            },\r
+            {\r
+              "property": "VerticalAlign",\r
+              "value": "%VerticalAlign.RESERVED%.Middle"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "miniLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextMiniFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "miniInvertedBkgLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextMiniFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "disabledLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.ReservedDisabledStatusColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextEmphasisFontWeight%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "infoLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextLinkColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextEmphasisFontWeight%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "successLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.ReservedSuccessColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextEmphasisFontWeight%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "warningLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.ReservedWarningColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextEmphasisFontWeight%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "errorLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.ReservedErrorColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextEmphasisFontWeight%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "criticalErrorLabelStyle",\r
+          "controlTemplateName": "label",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.ReservedCriticalErrorColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextEmphasisFontWeight%"\r
+            },\r
+            {\r
+              "property": "LineHeight",\r
+              "value": "1.2"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "RGBA(0, 0, 0, 1)"\r
+            },\r
+            {\r
+              "property": "Overflow",\r
+              "value": "%Overflow.RESERVED%.Hidden"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "RGBA(56, 56, 56, 1)"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "RGBA(0, 0, 0, 0)"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "RGBA(0, 0, 0, 0)"\r
+            },\r
+            {\r
+              "property": "Italic",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Underline",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Strikethrough",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "VerticalAlign",\r
+              "value": "%VerticalAlign.RESERVED%.Middle"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.DefaultSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultToggleSwitchStyle",\r
+          "controlTemplateName": "toggleSwitch",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "HandleFill",\r
+              "value": "%Palette.HandleBkgColor%"\r
+            },\r
+            {\r
+              "property": "FalseFill",\r
+              "value": "%Palette.RailBkgColor%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            },\r
+            {\r
+              "property": "TrueFill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "FalseHoverFill",\r
+              "value": "ColorFade(Self.FalseFill, 15%)"\r
+            },\r
+            {\r
+              "property": "TrueHoverFill",\r
+              "value": "ColorFade(Self.TrueFill, 15%)"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "RGBA(56, 56, 56, 1)"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, -15%)"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 15%)"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "2"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultRatingStyle",\r
+          "controlTemplateName": "rating",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "RatingFill",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "RGBA(0, 0, 0, 0)"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "2"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultCheckboxStyle",\r
+          "controlTemplateName": "checkbox",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "CheckboxBackgroundFill",\r
+              "value": "%Palette.InnerCircleBkgColor%"\r
+            },\r
+            {\r
+              "property": "CheckboxBorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "CheckmarkFill",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "RGBA(56, 56, 56, 1)"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "2"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, -30%)"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 30%)"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "RGBA(186, 186, 186, 1)"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "RGBA(0, 0, 0, 0)"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "RGBA(0, 0, 0, 0)"\r
+            },\r
+            {\r
+              "property": "PressedColor",\r
+              "value": "RGBA(70, 68, 64, 1)"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "ColorFade(Self.Fill, -30%)"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "ColorFade(Self.Fill, 30%)"\r
+            },\r
+            {\r
+              "property": "Italic",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Underline",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Strikethrough",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "PaddingTop",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "PaddingRight",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "PaddingBottom",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "PaddingLeft",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "VerticalAlign",\r
+              "value": "%VerticalAlign.RESERVED%.Middle"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultRadioStyle",\r
+          "controlTemplateName": "radio",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "RadioBackgroundFill",\r
+              "value": "%Palette.InnerCircleBkgColor%"\r
+            },\r
+            {\r
+              "property": "RadioBorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "RadioSelectionFill",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "RGBA(56, 56, 56, 1)"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "2"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "RGBA(186, 186, 186, 1)"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "RGBA(0, 0, 0, 0)"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "RGBA(0, 0, 0, 0)"\r
+            },\r
+            {\r
+              "property": "Italic",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Underline",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Strikethrough",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "PaddingTop",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "PaddingRight",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "PaddingBottom",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "PaddingLeft",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "Align",\r
+              "value": "%Align.RESERVED%.Left"\r
+            },\r
+            {\r
+              "property": "PressedColor",\r
+              "value": "Self.Color"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "Self.Fill"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultListboxStyle",\r
+          "controlTemplateName": "listbox",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "%Palette.InputBorderThickness%"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "%Palette.InputFocusedBorderThickness%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledSelectionColor",\r
+              "value": "%Palette.DisabledInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "DisabledSelectionFill",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.InputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "%Palette.HoverInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "PressedColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "SelectionColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "SelectionFill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "RGBA(186, 186, 186, 1)"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "RGBA(242, 242, 242, 1)"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "Self.HoverBorderColor"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 15%)"\r
+            },\r
+            {\r
+              "property": "PaddingTop",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "PaddingRight",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "PaddingBottom",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "PaddingLeft",\r
+              "value": "0"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultDropdownStyle",\r
+          "controlTemplateName": "dropdown",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "%Palette.InputBorderThickness%"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "%Palette.InputFocusedBorderThickness%"\r
+            },\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "ChevronBackground",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "ChevronFill",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "ChevronHoverBackground",\r
+              "value": "%Palette.HoverButtonBkgColor%"\r
+            },\r
+            {\r
+              "property": "ChevronHoverFill",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "ChevronDisabledBackground",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "ChevronDisabledFill",\r
+              "value": "%Palette.DisabledInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "%Palette.DisabledInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.InputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "%Palette.HoverInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            },\r
+            {\r
+              "property": "PressedColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "SelectionColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "SelectionFill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 15%)"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "Self.HoverBorderColor"\r
+            },\r
+            {\r
+              "property": "Italic",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Underline",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Strikethrough",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "PaddingTop",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "PaddingRight",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "PaddingBottom",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "PaddingLeft",\r
+              "value": "10"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultComboBoxStyle",\r
+          "controlTemplateName": "combobox",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "%Palette.InputBorderThickness%"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "%Palette.InputFocusedBorderThickness%"\r
+            },\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "ChevronBackground",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "ChevronFill",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "ChevronHoverBackground",\r
+              "value": "%Palette.HoverButtonBkgColor%"\r
+            },\r
+            {\r
+              "property": "ChevronHoverFill",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "ChevronDisabledBackground",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "ChevronDisabledFill",\r
+              "value": "%Palette.DisabledInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "%Palette.DisabledInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.InputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "%Palette.HoverInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            },\r
+            {\r
+              "property": "PressedColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "SelectionColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "SelectionFill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 15%)"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "Self.HoverBorderColor"\r
+            },\r
+            {\r
+              "property": "MoreItemsButtonColor",\r
+              "value": "Self.ChevronBackground"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultAttachmentsStyle",\r
+          "controlTemplateName": "attachments",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "%Palette.InputBorderThickness%"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "%Palette.InputFocusedBorderThickness%"\r
+            },\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "%Palette.DisabledInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.InputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "%Palette.HoverInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            },\r
+            {\r
+              "property": "PressedColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "ItemColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "ItemFill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "ItemHoverColor",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "ItemHoverFill",\r
+              "value": "%Palette.HoverInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "ItemSpacing",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "NoAttachmentsColor",\r
+              "value": "Self.Color"\r
+            },\r
+            {\r
+              "property": "NoAttachmentsPaddingLeft",\r
+              "value": "%Palette.NoAttachmentPaddingLeft%"\r
+            },\r
+            {\r
+              "property": "DropTargetBorderThickness",\r
+              "value": "%Palette.DropTargetBorderThickness%"\r
+            },\r
+            {\r
+              "property": "DropTargetBorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Dotted"\r
+            },\r
+            {\r
+              "property": "DropTargetBorderColor",\r
+              "value": "%Palette.DropTargetBorderColor%"\r
+            },\r
+            {\r
+              "property": "DropTargetBackgroundColor",\r
+              "value": "%Palette.DropTargetBackgroundColor%"\r
+            },\r
+            {\r
+              "property": "DropTargetTextColor",\r
+              "value": "%Palette.DropTargetTextColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultDatePickerStyle",\r
+          "controlTemplateName": "datepicker",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "%Palette.InputBorderThickness%"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "%Palette.InputFocusedBorderThickness%"\r
+            },\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "%Palette.DisabledInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.InputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "IconFill",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "IconBackground",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "SelectedDateFill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "HoverDateFill",\r
+              "value": "%Palette.PrimaryColor3%"\r
+            },\r
+            {\r
+              "property": "CalendarHeaderFill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.DefaultSize%"\r
+            },\r
+            {\r
+              "property": "Italic",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "PaddingTop",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "PaddingRight",\r
+              "value": "5"\r
+            },\r
+            {\r
+              "property": "PaddingBottom",\r
+              "value": "5"\r
+            },\r
+            {\r
+              "property": "PaddingLeft",\r
+              "value": "12"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultLookupStyle",\r
+          "controlTemplateName": "lookup",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "%Palette.InputBorderThickness%"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "%Palette.InputFocusedBorderThickness%"\r
+            },\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "ChevronBackground",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "ChevronFill",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "ChevronHoverBackground",\r
+              "value": "%Palette.HoverButtonBkgColor%"\r
+            },\r
+            {\r
+              "property": "ChevronHoverFill",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "ChevronDisabledBackground",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "ChevronDisabledFill",\r
+              "value": "%Palette.DisabledInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "%Palette.DisabledInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.InputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "%Palette.HoverInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            },\r
+            {\r
+              "property": "PressedColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "SelectionColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "SelectionFill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 15%)"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "Self.HoverBorderColor"\r
+            },\r
+            {\r
+              "property": "Italic",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Underline",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Strikethrough",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "PaddingTop",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "PaddingRight",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "PaddingBottom",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "PaddingLeft",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "FooterSize",\r
+              "value": "Self.Size - 3"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultTextStyle",\r
+          "controlTemplateName": "text",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "%Palette.InputBorderThickness%"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "%Palette.InputFocusedBorderThickness%"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "%Palette.HoverInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.InputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "%Palette.DisabledInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            },\r
+            {\r
+              "property": "RadiusTopLeft",\r
+              "value": "5"\r
+            },\r
+            {\r
+              "property": "RadiusBottomRight",\r
+              "value": "5"\r
+            },\r
+            {\r
+              "property": "RadiusTopRight",\r
+              "value": "5"\r
+            },\r
+            {\r
+              "property": "RadiusBottomLeft",\r
+              "value": "5"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "Self.HoverBorderColor"\r
+            },\r
+            {\r
+              "property": "PressedColor",\r
+              "value": "Self.Color"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "Italic",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Underline",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Strikethrough",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Align",\r
+              "value": "%Align.RESERVED%.Left"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "searchTextStyle",\r
+          "controlTemplateName": "text",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.None"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "%Palette.InputBorderThickness%"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "%Palette.InputFocusedBorderThickness%"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "%Palette.HoverInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.InputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "%Palette.DisabledInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultSliderStyle",\r
+          "controlTemplateName": "slider",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "HandleFill",\r
+              "value": "%Palette.HandleBkgColor%"\r
+            },\r
+            {\r
+              "property": "RailFill",\r
+              "value": "%Palette.RailBkgColor%"\r
+            },\r
+            {\r
+              "property": "ValueFill",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "HandleHoverFill",\r
+              "value": "Self.HandleFill"\r
+            },\r
+            {\r
+              "property": "HandleActiveFill",\r
+              "value": "Self.HandleFill"\r
+            },\r
+            {\r
+              "property": "RailHoverFill",\r
+              "value": "ColorFade(Self.RailFill, 15%)"\r
+            },\r
+            {\r
+              "property": "ValueHoverFill",\r
+              "value": "ColorFade(Self.ValueFill, 15%)"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, -30%)"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 30%)"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "2"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultButtonStyle",\r
+          "controlTemplateName": "button",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextEmphasisFontWeight%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "%Palette.DisabledInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextEmphasisFontSize%"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "%Palette.HoverButtonBkgColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "ColorFade(Self.Fill, -15%)"\r
+            },\r
+            {\r
+              "property": "RadiusTopLeft",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "RadiusBottomRight",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "RadiusTopRight",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "RadiusBottomLeft",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 20%)"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "2"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "4"\r
+            },\r
+            {\r
+              "property": "PressedColor",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "Self.Color"\r
+            },\r
+            {\r
+              "property": "Italic",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Underline",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Strikethrough",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Align",\r
+              "value": "%Align.RESERVED%.Center"\r
+            },\r
+            {\r
+              "property": "VerticalAlign",\r
+              "value": "%VerticalAlign.RESERVED%.Middle"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "cancelButtonStyle",\r
+          "controlTemplateName": "button",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "%Palette.DisabledInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor3%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextEmphasisFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextEmphasisFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "rezervedOkButtonStyle",\r
+          "controlTemplateName": "button",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.ReservedWhiteColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "%Palette.DisabledInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.ReservedInfoColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextEmphasisFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextEmphasisFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "rezervedCancelButtonStyle",\r
+          "controlTemplateName": "button",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.ReservedInfoColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "%Palette.DisabledInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.ReservedWhiteColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextEmphasisFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextEmphasisFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultLineChartStyle",\r
+          "controlTemplateName": "lineChart",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "ItemColorSet",\r
+              "value": "%Palette.ReservedChartColorSet%"\r
+            },\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "RGBA(0, 0, 0, 1)"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, -30%)"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 30%)"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Font.RESERVED%.'Open Sans'"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "11"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "monochromeAccentLineChartStyle",\r
+          "controlTemplateName": "lineChart",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "ItemColorSet",\r
+              "value": "[%Palette.PrimaryColor1%]"\r
+            },\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultPieChartStyle",\r
+          "controlTemplateName": "pieChart",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "ItemColorSet",\r
+              "value": "%Palette.ReservedChartColorSet%"\r
+            },\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "RGBA(0, 0, 0, 1)"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, -30%)"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 30%)"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Font.RESERVED%.'Open Sans'"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "10"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "monochromeAccentPieChartStyle",\r
+          "controlTemplateName": "pieChart",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "ItemColorSet",\r
+              "value": "[%Palette.PrimaryColor1%]"\r
+            },\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultBarChartStyle",\r
+          "controlTemplateName": "barChart",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "ItemColorSet",\r
+              "value": "%Palette.ReservedChartColorSet%"\r
+            },\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "RGBA(0, 0, 0, 1)"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, -30%)"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 30%)"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Font.RESERVED%.'Open Sans'"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "monochromeAccentBarChartStyle",\r
+          "controlTemplateName": "barChart",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "ItemColorSet",\r
+              "value": "[%Palette.PrimaryColor1%]"\r
+            },\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultLegendStyle",\r
+          "controlTemplateName": "legend",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextFooterFontSize%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "RGBA(0, 0, 0, 1)"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "RGBA(56, 56, 56, 1)"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "Self.BorderColor"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "Self.BorderColor"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "RGBA(0, 0, 0, 0)"\r
+            },\r
+            {\r
+              "property": "Italic",\r
+              "value": "false"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "separatorShapeStyle",\r
+          "controlTemplateName": "rectangle",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor3%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultVideoPlaybackStyle",\r
+          "controlTemplateName": "videoPlayback",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultTimerStyle",\r
+          "controlTemplateName": "timer",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "%Palette.HoverButtonBkgColor%"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "ColorFade(Self.Fill, -15%)"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 70%)"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 20%)"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "2"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "4"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "ColorFade(Self.Fill, 90%)"\r
+            },\r
+            {\r
+              "property": "PressedColor",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "ColorFade(Self.Fill, 70%)"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "Self.Color"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.DefaultSize2%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultTriangleStyle",\r
+          "controlTemplateName": "triangle",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "2"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultStarStyle",\r
+          "controlTemplateName": "star",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultPentagonStyle",\r
+          "controlTemplateName": "pentagon",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "2"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultPartialCircleStyle",\r
+          "controlTemplateName": "partialCircle",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultOctagonStyle",\r
+          "controlTemplateName": "octagon",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "2"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultHexagonStyle",\r
+          "controlTemplateName": "hexagon",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "2"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "primary2HexagonStyle",\r
+          "controlTemplateName": "hexagon",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "primary3HexagonStyle",\r
+          "controlTemplateName": "hexagon",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor3%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "primary3FadeHexagonStyle",\r
+          "controlTemplateName": "hexagon",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor3Fade%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "screenHexagonStyle",\r
+          "controlTemplateName": "hexagon",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.ScreenBkgColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultCircleStyle",\r
+          "controlTemplateName": "circle",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "primary2CircleStyle",\r
+          "controlTemplateName": "circle",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "primary3CircleStyle",\r
+          "controlTemplateName": "circle",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor3%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "primary3FadeCircleStyle",\r
+          "controlTemplateName": "circle",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor3Fade%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultArrowStyle",\r
+          "controlTemplateName": "arrow",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultIconStyle",\r
+          "controlTemplateName": "icon",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledButtonBkgColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "PressedColor",\r
+              "value": "ColorFade(Self.Color, -20%)"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "ColorFade(Self.Color, 20%)"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "RGBA(0, 0, 0, 0)"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, -20%)"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 20%)"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "2"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "primary1IconStyle",\r
+          "controlTemplateName": "icon",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledButtonBkgColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "primary3IconStyle",\r
+          "controlTemplateName": "icon",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.PrimaryColor3%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledButtonBkgColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "invertedBkgHeaderIconStyle",\r
+          "controlTemplateName": "icon",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.IconFillColorInverted%"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "%Palette.IconPressedFillColorInverted%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledButtonBkgColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultMicrophoneStyle",\r
+          "controlTemplateName": "microphone",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "%Palette.HoverButtonBkgColor%"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "RGBA(186, 186, 186, 1)"\r
+            },\r
+            {\r
+              "property": "PressedColor",\r
+              "value": "Self.Color"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "RGBA(56, 56, 56, 1)"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, -15%)"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 15%)"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "RGBA(119, 119, 119, 1)"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "ColorFade(Self.Fill, -15%)"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultBarcodeStyle",\r
+          "controlTemplateName": "barcode",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultGroupContainerStyle",\r
+          "controlTemplateName": "groupContainer",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "RadiusTopLeft",\r
+              "value": "%Palette.ContainerRadius%"\r
+            },\r
+            {\r
+              "property": "RadiusBottomRight",\r
+              "value": "%Palette.ContainerRadius%"\r
+            },\r
+            {\r
+              "property": "RadiusTopRight",\r
+              "value": "%Palette.ContainerRadius%"\r
+            },\r
+            {\r
+              "property": "RadiusBottomLeft",\r
+              "value": "%Palette.ContainerRadius%"\r
+            },\r
+            {\r
+              "property": "DropShadow",\r
+              "value": "%DropShadow.RESERVED%.Light"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultBarcodeScannerStyle",\r
+          "controlTemplateName": "barcodeScanner",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextEmphasisFontWeight%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "%Palette.DisabledInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextEmphasisFontSize%"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "%Palette.HoverButtonBkgColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "ColorFade(Self.Fill, -15%)"\r
+            },\r
+            {\r
+              "property": "RadiusTopLeft",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "RadiusBottomRight",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "RadiusTopRight",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "RadiusBottomLeft",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 20%)"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "2"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "4"\r
+            },\r
+            {\r
+              "property": "PressedColor",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "Self.Color"\r
+            },\r
+            {\r
+              "property": "Italic",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Underline",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Strikethrough",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Align",\r
+              "value": "%Align.RESERVED%.Center"\r
+            },\r
+            {\r
+              "property": "VerticalAlign",\r
+              "value": "%VerticalAlign.RESERVED%.Middle"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultCameraStyle",\r
+          "controlTemplateName": "camera",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultInkControlStyle",\r
+          "controlTemplateName": "inkControl",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "2"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "RGBA(0, 0, 0, 0)"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "2"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultImportStyle",\r
+          "controlTemplateName": "import",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextEmphasisFontWeight%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "%Palette.DisabledInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "%Palette.HoverButtonBkgColor%"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextEmphasisFontSize%"\r
+            },\r
+            {\r
+              "property": "RadiusTopLeft",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "RadiusTopRight",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "RadiusBottomLeft",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "RadiusBottomRight",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "ColorFade(Self.Fill, -15%)"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "RGBA(56, 56, 56, 1)"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, -20%)"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 20%)"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "2"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "4"\r
+            },\r
+            {\r
+              "property": "PressedColor",\r
+              "value": "Self.Color"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "ColorFade(Self.Fill, -20%)"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultImageStyle",\r
+          "controlTemplateName": "image",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "%Palette.DisabledButtonBkgColor%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "RGBA(0, 0, 0, 0)"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "ColorFade(Self.Fill, -20%)"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "ColorFade(Self.Fill, 20%)"\r
+            },\r
+            {\r
+              "property": "RadiusTopLeft",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "RadiusTopRight",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "RadiusBottomLeft",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "RadiusBottomRight",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, -20%)"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 20%)"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "2"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "PaddingTop",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "PaddingRight",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "PaddingBottom",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "PaddingLeft",\r
+              "value": "0"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultHtmlViewerStyle",\r
+          "controlTemplateName": "htmlviewer",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "typedDataCardHtmlViewerStyle",\r
+          "controlTemplateName": "htmlviewer",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "%Palette.DisabledBorderColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            },\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextLinkColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultExportStyle",\r
+          "controlTemplateName": "export",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextEmphasisFontWeight%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "%Palette.DisabledInputBkgColor%"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "%Palette.HoverButtonBkgColor%"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextEmphasisFontSize%"\r
+            },\r
+            {\r
+              "property": "RadiusTopLeft",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "RadiusTopRight",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "RadiusBottomLeft",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "RadiusBottomRight",\r
+              "value": "10"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "ColorFade(Self.Fill, -15%)"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "RGBA(56, 56, 56, 1)"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, -20%)"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 20%)"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "2"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "4"\r
+            },\r
+            {\r
+              "property": "PressedColor",\r
+              "value": "Self.Color"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "ColorFade(Self.Fill, -20%)"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultAddMediaStyle",\r
+          "controlTemplateName": "addMedia",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.InputBkgColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "2"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Font.RESERVED%.'Open Sans'"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "11"\r
+            },\r
+            {\r
+              "property": "Italic",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Underline",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "Strikethrough",\r
+              "value": "false"\r
+            },\r
+            {\r
+              "property": "DisabledBorderColor",\r
+              "value": "RGBA(56, 56, 56, 1)"\r
+            },\r
+            {\r
+              "property": "PressedBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, -20%)"\r
+            },\r
+            {\r
+              "property": "HoverBorderColor",\r
+              "value": "ColorFade(Self.BorderColor, 20%)"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "RGBA(186, 186, 186, 1)"\r
+            },\r
+            {\r
+              "property": "PressedColor",\r
+              "value": "Self.Color"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "Self.Color"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "RGBA(119, 119, 119, 1)"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "ColorFade(Self.Fill, -20%)"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "ColorFade(Self.Fill, 20%)"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%FontWeight.RESERVED%.Semibold"\r
+            },\r
+            {\r
+              "property": "Align",\r
+              "value": "%Align.RESERVED%.Center"\r
+            },\r
+            {\r
+              "property": "VerticalAlign",\r
+              "value": "%VerticalAlign.RESERVED%.Middle"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultAudioPlaybackStyle",\r
+          "controlTemplateName": "audioPlayback",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultRectangleStyle",\r
+          "controlTemplateName": "rectangle",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "DisabledFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "PressedFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "Self.Fill"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "FocusedBorderThickness",\r
+              "value": "2"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "primary2RectangleStyle",\r
+          "controlTemplateName": "rectangle",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "primary3RectangleStyle",\r
+          "controlTemplateName": "rectangle",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor3%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "primary3FadeRectangleStyle",\r
+          "controlTemplateName": "rectangle",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.PrimaryColor3Fade%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "grayRectangleStyle",\r
+          "controlTemplateName": "rectangle",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.ReservedGrayColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "invertedBackgroundRectangleStyle",\r
+          "controlTemplateName": "rectangle",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.InvertedBkgColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "overlayRectangleStyle",\r
+          "controlTemplateName": "rectangle",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.OverlayBkgColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultTypedDataCardStyle",\r
+          "controlTemplateName": "typedDataCard",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultEntityFormStyle",\r
+          "controlTemplateName": "entityForm",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "TextColor",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "InputTextColor",\r
+              "value": "%Palette.InputTextColor%"\r
+            },\r
+            {\r
+              "property": "DisabledTextColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "PrimaryColor1",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "PrimaryColor2",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "PrimaryColor3",\r
+              "value": "%Palette.PrimaryColor3%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "InputBackgroundColor",\r
+              "value": "%Palette.InputBkgColor%"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Font.RESERVED%.'Open Sans'"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%FontWeight.RESERVED%.Normal"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultDataGridStyle",\r
+          "controlTemplateName": "dataGrid",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "LinkColor",\r
+              "value": "%Palette.TextLinkColor%"\r
+            },\r
+            {\r
+              "property": "PrimaryColor1",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "PrimaryColor2",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "PrimaryColor3",\r
+              "value": "%Palette.PrimaryColor3%"\r
+            },\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "InvertedColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "SelectedFill",\r
+              "value": "%Palette.PrimaryColor1Light%"\r
+            },\r
+            {\r
+              "property": "SelectedColor",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "%Palette.PrimaryColor3Light%"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "InputFill",\r
+              "value": "%Palette.InputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            },\r
+            {\r
+              "property": "HeadingFont",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "HeadingFontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "HeadingSize",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            },\r
+            {\r
+              "property": "HeadingColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "HeadingFill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultPowerbiStyle",\r
+          "controlTemplateName": "powerbi",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultMicrosoftStreamPlaybackStyle",\r
+          "controlTemplateName": "microsoftStreamPlayback",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "BorderStyle",\r
+              "value": "%BorderStyle.RESERVED%.Solid"\r
+            },\r
+            {\r
+              "property": "BorderThickness",\r
+              "value": "0"\r
+            },\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.ScreenBkgColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultFormStyle",\r
+          "controlTemplateName": "form",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultFormViewerStyle",\r
+          "controlTemplateName": "formViewer",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultPdfViewerStyle",\r
+          "controlTemplateName": "pdfViewer",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "Fill",\r
+              "value": "%Palette.ScreenBkgColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultGalleryStyle",\r
+          "controlTemplateName": "gallery",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultRichTextEditorStyle",\r
+          "controlTemplateName": "richTextEditor",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            }\r
+          ]\r
+        },\r
+        {\r
+          "name": "defaultDataTableStyle",\r
+          "controlTemplateName": "dataTable",\r
+          "propertyValuesMap": [\r
+            {\r
+              "property": "LinkColor",\r
+              "value": "%Palette.TextLinkColor%"\r
+            },\r
+            {\r
+              "property": "PrimaryColor1",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            },\r
+            {\r
+              "property": "PrimaryColor2",\r
+              "value": "%Palette.PrimaryColor2%"\r
+            },\r
+            {\r
+              "property": "PrimaryColor3",\r
+              "value": "%Palette.PrimaryColor3%"\r
+            },\r
+            {\r
+              "property": "Color",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "InvertedColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "DisabledColor",\r
+              "value": "%Palette.DisabledTextMainColor%"\r
+            },\r
+            {\r
+              "property": "SelectedFill",\r
+              "value": "%Palette.PrimaryColor1Light%"\r
+            },\r
+            {\r
+              "property": "SelectedColor",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "HoverFill",\r
+              "value": "%Palette.PrimaryColor3Light%"\r
+            },\r
+            {\r
+              "property": "HoverColor",\r
+              "value": "%Palette.TextMainColor%"\r
+            },\r
+            {\r
+              "property": "BorderColor",\r
+              "value": "%Palette.InputBorderColor%"\r
+            },\r
+            {\r
+              "property": "InputFill",\r
+              "value": "%Palette.InputBkgColor%"\r
+            },\r
+            {\r
+              "property": "Font",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "FontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "Size",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            },\r
+            {\r
+              "property": "HeadingFont",\r
+              "value": "%Palette.TextBodyFontFace%"\r
+            },\r
+            {\r
+              "property": "HeadingFontWeight",\r
+              "value": "%Palette.TextBodyFontWeight%"\r
+            },\r
+            {\r
+              "property": "HeadingSize",\r
+              "value": "%Palette.TextBodyFontSize%"\r
+            },\r
+            {\r
+              "property": "HeadingColor",\r
+              "value": "%Palette.TextMainColorInverted%"\r
+            },\r
+            {\r
+              "property": "HeadingFill",\r
+              "value": "%Palette.PrimaryColor1%"\r
+            }\r
+          ]\r
+        }\r
+      ]\r
+    }\r
+  ]\r
+}`, "References/DataSources.json": '{\r\n  "DataSources": []\r\n}', "References/ModernThemes.json": '{\r\n  "Themes": [\r\n    {\r\n      "EntityName": "PowerAppsTheme",\r\n      "ThemeName": "PowerAppsTheme"\r\n    }\r\n  ]\r\n}', "References/Resources.json": '{\r\n  "Resources": []\r\n}', "References/Templates.json": '{\r\n  "UsedTemplates": []\r\n}', "Resources/PublishInfo.json": '{"AppName":"F2PATemplate","BackgroundColor":"RGBA(0,176,240,1)","PublishTarget":"player","LogoFileName":"","IconColor":"RGBA(255,255,255,1)","IconName":"Edit","PublishResourcesLocally":false,"PublishDataLocally":false,"UserLocale":"en-US"}' };
+
+// src/core/msapp.ts
+var enc = {
+  encode(s) {
+    const out = [];
+    for (let i = 0; i < s.length; i++) {
+      let c = s.charCodeAt(i);
+      if (c >= 55296 && c < 56320 && i + 1 < s.length) {
+        const d = s.charCodeAt(i + 1);
+        if (d >= 56320 && d < 57344) {
+          c = 65536 + (c - 55296 << 10) + (d - 56320);
+          i++;
+        }
+      }
+      if (c < 128) out.push(c);
+      else if (c < 2048) out.push(192 | c >> 6, 128 | c & 63);
+      else if (c < 65536) out.push(224 | c >> 12, 128 | c >> 6 & 63, 128 | c & 63);
+      else out.push(240 | c >> 18, 128 | c >> 12 & 63, 128 | c >> 6 & 63, 128 | c & 63);
+    }
+    return new Uint8Array(out);
+  }
+};
+function uuid() {
+  const c = globalThis.crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (ch) => {
+    const r = Math.random() * 16 | 0;
+    return (ch === "x" ? r : r & 3 | 8).toString(16);
+  });
+}
+function b64(s) {
+  const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const b = enc.encode(s);
+  let out = "";
+  for (let i = 0; i < b.length; i += 3) {
+    const n = b[i] << 16 | (b[i + 1] ?? 0) << 8 | (b[i + 2] ?? 0);
+    out += A[n >> 18 & 63] + A[n >> 12 & 63] + (i + 1 < b.length ? A[n >> 6 & 63] : "=") + (i + 2 < b.length ? A[n & 63] : "=");
+  }
+  return out;
+}
+var SRC_HEADER = "# Generated from Figma by figma-to-powerapps.\n";
+function appSource(formulas, start) {
+  let out = "App:\n  Properties:\n";
+  const f = (formulas ?? "").trimEnd();
+  if (f) {
+    out += "    Formulas: |-\n" + f.split("\n").map((l, i) => "      " + (i === 0 ? "=" : "") + l).join("\n") + "\n";
+  }
+  out += `    StartScreen: =${start}
+`;
+  out += "    Theme: =PowerAppsTheme\n";
+  return SRC_HEADER + out;
+}
+function msappFiles(o) {
+  if (!o.screens.length) throw new Error("No screens to put in the app.");
+  const screens = o.screens.filter((s) => s.kind === "screen");
+  if (screens.length !== o.screens.length) throw new Error("A whole app needs Screen output, not Container.");
+  const responsive = o.responsive !== false;
+  const first = screens[0];
+  const width = Math.round(o.width ?? first.width);
+  const height = Math.round(o.height ?? first.height);
+  const now = o.now ?? /* @__PURE__ */ new Date();
+  const ids = o.ids ?? { app: uuid(), file: uuid() };
+  const files = { ...MSAPP_TEMPLATE };
+  const props2 = JSON.parse(files["Properties.json"]);
+  props2.Name = b64(o.appName) + ".msapp";
+  props2.Id = ids.app;
+  props2.FileID = ids.file;
+  props2.DocumentLayoutScaleToFit = !responsive;
+  props2.DocumentLayoutMaintainAspectRatio = !responsive;
+  if (!responsive) {
+    props2.DocumentLayoutWidth = width;
+    props2.DocumentLayoutHeight = height;
+    props2.DocumentLayoutOrientation = width >= height ? "landscape" : "portrait";
+  }
+  props2.DocumentAppType = width < 600 && !responsive ? "Phone" : "DesktopOrTablet";
+  props2.ControlCount = {};
+  files["Properties.json"] = JSON.stringify(props2);
+  const pub = JSON.parse(files["Resources/PublishInfo.json"]);
+  pub.AppName = o.appName;
+  files["Resources/PublishInfo.json"] = JSON.stringify(pub);
+  for (const k of Object.keys(files)) if (k.startsWith("Controls/") && k !== "Controls/1.json") delete files[k];
+  files["Src/App.pa.yaml"] = appSource(o.formulas, first.name);
+  const known = new Set(screens.map((s) => s.name));
+  const fixNav = (y) => y.replace(/Navigate\(([A-Za-z_][A-Za-z0-9_]*), ScreenTransition\.None\)/g, (m, t) => known.has(t) ? m : `Notify("Add the ${t} screen to make this work.", NotificationType.Information)`);
+  for (const s of screens) files[`Src/${s.name}.pa.yaml`] = SRC_HEADER + fixNav(toYaml(s, false));
+  files["Src/_EditorState.pa.yaml"] = SRC_HEADER + "EditorState:\n  ScreensOrder:\n" + screens.map((s) => `    - ${s.name}
+`).join("");
+  files["packed.json"] = JSON.stringify(
+    {
+      PackedStructureVersion: "0.1",
+      LastPackedDateTimeUtc: now.toISOString().replace(/\.\d+Z$/, "Z"),
+      PackingClient: { Name: "figma-to-powerapps", Version: "0.4.0" },
+      LoadConfiguration: { LoadFromYaml: true }
+    },
+    null,
+    2
+  );
+  return Object.entries(files).map(([name, text]) => ({ name, data: enc.encode(text) }));
+}
+function buildMsapp(o) {
+  return zipStore(msappFiles(o), o.now);
+}
+var CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(b) {
+  let c = 4294967295;
+  for (let i = 0; i < b.length; i++) c = CRC_TABLE[(c ^ b[i]) & 255] ^ c >>> 8;
+  return (c ^ 4294967295) >>> 0;
+}
+function zipStore(files, when = /* @__PURE__ */ new Date()) {
+  const dosTime = when.getHours() << 11 | when.getMinutes() << 5 | when.getSeconds() >> 1;
+  const dosDate = when.getFullYear() - 1980 << 9 | when.getMonth() + 1 << 5 | when.getDate();
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name);
+    const data = f.data;
+    const crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 67324752, true);
+    h.setUint16(4, 20, true);
+    h.setUint16(6, 2048, true);
+    h.setUint16(10, dosTime, true);
+    h.setUint16(12, dosDate, true);
+    h.setUint32(14, crc, true);
+    h.setUint32(18, data.length, true);
+    h.setUint32(22, data.length, true);
+    h.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 33639248, true);
+    c.setUint16(4, 20, true);
+    c.setUint16(6, 20, true);
+    c.setUint16(8, 2048, true);
+    c.setUint16(12, dosTime, true);
+    c.setUint16(14, dosDate, true);
+    c.setUint32(16, crc, true);
+    c.setUint32(20, data.length, true);
+    c.setUint32(24, data.length, true);
+    c.setUint16(28, name.length, true);
+    c.setUint32(42, offset, true);
+    central.push(new Uint8Array(c.buffer), name);
+    offset += 30 + name.length + data.length;
+  }
+  const size = central.reduce((s, p) => s + p.length, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 101010256, true);
+  e.setUint16(8, files.length, true);
+  e.setUint16(10, files.length, true);
+  e.setUint32(12, size, true);
+  e.setUint32(16, offset, true);
+  const all = [...parts, ...central, new Uint8Array(e.buffer)];
+  const out = new Uint8Array(all.reduce((s, p) => s + p.length, 0));
+  let at = 0;
+  for (const p of all) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
 // src/core/index.ts
 function convertFrame(root, assets, options = {}, usedNames, mediaPool) {
   const o = { ...defaultOptions, ...options };
@@ -1684,11 +6840,13 @@ export {
   appYaml,
   baseName,
   breakpointsFor,
+  buildMsapp,
   buildVariables,
   classify,
   controlYaml,
   convertBreakpointScreen,
   convertFrame,
+  crc32,
   dataUri,
   defaultOptions,
   descendants,
@@ -1706,6 +6864,7 @@ export {
   isIconLike,
   isScreenLike,
   mergeFormulas,
+  msappFiles,
   num,
   paints,
   parseFormulas,
@@ -1722,5 +6881,6 @@ export {
   toBase64,
   toYaml,
   toggleIsOn,
-  topFrames
+  topFrames,
+  zipStore
 };

@@ -80,6 +80,7 @@
   <button class="btn primary" id="convert">Convert</button>
   <button class="btn" id="copy" disabled>Copy</button>
   <button class="btn" id="download" disabled>Download</button>
+  <button class="btn primary" id="downloadApp" hidden title="The whole app as one file: in Power Apps, Apps > Import app > From file (.msapp)">Download app</button>
   <span id="status">Select a frame</span>
 </div>
 <div class="tabs">
@@ -189,6 +190,10 @@
     else save(new Blob([last.yaml], { type: 'text/yaml' }), fileName);
   };
 
+  $('downloadApp').onclick = () => {
+    if (last?.msapp) save(new Blob([last.msapp], { type: 'application/octet-stream' }), last.appFileName || 'Figma app.msapp');
+  };
+
   function renderMeta(msg) {
     const meta = $('meta');
     meta.textContent = '';
@@ -207,6 +212,12 @@
     const steps = document.createElement('ol');
     steps.className = 'steps';
     const add = (t) => { const li = document.createElement('li'); li.textContent = t; steps.appendChild(li); };
+    if (msg.msapp) {
+      const one = document.createElement('div');
+      one.className = 'sub';
+      one.textContent = 'Fastest: Download app, then in Power Apps go to Apps > Import app > From file (.msapp). Studio opens the whole app: every screen, App.Formulas, pictures and responsive layout. Save it and connect your data. Or paste into an existing app:';
+      meta.appendChild(one);
+    }
     add($('responsive').value === 'off'
       ? `Set the app's screen size to ${msg.frames[0].width} × ${msg.frames[0].height} (Settings > Display > Size).`
       : 'Once per app: set App layout to Responsive (Settings > Display; older Studio: turn off Scale to fit) so screens follow the device size.');
@@ -256,6 +267,7 @@
       last = msg;
       fileName = msg.fileName;
       $('copy').disabled = $('download').disabled = false;
+      $('downloadApp').hidden = !msg.msapp;
       document.querySelector('.tabs [data-t=formulas]').disabled = !msg.formulas;
       document.querySelector('.tabs [data-t=media]').disabled = !msg.media.length;
       showTab(tab === 'formulas' && !msg.formulas ? 'yaml' : tab === 'media' && !msg.media.length ? 'yaml' : tab);
