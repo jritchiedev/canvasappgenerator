@@ -58,6 +58,7 @@ const figma = {
   clientStorage: (() => { const m = new Map(); return { async setAsync(k, v) { m.set(k, v); }, async getAsync(k) { return m.get(k); }, async deleteAsync(k) { m.delete(k); } }; })(),
   notify() {},
   on() {},
+  viewport: { zoomedTo: null, scrollAndZoomIntoView(nodes) { this.zoomedTo = nodes; } },
 };
 const ctx = vm.createContext({ figma, __html__: '', console, Promise, Symbol, Uint8Array, JSON, Math, Object, Array, Set, Map, String, Number, RegExp, Error });
 vm.runInContext(readFileSync(new URL('../dist/plugin/code.js', import.meta.url), 'utf8'), ctx);
@@ -78,6 +79,27 @@ for (const [output, imageMode] of [['container', 'inline'], ['screen', 'media'],
   if (wantApp !== !!res.msapp || (wantApp && !(res.msapp.length > 100000 && res.appFileName.endsWith('.msapp')))) { console.log('FAIL app file', output, imageMode, res.msapp?.length); process.exit(1); }
   console.log('ok    plugin', output, imageMode, JSON.stringify(res.stats), res.msapp ? `app ${Math.round(res.msapp.length / 1024)} KB` : '');
 }
+
+// Design check: findings with layer ids; clicking one selects the layer and zooms to it.
+posted.length = 0;
+await onmessage({ type: 'check', options: { output: 'screen' } });
+const check = posted.find((m) => m.type === 'check');
+const font = check?.findings.find((f) => f.rule === 'font');
+if (!font || !font.layers.length || !font.fix) { console.log('FAIL design check', JSON.stringify(posted).slice(0, 500)); process.exit(1); }
+const page = { type: 'PAGE', name: 'Page 1' };
+for (const n of all.values()) n.parent ??= page;
+figma.currentPage = Object.assign(page, { selection: [] });
+await onmessage({ type: 'select', ids: [font.layers[0].id] });
+if (figma.currentPage.selection[0]?.id !== font.layers[0].id || figma.viewport.zoomedTo?.[0]?.id !== font.layers[0].id) { console.log('FAIL select layer'); process.exit(1); }
+console.log('ok    plugin design check', check.findings.map((f) => f.rule).join(', '), '-> select', font.layers[0].name);
+
+// The convert result carries findings with layer links and the data checklist.
+figma.currentPage.selection = [root];
+posted.length = 0;
+await onmessage({ type: 'convert', options: { output: 'screen' } });
+const res2 = posted.find((m) => m.type === 'result');
+if (!res2.findings?.some((f) => f.layers.length) || !/^# Data checklist for Smoke file/.test(res2.checklist)) { console.log('FAIL result findings/checklist'); process.exit(1); }
+console.log('ok    plugin result has findings and data checklist');
 
 // "Save test snapshot": frames, assets and Figma's PNG in one JSON the fidelity tests can convert.
 {

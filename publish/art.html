@@ -1,0 +1,60 @@
+<!doctype html>
+<!-- Source of the plugin icon and cover. Render with: node publish/render.mjs -->
+<html><head><meta charset="utf-8"><style>
+  body { margin: 0; font-family: "Segoe UI", Inter, system-ui, sans-serif; }
+  #icon { width: 128px; height: 128px; }
+  #cover { width: 1920px; height: 1080px; background: #F4F1EC; position: relative; overflow: hidden; display: flex; align-items: center; }
+  .copy { margin-left: 140px; width: 760px; }
+  .eyebrow { font-size: 30px; letter-spacing: .14em; text-transform: uppercase; color: #6B5E4E; font-weight: 600; }
+  h1 { font-size: 112px; line-height: 1.02; margin: 24px 0 32px; color: #1C1A17; font-weight: 700; letter-spacing: -0.02em; }
+  p { font-size: 38px; line-height: 1.4; color: #4A4339; margin: 0; }
+  .art { position: absolute; right: 120px; top: 150px; }
+</style></head><body>
+<svg id="icon" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+  <rect width="128" height="128" rx="28" fill="#1C1A17"/>
+  <!-- design frame: layered rectangles -->
+  <rect x="18" y="30" width="44" height="64" rx="6" fill="none" stroke="#F4F1EC" stroke-width="4" stroke-dasharray="6 5"/>
+  <rect x="26" y="40" width="28" height="8" rx="3" fill="#E8A33D"/>
+  <rect x="26" y="54" width="28" height="6" rx="3" fill="#F4F1EC" opacity=".7"/>
+  <rect x="26" y="66" width="20" height="6" rx="3" fill="#F4F1EC" opacity=".7"/>
+  <!-- arrow -->
+  <path d="M64 62h14" stroke="#E8A33D" stroke-width="5" stroke-linecap="round"/>
+  <path d="M73 55l7 7-7 7" fill="none" stroke="#E8A33D" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- app on a device -->
+  <rect x="84" y="28" width="30" height="68" rx="7" fill="#F4F1EC"/>
+  <rect x="89" y="38" width="20" height="7" rx="2" fill="#E8A33D"/>
+  <rect x="89" y="50" width="20" height="5" rx="2" fill="#1C1A17" opacity=".55"/>
+  <rect x="89" y="60" width="14" height="5" rx="2" fill="#1C1A17" opacity=".55"/>
+  <rect x="89" y="78" width="20" height="9" rx="3" fill="#1C1A17"/>
+</svg>
+<div id="cover">
+  <div class="copy">
+    <div class="eyebrow">Figma to Power Apps</div>
+    <h1>Your design, as a working canvas app.</h1>
+    <p>Check the design, convert the frames, and open the whole app in Power Apps Studio. All that is left is connecting your data.</p>
+  </div>
+  <svg class="art" width="820" height="780" viewBox="0 0 820 780" xmlns="http://www.w3.org/2000/svg">
+    <!-- design board -->
+    <rect x="0" y="60" width="380" height="640" rx="24" fill="#FFFFFF" stroke="#1C1A17" stroke-width="4" stroke-dasharray="16 12"/>
+    <rect x="40" y="110" width="300" height="56" rx="12" fill="#E8A33D"/>
+    <rect x="40" y="196" width="300" height="120" rx="14" fill="#EDE7DD"/>
+    <rect x="40" y="336" width="300" height="120" rx="14" fill="#EDE7DD"/>
+    <rect x="40" y="476" width="300" height="120" rx="14" fill="#EDE7DD"/>
+    <rect x="40" y="620" width="140" height="44" rx="10" fill="#1C1A17"/>
+    <!-- arrow -->
+    <path d="M410 380h90" stroke="#E8A33D" stroke-width="16" stroke-linecap="round"/>
+    <path d="M470 344l40 36-40 36" fill="none" stroke="#E8A33D" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- device with the app -->
+    <rect x="540" y="0" width="280" height="780" rx="44" fill="#1C1A17"/>
+    <rect x="560" y="40" width="240" height="700" rx="28" fill="#F4F1EC"/>
+    <rect x="580" y="76" width="200" height="46" rx="10" fill="#E8A33D"/>
+    <rect x="580" y="146" width="200" height="104" rx="12" fill="#FFFFFF"/>
+    <rect x="580" y="266" width="200" height="104" rx="12" fill="#FFFFFF"/>
+    <rect x="580" y="386" width="200" height="104" rx="12" fill="#FFFFFF"/>
+    <rect x="596" y="166" width="120" height="16" rx="8" fill="#1C1A17" opacity=".6"/>
+    <rect x="596" y="286" width="100" height="16" rx="8" fill="#1C1A17" opacity=".6"/>
+    <rect x="596" y="406" width="130" height="16" rx="8" fill="#1C1A17" opacity=".6"/>
+    <rect x="580" y="660" width="120" height="44" rx="10" fill="#1C1A17"/>
+  </svg>
+</div>
+</body></html>

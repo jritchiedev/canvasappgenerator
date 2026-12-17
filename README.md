@@ -28,7 +28,26 @@ A click that goes to a frame you did not convert shows a short "Add the X screen
 
 How it works: the file is a blank app saved from Studio (`template/`, turned into code by `node tools-make-template.mjs`) plus the screens as `Src/*.pa.yaml` and a `packed.json` that tells Studio to load them, the same layout `pac canvas pack` produces.
 
+## Before and after converting: design check and data checklist
+
+- **Check design** (plugin; `--check` on the command line) scans the selected frames before you convert. It lists every warning a conversion would give (fonts Power Apps does not have, blurs, inner shadows, blend modes, stacked fills, overflowing content, links to frames you did not select…) plus layout problems only the designer can fix: repeated items that are not in auto layout (so they cannot become a gallery), wide text with a fixed width that will not reflow, pictures over 3000 px, and controls with no name. Each finding has a one-line fix, and in the plugin a click on a layer name selects that layer in Figma and zooms to it. The same findings, with links, show after **Convert**.
+- **Data checklist** (plugin tab, `DataChecklist.md` from the command line and web page): every gallery, text input, dropdown, date picker, toggle, check box and button that still needs a data formula, with what to put in which property. Labels that show sample values from the design ($4.50, 12%, Dec 17) are listed too. Buttons that already navigate are ticked.
+- **Control names** are predictable: a role prefix and the layer name in PascalCase, without repeating the role (`Button / Primary` → `btnPrimary`, `Remember toggle` → `tglRemember`). Buttons, inputs and other controls on generic layers (`Frame 12`) are named after their text (`btnAddNote`). The same file always gives the same names.
+
+| Prefix | Control | Prefix | Control |
+| --- | --- | --- | --- |
+| `…Screen` (suffix) | screen | `gal` | gallery |
+| `con` | container | `grp` | group / click wrapper |
+| `lbl` | label | `htm` | mixed-style text |
+| `btn` | button | `txt` | text input |
+| `drp` | dropdown | `dte` | date picker |
+| `chk` | check box | `tgl` | toggle |
+| `img` | picture | `ico` / `vec` | icon / vector |
+| `rec` / `shp` / `cir` | shapes | `lin` | divider |
+
 ## Quick start: Figma plugin
+
+To make the plugin available to everyone in your Figma organization without importing a manifest, see [publish/PUBLISHING.md](publish/PUBLISHING.md).
 
 1. Open the **Figma desktop app** (development plugins need it).
 2. Menu > Plugins > Development > **Import plugin from manifest…** and pick `manifest.json` in this folder.
@@ -55,7 +74,7 @@ node dist/cli/figma2pa.mjs KEY --frames "Login,Home"     # chosen frames
 node dist/cli/figma2pa.mjs KEY --output container        # pasteable containers
 ```
 
-Each frame becomes `<Name>Screen.pa.yaml`, plus `conversion-report.md` listing anything that could not be matched exactly.
+Each frame becomes `<Name>Screen.pa.yaml`, plus `conversion-report.md` listing anything that could not be matched exactly and `DataChecklist.md` listing what still needs a data formula. `--check` runs only the design check and writes `design-check.md`.
 
 Options: `--page`, `--font-scale` (default 0.75), `--images inline|media`, `--no-autolayout`, `--no-components`, `--no-galleries`, `--include-hidden`, `--no-variables`, `--variables file.json`, `--input file.json` (offline, from a saved API response), `--app-name "My app"` (name of the `.msapp`, default the Figma file name), `--no-app` (skip the `.msapp`).
 

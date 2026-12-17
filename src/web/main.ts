@@ -209,7 +209,7 @@ $('copy').onclick = async () => {
     ta.select();
     document.execCommand('copy');
   }
-  status(f.kind === 'formulas' ? 'Copied. Paste into App > Formulas in Studio.' : `Copied ${f.name}. Paste it into Power Apps Studio.`, 'ok');
+  status(f.kind === 'report' ? `Copied ${f.name}.` : f.kind === 'formulas' ? 'Copied. Paste into App > Formulas in Studio.' : `Copied ${f.name}. Paste it into Power Apps Studio.`, 'ok');
 };
 $('download').onclick = () => {
   if (!out) return;

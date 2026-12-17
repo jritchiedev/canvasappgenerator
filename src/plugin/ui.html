@@ -23,16 +23,15 @@
   .seg { grid-column: 1 / -1; display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
   .seg button { flex: 1; border: 0; background: transparent; color: var(--fg); padding: 6px; cursor: pointer; font: inherit; }
   .seg button.on { background: var(--bg2); font-weight: 600; }
-  .row { display: flex; gap: 8px; padding: 10px 14px; align-items: center; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px; align-items: center; }
   .btn { border: 0; border-radius: 6px; padding: 7px 12px; font: inherit; font-weight: 600; cursor: pointer; background: var(--bg2); color: var(--fg); }
   .btn.primary { background: var(--accent); color: var(--accent-fg); }
   .btn:disabled { opacity: .5; cursor: default; }
   .btn { white-space: nowrap; }
-  #status { color: var(--fg2); flex: 1; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #status { color: var(--fg2); flex: 1 1 100%; order: 9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  textarea.wrap { white-space: pre-wrap; }
   textarea { flex: 1; min-height: 110px; margin: 0 14px; border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: 11px/1.45 ui-monospace, Menlo, Consolas, monospace; resize: none; background: var(--bg2); color: var(--fg); white-space: pre; }
-  #meta { padding: 8px 14px 12px; max-height: 150px; overflow: auto; }
-  #warnings li { color: var(--warn); margin-bottom: 2px; }
-  #warnings { padding-left: 16px; margin: 4px 0 0; }
+  #meta { padding: 8px 14px 12px; max-height: 220px; overflow: auto; }
   .num { width: 54px; }
   details.merge { padding: 0 14px 8px; }
   details.merge summary { cursor: pointer; color: var(--fg2); }
@@ -44,6 +43,13 @@
   .tabs button:disabled { opacity: .4; cursor: default; }
   .steps { margin: 0; padding-left: 18px; color: var(--fg2); }
   .steps li { margin-bottom: 2px; }
+  #findings { list-style: none; padding: 0; margin: 6px 0 0; }
+  #findings li { border-left: 3px solid var(--warn); padding: 3px 0 3px 8px; margin-bottom: 6px; }
+  #findings li.info { border-left-color: var(--border); }
+  #findings .msg { color: var(--fg); }
+  #findings .fix { color: var(--fg2); }
+  #findings .layers { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 2px; }
+  .ok { color: var(--fg2); }
   select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
 </style>
 </head>
@@ -82,6 +88,7 @@
   <button class="link" id="snapshot">Save test snapshot</button>
 </details>
 <div class="row">
+  <button class="btn" id="check" title="Look for things Power Apps cannot show the way Figma does, before converting">Check design</button>
   <button class="btn primary" id="convert">Convert</button>
   <button class="btn" id="copy" disabled>Copy</button>
   <button class="btn" id="download" disabled>Download</button>
@@ -92,6 +99,7 @@
   <button data-t="yaml" class="on">Screen YAML</button>
   <button data-t="formulas" disabled>App.Formulas</button>
   <button data-t="media" disabled>Images</button>
+  <button data-t="checklist" disabled title="Every gallery, input and button that still needs a data formula">Data checklist</button>
 </div>
 <textarea id="yaml" spellcheck="false" readonly placeholder="Power Apps YAML appears here"></textarea>
 <div id="meta"></div>
@@ -127,6 +135,7 @@
   const tabText = () => {
     if (!last) return '';
     if (tab === 'formulas') return last.formulas;
+    if (tab === 'checklist') return last.checklist || '';
     if (tab === 'media') return last.media.map((m) => `${m.fileName}  (${Math.max(1, Math.round((m.dataUri.length * 3) / 4 / 1024))} KB)`).join('\n');
     return last.yaml;
   };
@@ -134,6 +143,7 @@
     tab = t;
     document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
     $('yaml').value = tabText();
+    $('yaml').classList.toggle('wrap', t === 'checklist');
     $('copy').textContent = t === 'media' ? 'Copy names' : 'Copy';
     $('download').textContent = t === 'media' ? 'Download .zip' : 'Download';
   }
@@ -177,6 +187,11 @@
     $('status').textContent = 'Saving snapshot…';
     post({ type: 'snapshot', options: options() });
   };
+  $('check').onclick = () => {
+    $('status').textContent = 'Checking…';
+    $('check').disabled = true;
+    post({ type: 'check', options: options() });
+  };
   $('convert').onclick = () => {
     $('status').textContent = 'Converting…';
     $('convert').disabled = true;
@@ -189,13 +204,14 @@
     const ok = document.execCommand('copy');
     ta.setAttribute('readonly', '');
     ta.setSelectionRange(0, 0);
-    const hint = tab === 'formulas' ? 'Paste into App > Formulas in Studio.' : tab === 'media' ? 'Copied the file names.' : 'In Power Apps Studio, select a screen and press Ctrl+V.';
+    const hint = tab === 'checklist' ? 'Paste it into your notes or a work item.' : tab === 'formulas' ? 'Paste into App > Formulas in Studio.' : tab === 'media' ? 'Copied the file names.' : 'In Power Apps Studio, select a screen and press Ctrl+V.';
     post({ type: 'notify', text: ok ? 'Copied. ' + hint : 'Copy failed: select the text and copy it manually.' });
   };
   $('download').onclick = () => {
     if (!last) return;
     if (tab === 'media') save(zip(last.media.map((m) => ({ name: m.fileName, data: bytesOf(m.dataUri) }))), 'powerapps-images.zip');
     else if (tab === 'formulas') save(new Blob([last.appYaml], { type: 'text/yaml' }), 'App.pa.yaml');
+    else if (tab === 'checklist') save(new Blob([last.checklist], { type: 'text/markdown' }), 'DataChecklist.md');
     else save(new Blob([last.yaml], { type: 'text/yaml' }), fileName);
   };
 
@@ -237,16 +253,71 @@
       ? `Screen YAML: copy, then right-click in the Tree view and Paste${many ? ` (all ${msg.frames.length} screens arrive at once)` : ''}.`
       : 'Screen YAML: copy, then select a screen in Studio and press Ctrl+V.');
     meta.appendChild(steps);
-    if (msg.warnings.length) {
-      const ul = document.createElement('ul');
-      ul.id = 'warnings';
-      for (const w of msg.warnings) {
-        const li = document.createElement('li');
-        li.textContent = w;
-        ul.appendChild(li);
-      }
-      meta.appendChild(ul);
+    if (msg.checklist) {
+      const c = document.createElement('div');
+      c.className = 'sub';
+      c.textContent = 'Then work down the Data checklist tab: every gallery, input and button that still needs a data formula.';
+      meta.appendChild(c);
     }
+    renderFindings(meta, msg.findings || []);
+  }
+
+  // ---- design check: findings with links that select the layers in Figma
+  function renderFindings(meta, findings) {
+    if (!findings.length) return;
+    const ul = document.createElement('ul');
+    ul.id = 'findings';
+    for (const f of findings) {
+      const li = document.createElement('li');
+      li.className = f.severity;
+      const m = document.createElement('div');
+      m.className = 'msg';
+      m.textContent = f.message;
+      li.appendChild(m);
+      if (f.fix) {
+        const x = document.createElement('div');
+        x.className = 'fix';
+        x.textContent = 'Fix: ' + f.fix;
+        li.appendChild(x);
+      }
+      if (f.layers.length) {
+        const row = document.createElement('div');
+        row.className = 'layers';
+        const shown = f.layers.slice(0, 8);
+        for (const l of shown) {
+          const b = document.createElement('button');
+          b.className = 'link';
+          b.textContent = l.name || 'Layer';
+          b.title = 'Select this layer in Figma';
+          b.onclick = () => post({ type: 'select', ids: [l.id] });
+          row.appendChild(b);
+        }
+        if (f.layers.length > 1) {
+          const all = document.createElement('button');
+          all.className = 'link';
+          all.textContent = f.layers.length > shown.length ? `Select all ${f.layers.length}` : 'Select all';
+          all.onclick = () => post({ type: 'select', ids: f.layers.map((l) => l.id) });
+          row.appendChild(all);
+        }
+        li.appendChild(row);
+      }
+      ul.appendChild(li);
+    }
+    meta.appendChild(ul);
+  }
+
+  function renderCheck(msg) {
+    const meta = $('meta');
+    meta.textContent = '';
+    const s = document.createElement('div');
+    const warn = msg.findings.filter((f) => f.severity === 'warning').length;
+    const info = msg.findings.length - warn;
+    s.className = msg.findings.length ? 'sub' : 'ok';
+    s.textContent = msg.findings.length
+      ? `Design check of ${msg.frames.join(', ')}: ${warn} to fix, ${info} to look at. Click a layer name to select it.`
+      : `Design check of ${msg.frames.join(', ')}: nothing to fix. Ready to convert.`;
+    meta.appendChild(s);
+    renderFindings(meta, msg.findings);
   }
 
   window.onmessage = (e) => {
@@ -263,11 +334,18 @@
       if (o.responsive) $('responsive').value = o.responsive;
       if (o.output) document.querySelector(`#output button[data-v="${o.output}"]`)?.click();
     }
+    if (msg.type === 'check') {
+      $('check').disabled = false;
+      $('status').textContent = msg.findings.length ? `${msg.findings.length} finding${msg.findings.length === 1 ? '' : 's'}` : 'Design looks good';
+      renderCheck(msg);
+    }
     if (msg.type === 'empty') {
+      $('check').disabled = false;
       $('convert').disabled = false;
       $('status').textContent = 'Select a frame first';
     }
     if (msg.type === 'error') {
+      $('check').disabled = false;
       $('convert').disabled = false;
       $('status').textContent = 'Error: ' + msg.text;
     }
@@ -283,6 +361,7 @@
       $('downloadApp').hidden = !msg.msapp;
       document.querySelector('.tabs [data-t=formulas]').disabled = !msg.formulas;
       document.querySelector('.tabs [data-t=media]').disabled = !msg.media.length;
+      document.querySelector('.tabs [data-t=checklist]').disabled = !msg.checklist;
       showTab(tab === 'formulas' && !msg.formulas ? 'yaml' : tab === 'media' && !msg.media.length ? 'yaml' : tab);
       const kb = Math.round(msg.yaml.length / 1024);
       $('status').textContent = `Done · ${Math.max(1, kb)} KB`;

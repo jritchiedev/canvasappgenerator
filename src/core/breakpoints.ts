@@ -103,6 +103,7 @@ export function convertBreakpointScreen(
 
   const controls: Control[] = [];
   const warnings = new Set<string>();
+  const issues: ScreenResult['issues'] = [];
   const stats: Record<string, number> = {};
   let media: MediaFile[] = [];
   let screenProps: Record<string, string> = {};
@@ -112,6 +113,7 @@ export function convertBreakpointScreen(
     const r = new Converter(assets, { ...o, output: 'screen', name: undefined, screenNames, responsive: o.responsive === 'off' ? 'smart' : o.responsive }, usedNames, mediaPool).convertFrame(root);
     if (i === sorted.length - 1 || !Object.keys(screenProps).length) screenProps = r.screenProps;
     r.warnings.forEach((w) => warnings.add(w));
+    issues.push(...r.issues);
     for (const [k, v] of Object.entries(r.stats)) stats[k] = (stats[k] ?? 0) + v;
     media = r.media;
 
@@ -157,6 +159,7 @@ export function convertBreakpointScreen(
       `${name} holds ${sorted.length} layouts (${sorted.map((r) => Math.round(r.width)).join(', ')} px wide) and switches at ${cuts.join(', ')} px. Set App layout to Responsive (Settings > Display; older Studio: turn off Scale to fit) so the app follows the device width.`,
       ...warnings,
     ],
+    issues,
     stats,
     media,
   };
