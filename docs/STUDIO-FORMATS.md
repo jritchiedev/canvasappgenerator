@@ -92,3 +92,18 @@ Studio wrote `Form@2.4.4` with `TypedDataCard@1.0.7` cards. Card variants seen: 
 - `customizations.xml` `<connectionreferences>`: `connectionreferencelogicalname`, `connectionreferencedisplayname`, `connectorid` (`/providers/Microsoft.PowerApps/apis/shared_sharepointonline`), `iscustomizable`, `promptingbehavior`, `statecode`, `statuscode`.
 - `environmentvariabledefinitions/<schema name>/environmentvariabledefinition.xml`: data source variables have `type` 100000004, `apiid` (the connector), `parameterkey` (`dataset` for the site, `table` for a list) and a list variable names its site variable in `parentdefinitionid`. Values, when exported, go in `environmentvariablevalues.json`.
 - `solution.xml`: `UniqueName`, `Version`, `Managed`, `Publisher` with `CustomizationPrefix` and `CustomizationOptionValuePrefix`, and the root components.
+
+### What the converter writes, and what Power Apps accepted
+
+Tested 17 December 2026 by importing a generated solution (Solutions > Import solution):
+
+- `solution.xml` with only the canvas app (type 300, by `schemaName`), environment variable
+  definitions (type 380, by `schemaName`) and flows (type 29, by `id`) as root components. Connection
+  references are not listed as root components (their type number differs per environment), yet the
+  import still adds them to the solution from `customizations.xml`.
+- No `BackgroundImageUri` or `AdditionalUris` files: the app imports without them and gets the
+  default tile.
+- `<ConnectionReferences>{}</ConnectionReferences>` on the app: the app carries no data sources yet.
+- Environment variable definitions with a `<description>`: the import wizard shows it under each
+  site or list picker.
+- A flow's JSON needs `schemaVersion` at the top level, next to `properties`.

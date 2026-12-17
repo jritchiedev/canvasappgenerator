@@ -1,7 +1,7 @@
 import {
   fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions,
   buildVariables, themeOnStart, appYaml, mergeFormulas, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen,
-  toYaml, formulaNamesById, screensYaml, buildMsapp, dataChecklist, type ScreenResult, type ConvertOptions, type Assets, type MediaFile,
+  toYaml, formulaNamesById, screensYaml, buildMsapp, buildSolution, solutionPlan, deploymentSettings, dataChecklist, type ScreenResult, type ConvertOptions, type Assets, type MediaFile,
   type VariablesMeta, contextFromRest, contextAssetRoots,
   pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, type AppLayout,
   appSettingsProps, appSettingsSteps, type AppSettings, addListSteps, type SpLinks, withLogicFormulas, logicSteps,
@@ -35,7 +35,9 @@ export interface WebOptions {
 
 export interface OutFile { name: string; kind: 'screen' | 'all' | 'formulas' | 'report'; text: string; label: string; warnings: string[] }
 export interface Step { text: string; copy?: string; media?: boolean }
-export interface Output { files: OutFile[]; media: MediaFile[]; steps: Step[]; variableCount: number; app?: { name: string; bytes: Uint8Array }; layout?: import('../core').ResolvedLayout }
+export interface Output { files: OutFile[]; media: MediaFile[]; steps: Step[]; variableCount: number; app?: { name: string; bytes: Uint8Array };
+  /** The app in a Power Platform solution, and its deployment settings (see docs/SOLUTIONS.md). */
+  solution?: { name: string; bytes: Uint8Array; settings: string }; layout?: import('../core').ResolvedLayout }
 
 export interface ConvertInput {
   file: J;
@@ -147,15 +149,19 @@ export async function convert(input: ConvertInput, log: (s: string) => void): Pr
     files.push({ name: 'DataChecklist.md', kind: 'report', text: dataChecklist(results, appName, w.sharePoint ?? []), label: 'Data checklist', warnings: [] });
   }
   let app: Output['app'];
+  let solution: Output['solution'];
   if (o.output === 'screen' && o.imageMode !== 'media' && results.length) {
     const name = String(file?.name || 'Figma app').replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 60) || 'Figma app';
     const merged = mergeFormulas(existingFormulas, incoming);
     app = { name, bytes: buildMsapp({ appName: name, screens: results, formulas: merged.text, layout, settings: w.appSettings }) };
+    const so = { app: { appName: name, screens: results, formulas: merged.text, layout, settings: w.appSettings }, sharePoint: usedListsOf(w.sharePoint, results) };
+    const plan = solutionPlan(so);
+    solution = { name: `${plan.uniqueName}_${plan.version.replace(/\./g, '_')}`, bytes: buildSolution(so), settings: JSON.stringify(deploymentSettings(plan), null, 2) + '\n' };
   }
   const steps: Step[] = [];
   for (const t of layoutSteps(layout)) steps.push({ text: t });
   for (const t of appSettingsSteps(w.appSettings)) steps.push({ text: t });
-  const usedLists = (w.sharePoint ?? []).filter((l) => results.some((r) => r.data?.some((d) => d.linked && d.source?.toLowerCase() === l.source.toLowerCase())));
+  const usedLists = usedListsOf(w.sharePoint, results);
   for (const t of addListSteps(usedLists)) steps.push({ text: t });
   for (const t of logicSteps(results)) steps.push({ text: t });
   if (incoming.trim()) steps.push({ text: 'Copy App.Formulas. In the Tree view select App, then paste into its Formulas property, replacing what is there.', copy: 'App.Formulas.txt' });
@@ -165,5 +171,10 @@ export async function convert(input: ConvertInput, log: (s: string) => void): Pr
   if (o.output === 'container') steps.push({ text: 'Copy a screen, select any screen in Studio and press Ctrl+V on the canvas.', copy: files.find((f) => f.kind === 'screen')?.name });
   else if (results.length > 1) steps.push({ text: 'Copy all screens. In the Tree view, open a screen\'s ... menu and choose Paste.', copy: 'AllScreens.pa.yaml' });
   else steps.push({ text: 'Copy the screen. In the Tree view, open a screen\'s ... menu and choose Paste.', copy: files.find((f) => f.kind === 'screen')?.name });
-  return { files, media: [...media.values()], steps, variableCount: variables.count, app, layout };
+  return { files, media: [...media.values()], steps, variableCount: variables.count, app, solution, layout };
+}
+
+/** The linked lists some screen actually reads. */
+function usedListsOf(links: SpLinks | undefined, results: ScreenResult[]): SpLinks {
+  return (links ?? []).filter((l) => results.some((r) => r.data?.some((d) => d.linked && d.source?.toLowerCase() === l.source.toLowerCase())));
 }

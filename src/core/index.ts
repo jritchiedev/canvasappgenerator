@@ -43,3 +43,4 @@ export * from './appsettings';
 export * from './sharepoint';
 export * from './logic';
 export * from './flows';
+export * from './solution';
