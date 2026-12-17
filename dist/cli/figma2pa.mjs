@@ -3071,6 +3071,37 @@ function screensYaml(results) {
   return out;
 }
 
+// src/core/appsettings.ts
+function hexToRgba(hex) {
+  const m = (hex ?? "").trim().match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (!m) return null;
+  let h = m[1];
+  if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+  const n = parseInt(h, 16);
+  return `RGBA(${n >> 16 & 255},${n >> 8 & 255},${n & 255},1)`;
+}
+function cleanLocale(s) {
+  const t = (s ?? "").trim();
+  return /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|\d{3}))?$/.test(t) ? t : null;
+}
+var ON_ERROR_REPORT = 'Trace(\n    "Unhandled error: " & FirstError.Message,\n    TraceSeverity.Error,\n    {Source: FirstError.Source, Observed: FirstError.Observed}\n);\nNotify(\n    "Something went wrong. " & FirstError.Message,\n    NotificationType.Error\n)';
+function appSettingsProps(s) {
+  const p = {};
+  if (s?.errors === "report") p.OnError = ON_ERROR_REPORT;
+  if (s?.confirmExit) p.ConfirmExit = "true";
+  return p;
+}
+function appPropsYaml(p) {
+  return Object.keys(p).sort((a, b) => a.localeCompare(b)).map((k) => formula(k, p[k].replace(/^=/, ""), 4)).join("");
+}
+function appSettingsSteps(s) {
+  const out = [];
+  if (s?.description) out.push(`Settings > General > Description: ${s.description}`);
+  if (s?.errors === "report") out.push("Select App in the Tree view and set OnError to the formula in App.pa.yaml (it reports unhandled errors).");
+  if (s?.confirmExit) out.push("Select App and set ConfirmExit to true.");
+  return out;
+}
+
 // src/core/variables.ts
 var THEME_VAR = "gblThemeMode";
 var RESERVED = new Set(
@@ -3188,15 +3219,13 @@ function themeOnStart(formulas) {
   const m = (formulas ?? "").match(new RegExp(`Coalesce\\(${THEME_VAR}, ("(?:[^"]|"")*")\\)`));
   return m ? `Set(${THEME_VAR}, ${m[1]})` : null;
 }
-function appYaml(formulas) {
+function appYaml(formulas, extra = {}) {
   const body = yamlText(formulas).trimEnd().split("\n").map((l, i) => "      " + (i === 0 ? "=" : "") + l).join("\n");
   const start = themeOnStart(formulas);
-  return `App:
-  Properties:
-    Formulas: |-
+  return "App:\n  Properties:\n" + (formulas.trim() ? `    Formulas: |-
 ${body}
-` + (start ? `    OnStart: =${start}
-` : "");
+` : "") + (start ? `    OnStart: =${start}
+` : "") + appPropsYaml(extra);
 }
 
 // src/core/formulas.ts
@@ -8630,8 +8659,7 @@ function appSource(formulas, start, extra = {}) {
   out += `    StartScreen: =${start}
 `;
   out += "    Theme: =PowerAppsTheme\n";
-  for (const [k, v] of Object.entries(extra)) out += `    ${k}: ${v}
-`;
+  out += appPropsYaml(extra);
   return SRC_HEADER + out;
 }
 function msappFiles(o) {
@@ -8663,12 +8691,17 @@ function msappFiles(o) {
   props2.DocumentLayoutOrientation = layout.orientation;
   props2.DocumentAppType = "DesktopOrTablet";
   props2.ControlCount = {};
+  if (o.settings?.description) props2.AppDescription = o.settings.description.slice(0, 2e3);
   files["Properties.json"] = JSON.stringify(props2);
   const pub = JSON.parse(files["Resources/PublishInfo.json"]);
   pub.AppName = o.appName;
+  const tile = hexToRgba(o.settings?.color);
+  if (tile) pub.BackgroundColor = tile;
+  const locale = cleanLocale(o.settings?.locale);
+  if (locale) pub.UserLocale = locale;
   files["Resources/PublishInfo.json"] = JSON.stringify(pub);
   for (const k of Object.keys(files)) if (k.startsWith("Controls/") && k !== "Controls/1.json") delete files[k];
-  files["Src/App.pa.yaml"] = appSource(o.formulas, first.name, layoutAppProps(layout));
+  files["Src/App.pa.yaml"] = appSource(o.formulas, first.name, { ...layoutAppProps(layout), ...appSettingsProps(o.settings) });
   const known = new Set(screens.map((s) => s.name));
   const fixNav = (y) => y.replace(/Navigate\(([A-Za-z_][A-Za-z0-9_]*), ScreenTransition\.None\)/g, (m, t) => known.has(t) ? m : `Notify("Add the ${t} screen to make this work.", NotificationType.Information)`);
   const defs = /* @__PURE__ */ new Map();
@@ -9094,6 +9127,12 @@ Options
                        output and embedded images, <name>.msapp is written: in Power Apps, Apps >
                        Import app > From file opens the whole app.
   --no-app             Do not write the .msapp app file
+  --description <text> App description, shown on the Apps list
+  --app-color <#hex>   Tile colour of the app on the Apps list (default Power Apps blue)
+  --locale <tag>       Language and region of the app, e.g. en-GB (default en-US)
+  --report-errors      App.OnError records unhandled errors with Trace (Monitor, Application
+                       Insights) and shows a plain message
+  --confirm-exit       Ask before the user leaves the app
   --no-theme-switch    Keep variable modes fixed instead of following gblThemeMode at run time
   --no-accessibility   Skip screen reader labels, keyboard focus and contrast checks
   --check              Design check only: list what will not convert the way it looks in Figma,
@@ -9121,7 +9160,7 @@ function args(argv) {
     if (v.startsWith("--")) {
       const k = v.slice(2);
       const next = argv[i + 1];
-      if (["token", "frames", "page", "out", "output", "font-scale", "input", "images", "variables", "formulas", "responsive", "app-name", "device", "fit", "size", "orientation", "lock-orientation"].includes(k) && next !== void 0) {
+      if (["token", "frames", "page", "out", "output", "font-scale", "input", "images", "variables", "formulas", "responsive", "app-name", "device", "fit", "size", "orientation", "lock-orientation", "description", "app-color", "locale"].includes(k) && next !== void 0) {
         a[k] = next;
         i++;
       } else a[k] = true;
@@ -9290,10 +9329,21 @@ async function main() {
     console.error(`\u2713 all ${results.length} screens -> ${all} (one paste in the Tree view)`);
   }
   let formulas = "";
+  const settings = {
+    description: a.description ? String(a.description) : void 0,
+    color: a["app-color"] ? String(a["app-color"]) : void 0,
+    locale: a.locale ? String(a.locale) : void 0,
+    errors: a["report-errors"] ? "report" : "default",
+    confirmExit: !!a["confirm-exit"]
+  };
+  if (settings.color && !hexToRgba(settings.color)) throw new Error(`--app-color ${settings.color}: use a colour like #1F6FEB.`);
+  if (settings.locale && !cleanLocale(settings.locale)) throw new Error(`--locale ${settings.locale}: use a language tag like en-GB.`);
+  const settingProps = appSettingsProps(settings);
+  if (Object.keys(settingProps).length && !(variables.count || existingFormulas)) writeFileSync(join(out, "App.pa.yaml"), appYaml("", settingProps));
   if (variables.count || existingFormulas) {
     const merged = mergeFormulas(existingFormulas, variables.count ? variables.formulas : "");
     formulas = merged.text;
-    writeFileSync(join(out, "App.pa.yaml"), appYaml(formulas));
+    writeFileSync(join(out, "App.pa.yaml"), appYaml(formulas, settingProps));
     writeFileSync(join(out, "App.Formulas.txt"), formulas);
     const how = existingFormulas ? ` (merged with ${formulasPath}: ${merged.added.length} added, ${merged.updated.length} updated)` : "";
     console.error(`\u2713 ${variables.count} variables -> ${join(out, "App.Formulas.txt")}${how} (paste into App > Formulas, replacing what is there)`);
@@ -9302,7 +9352,7 @@ async function main() {
   if (o.output === "screen" && o.imageMode !== "media" && !a["no-app"]) {
     const appName = String(a["app-name"] || file.name || "Figma app").slice(0, 60);
     appFile = join(out, appName.replace(/[\\/:*?"<>|]+/g, " ").trim() + ".msapp");
-    writeFileSync(appFile, buildMsapp({ appName, screens: results, formulas, layout }));
+    writeFileSync(appFile, buildMsapp({ appName, screens: results, formulas, layout, settings }));
     console.error(`\u2713 whole app -> ${appFile} (Power Apps: Apps > Import app > From file)`);
   }
   if (media.size) {
@@ -9320,6 +9370,7 @@ async function main() {
     formulas ? "2. Select App in the Tree view and replace its Formulas property with App.Formulas.txt." + (themeOnStart(formulas) ? ` Light/Dark switch at run time: also set App.OnStart to ${themeOnStart(formulas)} (any Set(gblThemeMode, "Dark") then switches the theme).` : "") : "2. (No Figma variables were found.)",
     media.size ? "3. Upload every file in media/ (Media > Upload), keeping the file names." : "3. Pictures are embedded in the YAML; nothing to upload.",
     results.length > 1 && o.output === "screen" ? "4. Open AllScreens.pa.yaml, copy it, right-click in the Tree view and Paste: every screen arrives at once." : "4. Paste each screen file: open it, copy, right-click in the Tree view, Paste.",
+    ...appSettingsSteps(settings).map((t, i) => `${5 + i}. ${t}`),
     ""
   );
   writeFileSync(join(out, "conversion-report.md"), report.join("\n"));

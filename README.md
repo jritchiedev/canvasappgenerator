@@ -12,7 +12,7 @@ What sets it apart:
 
 It has three front ends that share one converter:
 
-- **Web app** (GitHub Pages): connect Figma with a personal access token and browse your team's folders and files, or connect Penpot, or open a `.sketch`, `.excalidraw`, plugin snapshot or saved Figma JSON file. Pick frames from thumbnails, convert, then copy each part with the paste steps beside it. Runs entirely in your browser. Folder browsing needs a token with read access to folders.
+- **Web app** (GitHub Pages): connect Figma with a personal access token and browse your team's folders and files, or connect Penpot, or open a `.sketch`, `.excalidraw`, plugin snapshot or saved Figma JSON file. Pick frames from thumbnails, convert, then copy each part with the paste steps beside it. Runs entirely in your browser. Folder browsing needs a token with read access to folders. Tokens stay in the browser tab unless you tick **Remember on this computer**, and the page only talks to Figma, Penpot and Google Fonts (a Content Security Policy blocks anything else from running).
 - **Figma plugin**: select frames in Figma, click Convert, copy, paste into Studio. No token needed.
 - **Command line (`figma2pa`)**: converts a whole Figma file (or one node from a link) through the Figma REST API and writes `.pa.yaml` files.
 
@@ -115,6 +115,22 @@ Phone sizes: iPhone 12 to 14 (390 × 844), iPhone 15, 16 and Pixel (393 × 852),
 - **Fixed, scaled to fit**: the design keeps its size and Power Apps scales the whole app to the device (Scale to fit and Lock aspect ratio on). A frame drawn at another width is scaled to the chosen size, so a 375 px design fills a 390 px app exactly. A frame taller than the app is called out, because Studio cuts off what is below.
 - Every app uses Studio's Tablet format with a custom size. Studio's Phone format draws on a fixed 640 × 1136 canvas at twice Figma's scale and offers no other sizes, so designs would be resized; the Tablet format keeps Figma's pixels and is what Microsoft recommends for responsive apps, phones included.
 
+### App details
+
+Under **App details** (plugin), **Settings > App details** (web page) or with command line flags:
+
+| Setting | What it does | Command line |
+| --- | --- | --- |
+| Description | Shown under the app's name on the Apps list | `--description "Track orders"` |
+| Tile colour | Colour of the app's tile on the Apps list and in Teams | `--app-color #1F6FEB` |
+| Language | Language and region of the app (default en-US) | `--locale en-GB` |
+| Report errors | `App.OnError` records every unhandled error with `Trace` (so it shows in Monitor and Application Insights) and shows a plain message instead of Studio's default banner | `--report-errors` |
+| Ask before leaving | `App.ConfirmExit` asks people before they close the app | `--confirm-exit` |
+
+The app file has these set. When pasting into an app you already have, `App.pa.yaml` holds the OnError and ConfirmExit formulas and the steps say where they go.
+
+How to try it: in the web page, open **Settings**, fill in **App details**, convert with **Whole app**, and import the `.msapp`. In Studio, Settings > General shows the description, and `App.OnError` holds the error handler.
+
 ### How controls resize
 
 In a responsive app, the **Resizing** setting decides how controls follow the screen:
@@ -199,6 +215,8 @@ Detection weighs layer names, component and variant names, the layer's shape and
 
 ## Development
 
+Every pull request runs `.github/workflows/ci.yml`: type check, `npm test`, a check that `dist/` was rebuilt, `npm run fidelity` and `npm run web-check` (which fails on any Content Security Policy violation).
+
 The web page lives in `src/web/`. `npm run site` builds it into `site/` (serve that folder to try it); `.github/workflows/pages.yml` builds and deploys it to GitHub Pages on every push to `main`.
 
 ```bash
@@ -215,7 +233,7 @@ Layout: `src/core` (IR, classification, conversion, YAML), `src/plugin` (Figma p
 
 `npm run fidelity` checks that converted screens look like the Figma design. For every design in the corpus it converts each frame, draws the result with Power Apps' layout rules (a browser preview of how Studio places controls), and compares it with Figma two ways: each control's box against its Figma layer (within 2 px), and the pixels inside each Figma layer. The report lands in `test/fidelity/out/index.html`: Figma, Power Apps and the difference side by side, plus the layers that sit or look different. It also writes one `.msapp` per design so the same screens can be opened in Studio.
 
-- **Corpus:** `test/corpus/*.json` (public designs, committed; `test/corpus/synthetic.mjs` builds the two synthetic ones) and `test/fixture.json`. `test/corpus/baseline.json` holds each frame's current numbers, and `--check` fails if one gets worse. After a fix that improves things, run `node test/fidelity.mjs --update-baseline`.
+- **Corpus:** `test/corpus/*.json` (public designs, committed; `test/corpus/synthetic.mjs` builds the two synthetic ones) and `test/fixture.json`. `test/corpus/baseline.json` holds each frame's current numbers, and `--check` fails if one gets worse. Pixel numbers depend on the fonts and anti-aliasing of the machine, so GitHub's runners check against their own `test/corpus/baseline.ci.json` (`FIDELITY_BASELINE=baseline.ci.json`). After a fix that improves things, run `node test/fidelity.mjs --update-baseline`.
 - **Right control per layer:** `node test/controls.mjs` (part of `npm test`) converts the corpus and checks a hand-checked list of layers in `test/corpus/<design>.controls.json`: each Figma layer id with the control it should become (`Button`, `Label`, `TextInput`, `Container`...). `--write` adds the boxes, fields and toggles not listed yet with the control they become today, for a person to review. Private snapshots keep their list beside them as `<snapshot>.controls.json`.
 - **Your own designs:** in the plugin, select frames and use **Fidelity testing > Save test snapshot**. That saves the layers, pictures and Figma's own PNG of each frame. Keep private designs out of this public repo: put the files in any folder and run `node test/fidelity.mjs path/to/folder` (or set `FIDELITY_CORPUS`). A Figma REST file response (`GET /v1/files/:key`) works as input too.
 - **Studio ground truth:** the preview is an approximation. Open the design's `.msapp` from the report folder in Studio, screenshot each screen at 100% zoom, and save them as `<snapshot>.studio/<frame name>.png` next to the snapshot; the next run diffs those against Figma as well.

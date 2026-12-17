@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'self'" />
+<meta name="referrer" content="no-referrer" />
 <title>Figma to Power Apps</title>
 <meta name="description" content="Browse your Figma, Penpot, Sketch or Excalidraw designs, pick screens and paste them into Power Apps Studio." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -67,7 +69,7 @@
             <input type="text" id="figma-team" placeholder="https://www.figma.com/files/team/1234567890/…" autocomplete="off" />
             <p class="hint">Open your team in Figma and copy the address. It lets you browse the team's folders and files here.</p>
           </div>
-          <label class="check"><input type="checkbox" id="figma-remember" checked /> Remember on this computer</label>
+          <label class="check"><input type="checkbox" id="figma-remember" /> Remember on this computer</label>
           <p class="form-error" id="figma-error" role="alert" hidden></p>
           <div><button class="btn primary big" type="submit" id="figma-connect">Connect Figma</button></div>
         </form>
@@ -218,6 +220,14 @@
         <label class="inline">Font scale <input type="number" id="s-font" step="0.05" min="0.1" max="2" /></label>
         <p class="hint">Power Apps sizes text in points. 0.75 turns 16 px into 12 pt.</p>
       </fieldset>
+      <fieldset>
+        <legend>App details</legend>
+        <label class="inline">Description <input type="text" id="s-description" maxlength="2000" placeholder="Shown on the Apps list" /></label>
+        <label class="inline">Tile colour <input type="color" id="s-color" value="#00b0f0" /></label>
+        <label class="inline">Language <input type="text" id="s-locale" size="8" placeholder="en-US" /></label>
+        <label class="check"><input type="checkbox" id="s-errors" /> Report errors (shows a plain message and records it for Monitor)</label>
+        <label class="check"><input type="checkbox" id="s-exit" /> Ask before leaving the app</label>
+      </fieldset>
     </div>
     <details>
       <summary>Figma variables from a file</summary>
@@ -249,6 +259,7 @@
       <input type="password" id="penpot-token" autocomplete="off" />
       <p class="hint">In Penpot, open Your account, Access tokens, then Generate new token.</p>
     </div>
+    <label class="check"><input type="checkbox" id="penpot-remember" /> Remember on this computer</label>
     <p class="form-error" id="penpot-error" role="alert" hidden></p>
     <div class="row end">
       <button class="btn" value="cancel" type="submit" formnovalidate>Cancel</button>

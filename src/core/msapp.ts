@@ -8,6 +8,7 @@ import { MSAPP_TEMPLATE } from './msapp-template';
 import { toYaml, componentDefYaml, yamlText } from './yaml';
 import { themeOnStart } from './variables';
 import { resolveLayout, layoutAppProps, type ResolvedLayout } from './applayout';
+import { appSettingsProps, appPropsYaml, hexToRgba, cleanLocale, type AppSettings } from './appsettings';
 
 export interface MsappOptions {
   /** App name shown in Studio and on the Apps list. */
@@ -23,6 +24,8 @@ export interface MsappOptions {
   height?: number;
   /** Device, size and orientation (see applayout.ts). Wins over responsive/width/height. */
   layout?: ResolvedLayout;
+  /** Description, tile colour, language, error handling, exit prompt (see appsettings.ts). */
+  settings?: AppSettings;
   /** For tests: fixed ids and time. */
   ids?: { app: string; file: string };
   now?: Date;
@@ -88,7 +91,7 @@ function appSource(formulas: string | undefined, start: string, extra: Record<st
   if (onStart) out += `    OnStart: =${onStart}\n`;
   out += `    StartScreen: =${start}\n`;
   out += '    Theme: =PowerAppsTheme\n';
-  for (const [k, v] of Object.entries(extra)) out += `    ${k}: ${v}\n`;
+  out += appPropsYaml(extra);
   return SRC_HEADER + out;
 }
 
@@ -124,16 +127,21 @@ export function msappFiles(o: MsappOptions): ZipEntry[] {
   // Studio's Tablet format with a custom size keeps Figma's pixels (see applayout.ts).
   props.DocumentAppType = 'DesktopOrTablet';
   props.ControlCount = {};
+  if (o.settings?.description) props.AppDescription = o.settings.description.slice(0, 2000);
   files['Properties.json'] = JSON.stringify(props);
 
   const pub = JSON.parse(files['Resources/PublishInfo.json']);
   pub.AppName = o.appName;
+  const tile = hexToRgba(o.settings?.color);
+  if (tile) pub.BackgroundColor = tile;
+  const locale = cleanLocale(o.settings?.locale);
+  if (locale) pub.UserLocale = locale;
   files['Resources/PublishInfo.json'] = JSON.stringify(pub);
 
   // The blank app's own screen; Studio rebuilds controls from Src, so it is left out.
   for (const k of Object.keys(files)) if (k.startsWith('Controls/') && k !== 'Controls/1.json') delete files[k];
 
-  files['Src/App.pa.yaml'] = appSource(o.formulas, first.name, layoutAppProps(layout));
+  files['Src/App.pa.yaml'] = appSource(o.formulas, first.name, { ...layoutAppProps(layout), ...appSettingsProps(o.settings) });
   // A click that goes to a frame not in this app would be a formula error in Studio, so it tells
   // the user which screen to add instead.
   const known = new Set(screens.map((s) => s.name));

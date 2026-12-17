@@ -1,6 +1,7 @@
 // Turns Figma variables into Power Apps named formulas (App.Formulas) and gives the
 // converter a variable id -> formula name map so bound properties reference them.
 
+import { appPropsYaml } from './appsettings';
 import type { VariablesMeta } from './ir';
 import { yamlText } from './yaml';
 
@@ -181,12 +182,12 @@ export function themeOnStart(formulas: string | null | undefined): string | null
 }
 
 /** App.pa.yaml with the named formulas, for source control or the CLI. */
-export function appYaml(formulas: string): string {
+export function appYaml(formulas: string, extra: Record<string, string> = {}): string {
   const body = yamlText(formulas)
     .trimEnd()
     .split('\n')
     .map((l, i) => '      ' + (i === 0 ? '=' : '') + l)
     .join('\n');
   const start = themeOnStart(formulas);
-  return `App:\n  Properties:\n    Formulas: |-\n${body}\n` + (start ? `    OnStart: =${start}\n` : '');
+  return 'App:\n  Properties:\n' + (formulas.trim() ? `    Formulas: |-\n${body}\n` : '') + (start ? `    OnStart: =${start}\n` : '') + appPropsYaml(extra);
 }

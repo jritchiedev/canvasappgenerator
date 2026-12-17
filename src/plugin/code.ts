@@ -4,7 +4,7 @@
 import { contextIds, buildContext, indexInstances, variantsFromJson, contextAssetRoots, type DesignContext, type IRNode } from '../core';
 import { themeOnStart, fromRest, planAssets, convertFrame, defaultOptions, SNAPSHOT_FORMAT, type Snapshot, emptyAssets, dataUri, screensYaml, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, formulaNamesById, designCheck, groupIssues, dataChecklist, type ConvertOptions, type ScreenResult, type MediaFile, type VariablesMeta } from '../core';
 import { controlYaml } from '../core/yaml';
-import { pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, SIZE_PRESETS, type AppLayout } from '../core';
+import { pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, SIZE_PRESETS, type AppLayout, appSettingsProps, appSettingsSteps, type AppSettings } from '../core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
@@ -539,9 +539,11 @@ async function convertSelection(options: Partial<ConvertOptions>, snapshot = fal
   // A whole app file needs screens and embedded pictures (Media files would have to be uploaded).
   let msapp: Uint8Array | null = null;
   const appName = (figma.root.name || 'Figma app').slice(0, 60);
+  const settings: AppSettings = (options as J).app ?? {};
+  const settingProps = appSettingsProps(settings);
   if (o.output === 'screen' && o.imageMode !== 'media') {
     try {
-      msapp = buildMsapp({ appName, screens: results, formulas, layout });
+      msapp = buildMsapp({ appName, screens: results, formulas, layout, settings });
     } catch (e) {
       console.warn('App file failed', e);
     }
@@ -555,7 +557,7 @@ async function convertSelection(options: Partial<ConvertOptions>, snapshot = fal
     type: 'result',
     yaml,
     formulas,
-    appYaml: formulas ? appYaml(formulas) : '',
+    appYaml: formulas || Object.keys(settingProps).length ? appYaml(formulas, settingProps) : '',
     media: [...media.values()],
     warnings,
     findings,
@@ -563,7 +565,7 @@ async function convertSelection(options: Partial<ConvertOptions>, snapshot = fal
     formulaNote,
     stats,
     layout,
-    layoutSteps: layoutSteps(layout),
+    layoutSteps: [...layoutSteps(layout), ...appSettingsSteps(settings)],
     frames: results.map((r) => ({ name: r.name, width: Math.round(r.width), height: Math.round(r.height) })),
     fileName: (results.length === 1 ? results[0].name : 'Screens') + '.pa.yaml',
     msapp,
