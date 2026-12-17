@@ -2,7 +2,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { themeOnStart, fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, designCheck, dataChecklist, type Finding, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta, contextFromRest, contextAssetRoots, pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, layoutSummary, SIZE_PRESETS, type AppLayout, appSettingsProps, appSettingsSteps, hexToRgba, cleanLocale, type AppSettings, parseLinks, addListSteps, type SpLinks, buildSolution, solutionPlan, solutionErrors, solutionSteps, deploymentSettings, type SolutionInfo } from '../core';
+import { themeOnStart, fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, designCheck, dataChecklist, type Finding, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta, contextFromRest, contextAssetRoots, pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, layoutSummary, SIZE_PRESETS, type AppLayout, appSettingsProps, appSettingsSteps, hexToRgba, cleanLocale, type AppSettings, parseLinks, addListSteps, type SpLinks, buildSolution, solutionPlan, solutionErrors, solutionSteps, deploymentSettings, type SolutionInfo, withLogicFormulas, logicSteps } from '../core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
@@ -316,14 +316,16 @@ async function main() {
   if (settings.color && !hexToRgba(settings.color)) throw new Error(`--app-color ${settings.color}: use a colour like #1F6FEB.`);
   if (settings.locale && !cleanLocale(settings.locale)) throw new Error(`--locale ${settings.locale}: use a language tag like en-GB.`);
   const settingProps = appSettingsProps(settings);
-  if (Object.keys(settingProps).length && !(variables.count || existingFormulas)) writeFileSync(join(out, 'App.pa.yaml'), appYaml('', settingProps));
-  if (variables.count || existingFormulas) {
-    const merged = mergeFormulas(existingFormulas, variables.count ? variables.formulas : '');
+  const incoming = withLogicFormulas(variables.count ? variables.formulas : '', results);
+  if (Object.keys(settingProps).length && !(incoming.trim() || existingFormulas)) writeFileSync(join(out, 'App.pa.yaml'), appYaml('', settingProps));
+  if (incoming.trim() || existingFormulas) {
+    const merged = mergeFormulas(existingFormulas, incoming);
     formulas = merged.text;
     writeFileSync(join(out, 'App.pa.yaml'), appYaml(formulas, settingProps));
     writeFileSync(join(out, 'App.Formulas.txt'), formulas);
     const how = existingFormulas ? ` (merged with ${formulasPath}: ${merged.added.length} added, ${merged.updated.length} updated)` : '';
-    console.error(`✓ ${variables.count} variables -> ${join(out, 'App.Formulas.txt')}${how} (paste into App > Formulas, replacing what is there)`);
+    console.error(`✓ ${variables.count} variables${incoming !== (variables.count ? variables.formulas : '') ? ' and role checks' : ''} -> ${join(out, 'App.Formulas.txt')}${how} (paste into App > Formulas, replacing what is there)`);
+    for (const t of logicSteps(results)) console.error(`  ${t}`);
   }
   let appFile = '';
   if (o.output === 'screen' && o.imageMode !== 'media' && !a['no-app']) {

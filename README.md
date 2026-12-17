@@ -232,6 +232,22 @@ Not yet: image and attachment columns, and Edit form controls with data cards (t
 
 `--solution` (command line) or **Download solution** (web page, under the app download) puts the app in a Power Platform solution `.zip`, with an environment variable for each SharePoint site and list, a connection reference for SharePoint, and a `deploymentSettings.json` for `pac solution import --settings-file`. Import it with **Solutions > Import solution**: the wizard asks for the connection and shows each variable as a site or list picker. Set your own publisher with `--publisher Contoso --prefix con`. Details, naming and a pipeline example: [docs/SOLUTIONS.md](docs/SOLUTIONS.md).
 
+## App logic from layer names
+
+Tags in square brackets after a layer's name add behaviour. They come off the name before conversion, so control names stay clean. Several tags can sit on one layer.
+
+| Tag | What the app does |
+| --- | --- |
+| `Save [notify: Saved]` | After the click, shows "Saved" as a green notification. Also `[notify error: …]`, `[notify warning: …]`, `[notify info: …]`. |
+| `Delete [confirm: Delete this order?]` | The click first opens a dialog with the question, Cancel, and a button with the layer's own label ("Delete") in its colour. That button runs the click: its prototype link, `[notify]` and `[flow]`. |
+| `Approve all [role: Finance Admins]` | The layer shows only to members of that Microsoft 365 group. Give the group's name, email or id; several with commas. Each group becomes a named formula (`IsFinanceAdmins`) in App.Formulas, read once from `Office365Groups.ListOwnedGroupsV3()` (groups the user belongs to or owns). Add the **Office 365 Groups** connector once in Studio; until then those layers stay hidden. |
+| `Title [required]` | The screen's submit buttons stay disabled until the field is filled in. Works on text inputs, dropdowns, combo boxes, check boxes, toggles, date pickers and radios. |
+| `Email [email]`, `[number]`, `[phone]` | The text must look like an email, a number or a phone number; the border turns red while it does not. With `[required]` it must also be filled in. |
+| `Send [flow: Send approval (Title, Amount)]` | The click runs the Power Automate flow: `'Send approval'.Run(Title.Text, Value(Amount.Text))`, before any `[notify]`. The names in brackets are input layers on the screen; text inputs pass text (a number with `[number]`), check boxes and toggles yes/no, dropdowns and radios their choice, date pickers the date as `yyyy-mm-dd`. The checklist says to add the flow (Power Automate pane > Add flow) or create it with the Power Apps (V2) trigger and those inputs. For a solution, `flowDefinitions()` writes a starter flow with that trigger and a Respond to a Power App step. |
+| `Go [submit]` | Marks which buttons wait for the checked fields. Without it, buttons whose label starts with Save, Submit, Send, Continue, Next, Sign in, Register, Create and similar words wait. |
+
+Tested in Studio (December 2026) with classic and modern controls: the disabled Send button, the red email border, the notifications and the confirm dialog all work in Preview, and the app checker shows no errors besides the role checks waiting for the Office 365 Groups connector.
+
 ## Light and dark theme at run time
 
 When a Figma variable collection has Light and Dark modes, its mode formula reads a global variable: `ColorsMode = Coalesce(gblThemeMode, "Light")`, so `Set(gblThemeMode, "Dark")` anywhere switches every color bound to those variables while the app runs. The app file sets `gblThemeMode` in App.OnStart for you; when pasting instead, set App.OnStart to `Set(gblThemeMode, "Light")` once. A toggle layer named like "Dark mode toggle" or "Theme switch" is wired up to flip it. Turn this off with `--no-theme-switch` to keep a fixed mode.

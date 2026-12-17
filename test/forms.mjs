@@ -122,6 +122,22 @@ test('a click that already notifies keeps its own message', () => {
   assert.match(core.saveFx(links[0], 'locOrdersItem', { Title: 'txtTitle.Text' }, 'Back()'), /Notify\("Saved", NotificationType\.Success\); Back\(\)/);
 });
 
+test('logic tags: Delete behind [confirm] removes only from the dialog; Save keeps its [notify]', () => {
+  const f = formFrame();
+  f.children = f.children.map((c) => c.name === 'Delete button' ? { ...c, name: 'Delete button [confirm: Delete this order?]' } : c.name === 'Save button' ? { ...c, name: 'Save button [notify: Order saved]' } : c);
+  const r = convert(f, links);
+  const del = named(r, /^btnDelete$/);
+  assert.match(del.props.OnSelect, /^UpdateContext\(\{locOverlay: "dlg\w+"\}\)$/);
+  assert.equal(del.props.DisplayMode, 'If(IsBlank(locOrdersItem), DisplayMode.Disabled, DisplayMode.Edit)');
+  const ok = find(r.controls, (c) => /Remove\('Order Requests', locOrdersItem\)/.test(c.props.OnSelect ?? ''));
+  assert.ok(ok && ok !== del, 'the dialog confirm button removes');
+  assert.match(ok.props.OnSelect, /^UpdateContext\(\{locOverlay: ""\}\); IfError\(/);
+  const save = named(r, /^btnSave$/).props.OnSelect;
+  assert.match(save, /Notify\("Order saved"/);
+  assert.doesNotMatch(save, /"Saved"/);
+  assert.ok(!r.issues.some((i) => /more than one Save/.test(i.message)));
+});
+
 test('a linked gallery passes its row when it opens another screen', () => {
   const r0 = core.fromRest({
     id: '1:1', name: 'Orders', type: 'FRAME', absoluteBoundingBox: { x: 0, y: 0, width: 390, height: 844 }, fills: [], strokes: [], effects: [],
