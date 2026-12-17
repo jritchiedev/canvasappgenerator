@@ -1,3 +1,4 @@
+import type { LogicTags } from './logic';
 // Intermediate representation shared by the Figma plugin adapter and the REST adapter.
 // Every coordinate is in Figma pixels, relative to the parent IR node.
 
@@ -125,6 +126,8 @@ export interface IRNode {
   vars: Partial<Record<VarSlot, string>>;
   /** Prototype interactions that run on click. */
   reactions: Reaction[];
+  /** App logic from tags in the layer name, like [notify: Saved] (see logic.ts). */
+  logic?: LogicTags;
   children: IRNode[];
 }
 

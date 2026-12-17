@@ -4,7 +4,7 @@ import {
   toYaml, formulaNamesById, screensYaml, buildMsapp, buildSolution, solutionPlan, deploymentSettings, dataChecklist, type ScreenResult, type ConvertOptions, type Assets, type MediaFile,
   type VariablesMeta, contextFromRest, contextAssetRoots,
   pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, type AppLayout,
-  appSettingsProps, appSettingsSteps, type AppSettings, addListSteps, type SpLinks,
+  appSettingsProps, appSettingsSteps, type AppSettings, addListSteps, type SpLinks, withLogicFormulas, logicSteps,
 } from '../core';
 import type { FileApi } from './figma';
 
@@ -136,8 +136,9 @@ export async function convert(input: ConvertInput, log: (s: string) => void): Pr
     files.unshift({ name: 'AllScreens.pa.yaml', kind: 'all', text: screensYaml(results), label: 'All screens', warnings: [] });
   }
   const settingProps = appSettingsProps(w.appSettings);
-  if (variables.count || existingFormulas.trim()) {
-    const merged = mergeFormulas(existingFormulas, variables.count ? variables.formulas : '');
+  const incoming = withLogicFormulas(variables.count ? variables.formulas : '', results);
+  if (incoming.trim() || existingFormulas.trim()) {
+    const merged = mergeFormulas(existingFormulas, incoming);
     files.push({ name: 'App.Formulas.txt', kind: 'formulas', text: merged.text, label: 'App.Formulas', warnings: [] });
     files.push({ name: 'App.pa.yaml', kind: 'formulas', text: appYaml(merged.text, settingProps), label: 'App.pa.yaml', warnings: [] });
   } else if (Object.keys(settingProps).length) {
@@ -151,7 +152,7 @@ export async function convert(input: ConvertInput, log: (s: string) => void): Pr
   let solution: Output['solution'];
   if (o.output === 'screen' && o.imageMode !== 'media' && results.length) {
     const name = String(file?.name || 'Figma app').replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 60) || 'Figma app';
-    const merged = mergeFormulas(existingFormulas, variables.count ? variables.formulas : '');
+    const merged = mergeFormulas(existingFormulas, incoming);
     app = { name, bytes: buildMsapp({ appName: name, screens: results, formulas: merged.text, layout, settings: w.appSettings }) };
     const so = { app: { appName: name, screens: results, formulas: merged.text, layout, settings: w.appSettings }, sharePoint: usedListsOf(w.sharePoint, results) };
     const plan = solutionPlan(so);
@@ -162,7 +163,8 @@ export async function convert(input: ConvertInput, log: (s: string) => void): Pr
   for (const t of appSettingsSteps(w.appSettings)) steps.push({ text: t });
   const usedLists = usedListsOf(w.sharePoint, results);
   for (const t of addListSteps(usedLists)) steps.push({ text: t });
-  if (variables.count) steps.push({ text: 'Copy App.Formulas. In the Tree view select App, then paste into its Formulas property, replacing what is there.', copy: 'App.Formulas.txt' });
+  for (const t of logicSteps(results)) steps.push({ text: t });
+  if (incoming.trim()) steps.push({ text: 'Copy App.Formulas. In the Tree view select App, then paste into its Formulas property, replacing what is there.', copy: 'App.Formulas.txt' });
   const start = themeOnStart(variables.formulas);
   if (start) steps.push({ text: `For the light and dark theme, set App.OnStart to ${start}` });
   if (media.size) steps.push({ text: `Download the ${media.size} images and upload them under Media > Upload. Keep the file names.`, media: true });
