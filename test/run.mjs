@@ -146,6 +146,31 @@ test('hug text in a space-between row fills the free space', () => {
   const y2 = core.convertFrame(core.fromRest(row2), core.emptyAssets(), { output: 'container' }).yaml;
   assert.match(y2, /- lblPrice:[\s\S]*?Align: =Align.Right[\s\S]*?FillPortions: =1/);
 });
+test('text with Figma line breaks (U+2028), CR and ": " stays valid YAML for Studio (YAML 1.1)', () => {
+  const box = (x, y, w, h) => ({ x, y, width: w, height: h });
+  const chars = "What\u2028s new: faster sync\u2029Fixed: login\r\nTabs\tok\u0085# done {x}";
+  const t = { id: 't1', name: 'Release notes', type: 'TEXT', visible: true, characters: chars, absoluteBoundingBox: box(0, 0, 300, 80), fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }], style: { fontFamily: 'Inter', fontWeight: 400, fontSize: 14, textAlignHorizontal: 'LEFT', textAlignVertical: 'TOP', textAutoResize: 'HEIGHT' } };
+  const frame = { id: 'f1', name: 'Whats New', type: 'FRAME', visible: true, absoluteBoundingBox: box(0, 0, 400, 300), fills: [], children: [t] };
+  const r = core.convertFrame(core.fromRest(frame), core.emptyAssets(), { output: 'screen' }).result;
+  const formulas = 'Note = "a\u2028b: c";';
+  const y = core.toYaml(r);
+  for (const out of [y, core.appYaml(formulas)]) {
+    assert.doesNotMatch(out, /[\r\u0085\u2028\u2029]/);
+    YAML.parse(out, { version: '1.1' });
+  }
+  const text = YAML.parse(y, { version: '1.1' }).Screens[r.name].Children[0].lblReleaseNotes?.Properties?.Text
+    ?? JSON.stringify(YAML.parse(y, { version: '1.1' }));
+  assert.match(text, /What\ns new: faster sync\nFixed: login\n[\s\S]*Tabs\tok\n# done \{x\}/);
+  // the whole-app file too
+  const bytes = core.buildMsapp({ appName: 'Line breaks', screens: [r], formulas, now: new Date('2026-12-17T00:00:00Z'), ids: { app: 'a', file: 'f' } });
+  const path = join(outDir, 'Line breaks.msapp');
+  writeFileSync(path, bytes);
+  const py = `import zipfile,json,sys\nz=zipfile.ZipFile(sys.argv[1])\nprint(json.dumps({n: z.read(n).decode('utf-8') for n in z.namelist() if n.startswith('Src/')}))`;
+  for (const [n, src] of Object.entries(JSON.parse(execFileSync('python3', ['-c', py, path]).toString()))) {
+    assert.doesNotMatch(src, /[\r\u0085\u2028\u2029]/, n);
+    YAML.parse(src, { version: '1.1' });
+  }
+});
 test('formulas merge: same names update, new ones are added, hand-written ones kept', () => {
   const existing = '=// mine\nMyBrand = RGBA(1, 2, 3, 1);\nBlue600 = RGBA(0, 0, 0, 1); // fig:V:blue600\nGreeting = "Hi; there";\n';
   const m = core.mergeFormulas(existing, variables.formulas);

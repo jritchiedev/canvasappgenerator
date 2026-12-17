@@ -5,7 +5,7 @@
 
 import type { ScreenResult } from './convert';
 import { MSAPP_TEMPLATE } from './msapp-template';
-import { toYaml, componentDefYaml } from './yaml';
+import { toYaml, componentDefYaml, yamlText } from './yaml';
 import { themeOnStart } from './variables';
 
 export interface MsappOptions {
@@ -79,7 +79,7 @@ function appSource(formulas: string | undefined, start: string): string {
   let out = 'App:\n  Properties:\n';
   const f = (formulas ?? '').trimEnd();
   if (f) {
-    out += '    Formulas: |-\n' + f.split('\n').map((l, i) => '      ' + (i === 0 ? '=' : '') + l).join('\n') + '\n';
+    out += '    Formulas: |-\n' + yamlText(f).split('\n').map((l, i) => '      ' + (i === 0 ? '=' : '') + l).join('\n') + '\n';
   }
   const onStart = themeOnStart(formulas);
   if (onStart) out += `    OnStart: =${onStart}\n`;

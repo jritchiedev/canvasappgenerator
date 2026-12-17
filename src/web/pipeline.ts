@@ -74,6 +74,7 @@ export interface WebOptions {
   includeHidden: boolean;
   fontScale: number;
   useVariables: boolean;
+  controlSet?: 'classic' | 'modern';
 }
 
 export interface OutFile { name: string; kind: 'screen' | 'all' | 'formulas' | 'report'; text: string; label: string; warnings: string[] }
@@ -101,6 +102,7 @@ export async function convert(
     variables: variables.count ? variables : null,
     responsive: w.responsive,
     mergeBreakpoints: w.mergeBreakpoints,
+    controlSet: w.controlSet ?? 'classic',
   };
   const refs = frames.map((f, i) => ({ id: f.id, name: f.name, width: f.node.absoluteBoundingBox?.width ?? 0, context: f.page, i }));
   const groups = o.output === 'screen' && o.mergeBreakpoints ? groupBreakpoints(refs) : refs.map((r) => [r]);
