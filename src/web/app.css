@@ -285,3 +285,4 @@ ol.plain { margin: 0; padding-left: 20px; display: flex; flex-direction: column;
 .sp-row label { display: flex; flex-direction: column; font-size: 13px; gap: 2px; }
 .sp-row .wide { grid-column: 1 / -1; }
 .sp-row .link { justify-self: start; }
+.sp-row [hidden] { display: none; }

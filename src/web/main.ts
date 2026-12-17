@@ -1,4 +1,4 @@
-import { emptyAssets, SIZE_PRESETS, cleanLocale, parseFieldList, formatFieldList, type VariablesMeta, type AppLayout, type SpLink } from '../core';
+import { emptyAssets, SIZE_PRESETS, cleanLocale, parseFieldList, formatFieldList, parseSort, formatSort, type VariablesMeta, type AppLayout, type SpLink } from '../core';
 import { Figma, parseFigmaUrl, parseTeamUrl, type FrameInfo } from './figma';
 import { convert, framesOf, type Output, type OutFile } from './pipeline';
 import { Penpot } from './sources/penpot';
@@ -563,6 +563,10 @@ function renderReview() {
   if (o.app && settings.app) {
     steps.append(h('li', {}, h('span', {}, 'Download the app, then in Power Apps choose Apps > Import app > From file.'),
       h('button', { class: 'btn primary', type: 'button', onclick: downloadApp }, 'Download app')));
+    if (o.solution)
+      steps.append(h('li', {}, h('span', {}, 'Moving it between dev, test and prod? Download it as a solution (Solutions > Import solution), with its environment variables and deployment settings.'),
+        h('button', { class: 'btn', type: 'button', onclick: downloadSolution }, 'Download solution'),
+        h('button', { class: 'btn', type: 'button', onclick: downloadSolutionSettings }, 'Settings file')));
     steps.append(h('li', {}, h('span', { class: 'muted' }, 'Prefer to paste into an app you already have? Use the files below.')));
   }
   o.steps.forEach((s, i) => {
@@ -695,6 +699,12 @@ async function copyText(text: string) {
 function downloadApp() {
   if (output?.app) save(new Blob([output.app.bytes as BlobPart], { type: 'application/octet-stream' }), `${output.app.name}.msapp`);
 }
+function downloadSolution() {
+  if (output?.solution) save(new Blob([output.solution.bytes as BlobPart], { type: 'application/zip' }), `${output.solution.name}.zip`);
+}
+function downloadSolutionSettings() {
+  if (output?.solution) save(new Blob([output.solution.settings], { type: 'application/json' }), 'deploymentSettings.json');
+}
 function downloadImages() {
   if (output?.media.length) save(zip(output.media.map((m) => ({ name: m.fileName, data: bytesOf(m.dataUri) }))), 'powerapps-images.zip');
 }
@@ -732,14 +742,22 @@ function fillSettings() {
 }
 const SP_INPUTS: [string, string, string][] = [
   ['source', 'Name in Figma', 'Orders'],
-  ['list', 'SharePoint list', 'Order Requests'],
+  ['list', 'List or table', 'Order Requests'],
   ['site', 'Site address', 'https://contoso.sharepoint.com/sites/Sales'],
   ['fields', 'Column types', 'Status: Choice, Owner: Person, Due: Date'],
+  ['sort', 'Sort by', 'Modified desc'],
 ];
 
 function spRow(l: Partial<SpLink> = {}) {
   const row = document.createElement('div');
   row.className = 'sp-row';
+  const kindWrap = document.createElement('label');
+  kindWrap.append('Source');
+  const kind = document.createElement('select');
+  kind.dataset.sp = 'kind';
+  for (const [v, t] of [['sharepoint', 'SharePoint list'], ['dataverse', 'Dataverse table']]) kind.append(new Option(t, v, false, (l.kind ?? 'sharepoint') === v));
+  kindWrap.append(kind);
+  row.append(kindWrap);
   for (const [key, label, example] of SP_INPUTS) {
     const wrap = document.createElement('label');
     if (key === 'site' || key === 'fields') wrap.className = 'wide';
@@ -748,11 +766,15 @@ function spRow(l: Partial<SpLink> = {}) {
     input.type = 'text';
     input.dataset.sp = key;
     input.placeholder = example;
-    input.value = key === 'fields' ? formatFieldList(l.fields) : String((l as Record<string, unknown>)[key] ?? '');
+    input.value = key === 'fields' ? formatFieldList(l.fields) : key === 'sort' ? formatSort(l.sort) : String((l as Record<string, unknown>)[key] ?? '');
     if (key === 'fields') input.addEventListener('change', checkSpRows);
     wrap.append(input);
     row.append(wrap);
   }
+  const siteWrap = row.querySelector<HTMLInputElement>('input[data-sp=site]')!.parentElement!;
+  const showSite = () => (siteWrap.hidden = kind.value === 'dataverse');
+  kind.addEventListener('change', () => (showSite(), checkSpRows()));
+  showSite();
   const remove = document.createElement('button');
   remove.type = 'button';
   remove.className = 'link';
@@ -766,14 +788,16 @@ function readSpRows(): { links: SpLink[]; errors: string[] } {
   const links: SpLink[] = [];
   const errors: string[] = [];
   for (const row of document.querySelectorAll<HTMLElement>('#s-sp-rows .sp-row')) {
-    const val = (k: string) => row.querySelector<HTMLInputElement>(`input[data-sp=${k}]`)!.value.trim();
+    const val = (k: string) => row.querySelector<HTMLInputElement>(`[data-sp=${k}]`)!.value.trim();
+    const dataverse = val('kind') === 'dataverse';
     const source = val('source').replace(/^\{|\}$/g, '').trim();
     if (!source) continue;
     const f = parseFieldList(val('fields'));
     errors.push(...f.errors.map((e) => `${source}: ${e}`));
-    const site = val('site').replace(/\/+$/, '');
+    const site = dataverse ? '' : val('site').replace(/\/+$/, '');
     if (site && !/^https:\/\/[^/]+\.sharepoint\.(com|us|de|cn)(\/|$)/i.test(site)) errors.push(`${source}: the site address should look like https://contoso.sharepoint.com/sites/Sales.`);
-    links.push({ source, ...(val('list') ? { list: val('list') } : {}), ...(site ? { site } : {}), ...(Object.keys(f.fields).length ? { fields: f.fields } : {}) });
+    const sort = val('sort') ? parseSort(val('sort')) : null;
+    links.push({ source, ...(dataverse ? { kind: 'dataverse' as const } : {}), ...(val('list') ? { list: val('list') } : {}), ...(site ? { site } : {}), ...(Object.keys(f.fields).length ? { fields: f.fields } : {}), ...(sort ? { sort } : {}) });
   }
   return { links, errors };
 }

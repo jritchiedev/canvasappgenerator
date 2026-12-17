@@ -44,3 +44,4 @@ export * from './sharepoint';
 export * from './icons';
 export * from './charts';
 export * from './tables';
+export * from './solution';
