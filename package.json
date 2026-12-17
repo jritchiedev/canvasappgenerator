@@ -9,6 +9,7 @@
     "preview": "node test/preview.mjs",
     "fidelity": "node build.mjs && node test/fidelity.mjs --check",
     "site": "node build.mjs && node build-web.mjs",
+    "web-check": "node build.mjs && node build-web.mjs && node test/web-check.mjs",
     "publish-check": "node build.mjs && node publish/check.mjs",
     "publish-art": "node publish/render.mjs"
   },

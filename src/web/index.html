@@ -4,234 +4,289 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Figma to Power Apps</title>
-<meta name="description" content="Convert Figma frames into Power Apps canvas app YAML you paste straight into Studio." />
-<style>
-  :root {
-    --bg: #f6f7f9; --card: #fff; --fg: #16181d; --fg2: #5b6270; --border: #e2e5ea;
-    --accent: #3b5bdb; --accent-2: #eef2ff; --ok: #1f7a4d; --err: #b42318; --warn: #9a5b00;
-    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111317; --card: #1a1d23; --fg: #e9ebef; --fg2: #9aa1ad; --border: #2c313a; --accent: #7c95ff; --accent-2: #232a45; --ok: #5cc98f; --err: #ff8a80; --warn: #f0b45a; }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); }
-  a { color: var(--accent); }
-  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
-  header.top { border-bottom: 1px solid var(--border); background: var(--card); }
-  header.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 56px; }
-  .brand { font-weight: 650; letter-spacing: -.01em; }
-  nav a { margin-left: 18px; color: var(--fg2); text-decoration: none; font-size: 14px; }
-  nav a:hover { color: var(--fg); }
-  .hero { padding: 48px 0 28px; }
-  .hero h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.15; margin: 0 0 12px; letter-spacing: -.02em; }
-  .hero p { color: var(--fg2); max-width: 680px; margin: 0; font-size: 17px; }
-  .feats { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 26px 0 0; }
-  .feat { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; font-size: 14px; color: var(--fg2); }
-  .feat b { display: block; color: var(--fg); margin-bottom: 2px; }
-  section { padding: 28px 0; }
-  h2 { font-size: 22px; margin: 0 0 6px; letter-spacing: -.01em; }
-  .lead { color: var(--fg2); margin: 0 0 18px; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
-  .card h3 { margin: 0 0 12px; font-size: 16px; display: flex; align-items: center; gap: 10px; }
-  .n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent-2); color: var(--accent); font-size: 13px; font-weight: 700; }
-  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 14px; }
-  .seg button { border: 0; background: transparent; color: var(--fg2); padding: 7px 14px; font: inherit; font-size: 14px; cursor: pointer; }
-  .seg button.on { background: var(--accent-2); color: var(--accent); font-weight: 600; }
-  label.field { display: block; font-size: 13px; font-weight: 600; margin: 0 0 4px; }
-  .help { font-size: 13px; color: var(--fg2); margin: 4px 0 12px; }
-  input[type=text], input[type=password], input[type=number], textarea, select {
-    width: 100%; font: inherit; font-size: 14px; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
-  }
-  input[type=number] { width: 80px; }
-  input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } nav { display: none; } }
-  .btn { border: 1px solid var(--border); border-radius: 8px; padding: 9px 16px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; background: var(--card); color: var(--fg); text-decoration: none; display: inline-block; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .btn:disabled { opacity: .55; cursor: progress; }
-  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  #status { font-size: 14px; color: var(--fg2); min-height: 1.4em; }
-  #status[data-kind=error] { color: var(--err); }
-  #status[data-kind=ok] { color: var(--ok); }
-  .statusbar { position: sticky; bottom: 0; background: var(--card); border-top: 1px solid var(--border); padding: 10px 0; }
-  #frame-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-bottom: 14px; }
-  fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px 10px; margin: 0; max-height: 260px; overflow: auto; }
-  legend { font-size: 13px; font-weight: 600; color: var(--fg2); padding: 0 4px; }
-  fieldset label { display: block; font-size: 14px; padding: 2px 0; }
-  .dim { color: var(--fg2); font-size: 12px; }
-  .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin: 6px 0 14px; }
-  .opts .group b { display: block; font-size: 13px; margin-bottom: 4px; }
-  .opts label { display: block; font-size: 14px; padding: 1px 0; }
-  details { margin: 4px 0 14px; }
-  summary { cursor: pointer; font-size: 14px; color: var(--fg2); }
-  details > div { margin-top: 10px; }
-  #tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-  #tabs button { border: 1px solid var(--border); background: var(--bg); color: var(--fg2); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; }
-  #tabs button.on { background: var(--accent-2); color: var(--accent); border-color: transparent; font-weight: 600; }
-  #yaml { height: 380px; font: 12px/1.5 var(--mono); white-space: pre; resize: vertical; }
-  #filename { font-size: 13px; color: var(--fg2); margin-left: auto; }
-  #warn-box { margin-top: 12px; }
-  #warnings { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--warn); }
-  ol.steps { margin: 6px 0 0; padding-left: 20px; font-size: 14px; }
-  pre.code { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; overflow: auto; font: 13px/1.5 var(--mono); }
-  figure { margin: 0; }
-  figure img { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
-  figcaption { font-size: 13px; color: var(--fg2); margin-top: 6px; }
-  .note { font-size: 13px; color: var(--fg2); border-left: 3px solid var(--border); padding-left: 10px; margin: 10px 0 0; }
-  footer { padding: 30px 0 50px; color: var(--fg2); font-size: 13px; }
-  [hidden] { display: none !important; }
-</style>
+<meta name="description" content="Browse your Figma, Penpot, Sketch or Excalidraw designs, pick screens and paste them into Power Apps Studio." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="app.css" />
 </head>
 <body>
 <header class="top">
-  <div class="wrap">
-    <span class="brand">Figma → Power Apps</span>
-    <nav><a href="#convert">Convert</a><a href="#plugin">Figma plugin</a><a href="#cli">Command line</a><a href="https://github.com/jritchiedev/canvasappgenerator">GitHub</a></nav>
+  <a class="brand" href="./" aria-label="Figma to Power Apps, start">
+    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="9" height="9" rx="2" fill="currentColor"></rect><rect x="12" y="1" width="9" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"></rect><rect x="1" y="12" width="20" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"></rect></svg>
+    <span>Figma to Power Apps</span>
+  </a>
+  <nav id="crumbs" class="crumbs" aria-label="Location"></nav>
+  <div class="top-end">
+    <label class="search" id="search-box" hidden>
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M9.5 9.5L13 13" stroke="currentColor" stroke-width="1.5"></path></svg>
+      <input type="search" id="search" placeholder="Search frames" aria-label="Search frames" autocomplete="off" />
+    </label>
+    <button class="btn ghost" id="help-btn" type="button">Help</button>
   </div>
 </header>
 
-<main class="wrap">
-  <div class="hero">
-    <h1>Turn Figma frames into Power Apps canvas screens</h1>
-    <p>Get Power Apps YAML that you paste straight into Studio, keeping layout, colours, fonts, corner radii, borders and auto layout. Everything runs in your browser; your token and design never leave it except to talk to Figma.</p>
-    <div class="feats">
-      <div class="feat"><b>Variables → App.Formulas</b>Figma variables become named formulas, and bound properties reference them.</div>
-      <div class="feat"><b>Pictures come along</b>Embedded in the YAML, or exported as files ready for Media &gt; Upload.</div>
-      <div class="feat"><b>Prototype links work</b>Navigate, Back and Open link become Navigate(), Back() and Launch().</div>
-      <div class="feat"><b>Phone, tablet, desktop</b>Constraints become formulas, and size variants merge into one responsive screen.</div>
-    </div>
-  </div>
-
-  <section id="convert">
-    <h2>Convert in the browser</h2>
-    <p class="lead">Point it at a Figma file, pick frames, paste the result into Studio.</p>
-
-    <div class="card">
-      <h3><span class="n">1</span>Choose the design</h3>
-      <div class="seg" id="source">
-        <button data-v="link" class="on">Figma link</button>
-        <button data-v="json">Saved JSON file</button>
+<div class="app" id="app">
+  <aside class="side" id="side" hidden aria-label="Files">
+    <form class="open-link" id="link-form">
+      <label for="link" class="side-label">Open a Figma link</label>
+      <div class="link-row">
+        <input type="text" id="link" placeholder="https://www.figma.com/design/…" autocomplete="off" />
+        <button class="btn" type="submit">Open</button>
       </div>
-      <div id="link-fields">
-        <div class="grid2">
-          <div>
-            <label class="field" for="url">Figma file link</label>
-            <input type="text" id="url" placeholder="https://www.figma.com/design/AbC123…/My-app" autocomplete="off" />
-            <div class="help">A link with <code>node-id</code> converts just that frame or section.</div>
+    </form>
+    <section>
+      <h2 class="side-label">Sources</h2>
+      <div id="sources" class="list"></div>
+    </section>
+    <section id="recent-sec" hidden>
+      <h2 class="side-label">Recent</h2>
+      <div id="recent" class="list"></div>
+    </section>
+    <section id="tree-sec">
+      <div id="tree"></div>
+    </section>
+  </aside>
+
+  <main class="main" id="main" tabindex="-1">
+    <section id="view-start" class="view start" hidden>
+      <div class="start-head">
+        <h1>Where is your design?</h1>
+        <p>Connect once and browse your files here. Pick frames, convert them, then paste the result into Power Apps Studio.</p>
+      </div>
+      <div class="start-grid">
+        <form class="card figma-card" id="figma-form">
+          <h2>Figma</h2>
+          <div class="field">
+            <label for="figma-token">Personal access token</label>
+            <input type="password" id="figma-token" placeholder="figd_…" autocomplete="off" required />
+            <p class="hint">In Figma, open Settings, Security, then Generate new token. Give it read access to file content and to folders, so you can browse your team.</p>
           </div>
-          <div>
-            <label class="field" for="token">Personal access token</label>
-            <input type="password" id="token" placeholder="figd_…" autocomplete="off" />
-            <div class="help">Figma &gt; Settings &gt; Security &gt; Personal access tokens, with file read access. <label><input type="checkbox" id="remember" /> Remember on this device</label></div>
+          <div class="field">
+            <label for="figma-team">Team link (optional)</label>
+            <input type="text" id="figma-team" placeholder="https://www.figma.com/files/team/1234567890/…" autocomplete="off" />
+            <p class="hint">Open your team in Figma and copy the address. It lets you browse the team's folders and files here.</p>
           </div>
+          <label class="check"><input type="checkbox" id="figma-remember" checked /> Remember on this computer</label>
+          <p class="form-error" id="figma-error" role="alert" hidden></p>
+          <div><button class="btn primary big" type="submit" id="figma-connect">Connect Figma</button></div>
+        </form>
+        <div class="card other-card">
+          <h2>Other sources</h2>
+          <button class="choice" type="button" id="start-penpot"><b>Penpot</b><span>Access token and your Penpot address</span></button>
+          <button class="choice" type="button" id="start-file"><b>Open a file</b><span>.sketch, .excalidraw, a plugin snapshot or a saved Figma JSON</span></button>
+          <div class="drop" id="drop">Or drop a file here</div>
         </div>
       </div>
-      <div id="json-fields" hidden>
-        <label class="field" for="json">Figma file JSON</label>
-        <input type="file" id="json" accept=".json,application/json" />
-        <div class="help">The saved response of <code>GET /v1/files/:key</code>. Vectors and pictures need the link instead, since they are fetched from Figma.</div>
+      <p class="fine">Your tokens and designs stay in this browser. Requests go straight to Figma or Penpot.</p>
+    </section>
+
+    <section id="view-home" class="view home" hidden>
+      <div class="empty">
+        <h1 id="home-title">Choose a file</h1>
+        <p id="home-text">Pick a file on the left, or paste a Figma link at the top of the list.</p>
+        <div id="home-actions" class="row"></div>
       </div>
-      <details>
-        <summary>Figma variables file (optional)</summary>
+    </section>
+
+    <section id="view-browse" class="view browse" hidden>
+      <div class="file-head">
         <div>
-          <input type="file" id="variables" accept=".json,application/json" />
-          <div class="help">Figma's variables API needs an Enterprise plan. Without it, export variables to JSON (or use the Figma plugin) to get App.Formulas.</div>
+          <h1 id="file-name"></h1>
+          <p id="file-meta" class="muted"></p>
         </div>
-      </details>
-      <button class="btn primary" id="load">Load frames</button>
-    </div>
+        <div class="pages" role="tablist" aria-label="Pages" id="pages"></div>
+      </div>
+      <div class="toolbar">
+        <button class="btn" type="button" id="select-all">Select all</button>
+        <button class="btn" type="button" id="select-none">Clear</button>
+        <button class="btn" type="button" id="select-size">Same size as selected</button>
+        <span class="muted small push">Click to select. Shift-click to select a range.</span>
+      </div>
+      <div id="grid" class="grid" role="group" aria-label="Frames"></div>
+      <p id="grid-empty" class="muted" hidden></p>
+    </section>
 
-    <div class="card" id="frames-step" hidden>
-      <h3><span class="n">2</span>Pick frames and options</h3>
-      <div class="row" style="margin-bottom:8px"><button class="btn" id="all">All</button><button class="btn" id="none">None</button></div>
-      <div id="frame-list"></div>
-      <div class="opts">
-        <div class="group"><b>Output</b>
-          <label><input type="radio" name="output" value="screen" checked /> Screens (paste in Tree view)</label>
-          <label><input type="radio" name="output" value="container" /> Containers (paste on a screen)</label>
-        </div>
-        <div class="group"><b>Pictures</b>
-          <label><input type="radio" name="images" value="inline" checked /> Embedded in the YAML</label>
-          <label><input type="radio" name="images" value="media" /> Media files to upload</label>
-        </div>
-        <div class="group"><b>Sizing</b>
-          <label><input type="radio" name="responsive" value="smart" checked /> Responsive, smart guesses</label>
-          <label><input type="radio" name="responsive" value="constraints" /> Figma constraints only</label>
-          <label><input type="radio" name="responsive" value="off" /> Fixed pixels</label>
-        </div>
-        <div class="group"><b>Detection</b>
-          <label><input type="checkbox" id="preserveAutoLayout" checked /> Keep auto layout</label>
-          <label><input type="checkbox" id="detectComponents" checked /> Buttons, inputs, toggles</label>
-          <label title="Fluent look that follows the app theme"><input type="checkbox" id="modernControls" /> Modern (Fluent) controls</label>
-          <label><input type="checkbox" id="detectGalleries" checked /> Repeated items to galleries</label>
-          <label><input type="checkbox" id="mergeBreakpoints" checked /> Merge phone/tablet/desktop frames</label>
-          <label><input type="checkbox" id="useVariables" checked /> Variables to App.Formulas</label>
-          <label><input type="checkbox" id="includeHidden" /> Include hidden layers</label>
-          <label>Font scale <input type="number" id="fontScale" value="0.75" step="0.05" min="0.1" /></label>
+    <section id="view-review" class="view review" hidden>
+      <div class="review-bar">
+        <button class="btn" type="button" id="back">
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2L3.5 6l4 4" fill="none" stroke="currentColor" stroke-width="1.6"></path></svg>
+          Back to frames
+        </button>
+        <div class="review-title"><b id="review-name"></b><span id="review-meta" class="muted"></span></div>
+        <div class="row push">
+          <button class="btn" type="button" id="download-zip">Download all files</button>
+          <button class="btn primary" type="button" id="download-app" hidden>Download app (.msapp)</button>
         </div>
       </div>
-      <details>
-        <summary>Merge with your app's current App.Formulas (optional)</summary>
-        <div><textarea id="existing" rows="4" placeholder="Paste App > Formulas from Studio to keep what is already there"></textarea></div>
-      </details>
-      <button class="btn primary" id="convert">Convert</button>
-    </div>
-
-    <div class="card" id="results" hidden>
-      <h3><span class="n">3</span>Paste into Power Apps Studio</h3>
       <ol class="steps" id="steps"></ol>
-      <div style="height:14px"></div>
-      <div id="tabs"></div>
-      <textarea id="yaml" readonly spellcheck="false"></textarea>
-      <div class="row" style="margin-top:10px">
-        <button class="btn primary" id="copy">Copy</button>
-        <button class="btn" id="download">Download file</button>
-        <button class="btn" id="download-all">Download all (.zip)</button>
-        <button class="btn" id="media" hidden></button>
-        <button class="btn primary" id="app" hidden>Download app (.msapp)</button>
-        <span id="filename"></span>
+      <div class="review-body">
+        <nav class="files" id="files" aria-label="Files to paste"></nav>
+        <div class="code-pane">
+          <div class="code-head">
+            <h2 id="code-title"></h2>
+            <span id="code-size" class="mono muted small"></span>
+            <div class="seg push" role="tablist" aria-label="View" id="code-view">
+              <button type="button" role="tab" data-v="split" aria-selected="true">Side by side</button>
+              <button type="button" role="tab" data-v="code" aria-selected="false">Code only</button>
+            </div>
+            <button class="btn primary" type="button" id="copy">Copy</button>
+            <button class="btn" type="button" id="download">Download</button>
+          </div>
+          <div class="code-body" id="code-body">
+            <figure class="preview" id="preview"><img id="preview-img" alt="" /><figcaption id="preview-cap"></figcaption></figure>
+            <pre class="code" id="code" tabindex="0"></pre>
+          </div>
+        </div>
+        <aside class="notes" id="notes-pane">
+          <h2>Check after pasting</h2>
+          <div id="notes"></div>
+        </aside>
       </div>
-      <div id="warn-box" hidden><b style="font-size:13px">Notes</b><ul id="warnings"></ul></div>
-    </div>
-  </section>
+    </section>
+  </main>
 
-  <section id="plugin">
-    <h2>Figma plugin</h2>
-    <p class="lead">Select frames in Figma, click Convert, copy, paste. No token needed, and it reads Figma variables on any plan.</p>
-    <div class="grid2">
-      <div class="card">
-        <ol class="steps">
-          <li>Download and unzip the plugin.</li>
-          <li>Open the <b>Figma desktop app</b> (development plugins need it).</li>
-          <li>Menu &gt; Plugins &gt; Development &gt; <b>Import plugin from manifest…</b> and pick <code>manifest.json</code>.</li>
-          <li>Select frames, run <b>Plugins &gt; Development &gt; Figma to Power Apps</b>, click <b>Convert</b>.</li>
-        </ol>
-        <p style="margin:16px 0 0"><a class="btn primary" href="figma-to-powerapps-plugin.zip" download>Download plugin (.zip)</a></p>
-      </div>
-      <figure><img src="images/plugin-window.png" alt="The plugin window in Figma" loading="lazy" /></figure>
+  <aside class="panel" id="panel" hidden aria-label="Convert">
+    <div>
+      <h2 id="count">No frames selected</h2>
+      <p class="muted small">Phone, tablet and desktop versions of a screen become one screen that fits every size.</p>
     </div>
-  </section>
+    <fieldset class="outputs">
+      <legend>What do you want to get?</legend>
+      <label class="out"><input type="radio" name="out" value="screen" /><span><b>Screens to paste</b><small>Copy, then paste in the Tree view of your app.</small></span></label>
+      <label class="out"><input type="radio" name="out" value="container" /><span><b>A container to paste</b><small>Copy, then paste onto any screen.</small></span></label>
+      <label class="out"><input type="radio" name="out" value="app" /><span><b>A whole app</b><small>Download an .msapp and import it in Power Apps.</small></span></label>
+    </fieldset>
+    <div class="quick">
+      <label class="check"><input type="checkbox" id="q-responsive" /> Resize for phone, tablet and desktop</label>
+      <label class="check"><input type="checkbox" id="q-variables" /> Figma variables become App.Formulas</label>
+      <label class="check"><input type="checkbox" id="q-modern" /> Use modern (Fluent) controls</label>
+      <button class="link" type="button" id="open-settings">All settings</button>
+    </div>
+    <div class="go">
+      <button class="btn primary big" type="button" id="convert" disabled>Select frames to convert</button>
+      <p class="muted small center">Your design stays in this browser.</p>
+    </div>
+  </aside>
+</div>
 
-  <section id="cli">
-    <h2>Command line</h2>
-    <p class="lead">Convert a whole file through the Figma REST API and write <code>.pa.yaml</code> files. Needs Node 18 or later.</p>
-    <pre class="code">git clone https://github.com/jritchiedev/canvasappgenerator.git
+<input type="file" id="file-input" accept=".sketch,.excalidraw,.json" hidden />
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <form method="dialog" class="dialog">
+    <h2 id="settings-title">Settings</h2>
+    <div class="set-grid">
+      <fieldset>
+        <legend>Pictures</legend>
+        <label class="check"><input type="radio" name="s-images" value="inline" /> Inside the YAML, ready when you paste</label>
+        <label class="check"><input type="radio" name="s-images" value="media" /> As files you upload to Media</label>
+      </fieldset>
+      <fieldset>
+        <legend>Sizing</legend>
+        <label class="check"><input type="radio" name="s-sizing" value="smart" /> Fit any screen size</label>
+        <label class="check"><input type="radio" name="s-sizing" value="constraints" /> Only what Figma constraints say</label>
+        <label class="check"><input type="radio" name="s-sizing" value="off" /> Fixed, exactly as drawn</label>
+      </fieldset>
+      <fieldset>
+        <legend>Layers</legend>
+        <label class="check"><input type="checkbox" id="s-autolayout" /> Keep auto layout</label>
+        <label class="check"><input type="checkbox" id="s-components" /> Turn buttons, inputs and toggles into controls</label>
+        <label class="check"><input type="checkbox" id="s-galleries" /> Turn repeated items into galleries</label>
+        <label class="check"><input type="checkbox" id="s-merge" /> Merge phone, tablet and desktop frames</label>
+        <label class="check"><input type="checkbox" id="s-hidden" /> Include hidden layers</label>
+      </fieldset>
+      <fieldset>
+        <legend>Text</legend>
+        <label class="inline">Font scale <input type="number" id="s-font" step="0.05" min="0.1" max="2" /></label>
+        <p class="hint">Power Apps sizes text in points. 0.75 turns 16 px into 12 pt.</p>
+      </fieldset>
+    </div>
+    <details>
+      <summary>Figma variables from a file</summary>
+      <p class="hint">Figma only shares variables through its API on Enterprise plans. On other plans, use the Figma plugin, or open a variables JSON export here.</p>
+      <input type="file" id="s-vars" accept=".json,application/json" />
+      <p class="hint" id="s-vars-name"></p>
+    </details>
+    <details>
+      <summary>Keep the App.Formulas you already have</summary>
+      <p class="hint">Paste App &gt; Formulas from Studio. Your formulas stay, and the new ones are added or updated.</p>
+      <textarea id="s-existing" rows="5" spellcheck="false"></textarea>
+    </details>
+    <div class="row end">
+      <button class="btn" value="reset" type="submit" id="s-reset">Reset to defaults</button>
+      <button class="btn primary" value="ok" type="submit">Done</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="penpot" aria-labelledby="penpot-title">
+  <form method="dialog" class="dialog narrow" id="penpot-form">
+    <h2 id="penpot-title">Connect Penpot</h2>
+    <div class="field">
+      <label for="penpot-base">Penpot address</label>
+      <input type="text" id="penpot-base" value="https://design.penpot.app" autocomplete="off" />
+    </div>
+    <div class="field">
+      <label for="penpot-token">Access token</label>
+      <input type="password" id="penpot-token" autocomplete="off" />
+      <p class="hint">In Penpot, open Your account, Access tokens, then Generate new token.</p>
+    </div>
+    <p class="form-error" id="penpot-error" role="alert" hidden></p>
+    <div class="row end">
+      <button class="btn" value="cancel" type="submit" formnovalidate>Cancel</button>
+      <button class="btn primary" value="ok" type="submit" id="penpot-connect">Connect Penpot</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="team" aria-labelledby="team-title">
+  <form method="dialog" class="dialog narrow" id="team-form">
+    <h2 id="team-title">Add a Figma team</h2>
+    <div class="field">
+      <label for="team-link">Team link</label>
+      <input type="text" id="team-link" placeholder="https://www.figma.com/files/team/1234567890/…" autocomplete="off" />
+      <p class="hint">Open the team in Figma and copy the address from the browser.</p>
+    </div>
+    <p class="form-error" id="team-error" role="alert" hidden></p>
+    <div class="row end">
+      <button class="btn" value="cancel" type="submit" formnovalidate>Cancel</button>
+      <button class="btn primary" value="ok" type="submit">Add team</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="help" aria-labelledby="help-title">
+  <form method="dialog" class="dialog wide">
+    <h2 id="help-title">Help</h2>
+    <h3>Pasting into Power Apps Studio</h3>
+    <ol class="plain">
+      <li>Turn on Settings &gt; Display &gt; App layout: Responsive, once per app.</li>
+      <li>If you have App.Formulas, select App in the Tree view and paste them into its Formulas property.</li>
+      <li>Copy the screens. In the Tree view, open a screen's ... menu and choose Paste.</li>
+    </ol>
+    <p>Or download the whole app and import it under Apps &gt; Import app &gt; From file.</p>
+    <h3>Figma plugin</h3>
+    <p>Convert frames right inside Figma, with variables on any plan and no token. Development plugins need the Figma desktop app.</p>
+    <ol class="plain">
+      <li>Download the plugin and unzip it.</li>
+      <li>In the Figma desktop app, open Plugins &gt; Development &gt; Import plugin from manifest, and pick manifest.json.</li>
+      <li>Select frames, then run Plugins &gt; Development &gt; Figma to Power Apps.</li>
+    </ol>
+    <p><a class="btn" href="figma-to-powerapps-plugin.zip" download>Download the plugin</a></p>
+    <h3>Command line</h3>
+    <p>Convert a whole Figma file to .pa.yaml files. Needs Node 18 or later.</p>
+    <pre class="code small">git clone https://github.com/jritchiedev/canvasappgenerator.git
 cd canvasappgenerator &amp;&amp; npm install &amp;&amp; npm run build
 export FIGMA_TOKEN=figd_…
 node dist/cli/figma2pa.mjs "https://www.figma.com/design/KEY/Name" --out powerapps</pre>
-    <p class="note">Run with <code>--help</code> for every option. See the <a href="https://github.com/jritchiedev/canvasappgenerator#readme">README</a> for how each Figma feature maps to Power Apps.</p>
-  </section>
+    <h3>Your data</h3>
+    <p>Tokens are kept in this browser only if you tick Remember. Designs never leave your computer except to load them from Figma or Penpot.</p>
+    <p class="row"><button class="btn" value="forget" type="submit" id="forget">Forget my tokens and teams</button><a href="https://github.com/jritchiedev/canvasappgenerator">Source code on GitHub</a></p>
+    <div class="row end"><button class="btn primary" value="ok" type="submit">Close</button></div>
+  </form>
+</dialog>
 
-  <section>
-    <h2>Responsive by default</h2>
-    <p class="lead">The same pasted screen at three widths: constraints become Parent.Width formulas, and size variants switch by width.</p>
-    <figure><img src="images/responsive-sizes.png" alt="One pasted screen at 1200, 900 and 600 pixels wide" loading="lazy" /></figure>
-  </section>
-</main>
-
-<div class="statusbar"><div class="wrap"><div id="status">Ready.</div></div></div>
-<footer><div class="wrap">Open source on <a href="https://github.com/jritchiedev/canvasappgenerator">GitHub</a>. Not affiliated with Figma or Microsoft.</div></footer>
 <script type="module" src="app.js"></script>
 </body>
 </html>

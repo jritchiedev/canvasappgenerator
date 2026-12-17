@@ -4,106 +4,128 @@
 <meta charset="utf-8" />
 <style>
   :root {
-    --bg: var(--figma-color-bg, #fff);
+    --bg: var(--figma-color-bg, #ffffff);
     --bg2: var(--figma-color-bg-secondary, #f5f5f5);
+    --bg3: var(--figma-color-bg-tertiary, #e6e6e6);
     --fg: var(--figma-color-text, #1e1e1e);
     --fg2: var(--figma-color-text-secondary, #6b6b6b);
     --border: var(--figma-color-border, #e6e6e6);
     --accent: var(--figma-color-bg-brand, #0d99ff);
-    --accent-fg: var(--figma-color-text-onbrand, #fff);
+    --accent-fg: var(--figma-color-text-onbrand, #ffffff);
     --warn: var(--figma-color-text-warning, #b86200);
+    --warn-bg: var(--figma-color-bg-warning-tertiary, #fff1e3);
+    --mono: ui-monospace, Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 12px/1.4 Inter, system-ui, sans-serif; color: var(--fg); background: var(--bg); display: flex; flex-direction: column; height: 100vh; }
-  header { padding: 12px 14px 8px; border-bottom: 1px solid var(--border); }
-  h1 { font-size: 13px; margin: 0 0 2px; font-weight: 600; }
-  .sub { color: var(--fg2); }
-  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
-  .opts label { display: flex; align-items: center; gap: 6px; }
-  .seg { grid-column: 1 / -1; display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-  .seg button { flex: 1; border: 0; background: transparent; color: var(--fg); padding: 6px; cursor: pointer; font: inherit; }
-  .seg button.on { background: var(--bg2); font-weight: 600; }
-  .row { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px; align-items: center; }
-  .btn { border: 0; border-radius: 6px; padding: 7px 12px; font: inherit; font-weight: 600; cursor: pointer; background: var(--bg2); color: var(--fg); }
-  .btn.primary { background: var(--accent); color: var(--accent-fg); }
+  body { margin: 0; font: 12px/1.45 Inter, system-ui, sans-serif; color: var(--fg); background: var(--bg); display: flex; flex-direction: column; height: 100vh; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  [hidden] { display: none !important; }
+  header { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  h1 { font-size: 13px; margin: 0; font-weight: 600; }
+  #status { margin-left: auto; color: var(--fg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; flex-wrap: wrap; }
+  .seg { display: flex; padding: 2px; border-radius: 6px; background: var(--bg2); }
+  .seg button { border: 0; background: transparent; color: var(--fg2); padding: 5px 10px; border-radius: 4px; }
+  .seg button.on { background: var(--bg); color: var(--fg); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
+  .btn { border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; background: var(--bg); font-weight: 500; white-space: nowrap; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
   .btn:disabled { opacity: .5; cursor: default; }
-  .btn { white-space: nowrap; }
-  #status { color: var(--fg2); flex: 1 1 100%; order: 9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  textarea.wrap { white-space: pre-wrap; }
-  textarea { flex: 1; min-height: 110px; margin: 0 14px; border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: 11px/1.45 ui-monospace, Menlo, Consolas, monospace; resize: none; background: var(--bg2); color: var(--fg); white-space: pre; }
-  #meta { padding: 8px 14px 12px; max-height: 220px; overflow: auto; }
-  .num { width: 54px; }
-  details.merge { padding: 0 14px 8px; }
-  details.merge summary { cursor: pointer; color: var(--fg2); }
-  details.merge textarea { flex: none; min-height: 0; width: 100%; height: 60px; margin: 6px 0 2px; box-sizing: border-box; font: 11px ui-monospace, Menlo, monospace; }
-  button.link { border: 0; background: none; color: var(--accent, #2563eb); padding: 0; font: inherit; cursor: pointer; text-decoration: underline; }
-  .tabs { display: flex; gap: 4px; padding: 0 14px 6px; }
-  .tabs button { border: 0; background: transparent; color: var(--fg2); padding: 4px 8px; border-radius: 6px; font: inherit; cursor: pointer; }
+  .push { margin-left: auto; }
+  details { border-top: 1px solid var(--border); }
+  details summary { padding: 8px 14px; cursor: pointer; color: var(--fg2); font-weight: 500; }
+  details[open] summary { color: var(--fg); }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 0 14px 12px; }
+  .opts label { display: flex; align-items: center; gap: 6px; }
+  .opts .wide { grid-column: 1 / -1; display: grid; grid-template-columns: 80px 1fr; align-items: center; gap: 8px; }
+  .opts select, .opts .num { border: 1px solid var(--border); border-radius: 4px; background: var(--bg); padding: 3px 4px; }
+  .num { width: 60px; }
+  .sub { color: var(--fg2); }
+  .pad { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 6px; }
+  details.merge textarea { width: 100%; height: 60px; border: 1px solid var(--border); border-radius: 6px; padding: 6px; background: var(--bg2); font: 11px/1.45 var(--mono); resize: vertical; }
+  button.link { border: 0; background: none; color: var(--accent); padding: 0; text-decoration: underline; text-align: left; }
+  .out { flex: 1; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--border); }
+  .tabs { display: flex; gap: 2px; padding: 8px 14px 6px; }
+  .tabs button { border: 0; background: transparent; color: var(--fg2); padding: 4px 8px; border-radius: 4px; }
   .tabs button.on { background: var(--bg2); color: var(--fg); font-weight: 600; }
   .tabs button:disabled { opacity: .4; cursor: default; }
+  textarea#yaml { flex: 1; min-height: 110px; margin: 0 14px; border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: 11px/1.45 var(--mono); resize: none; background: var(--bg2); white-space: pre; }
+  textarea#yaml.wrap { white-space: pre-wrap; }
+  .actions { display: flex; gap: 8px; padding: 8px 14px; }
+  #meta { padding: 4px 14px 12px; max-height: 220px; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
   .steps { margin: 0; padding-left: 18px; color: var(--fg2); }
   .steps li { margin-bottom: 2px; }
-  #findings { list-style: none; padding: 0; margin: 6px 0 0; }
-  #findings li { border-left: 3px solid var(--warn); padding: 3px 0 3px 8px; margin-bottom: 6px; }
-  #findings li.info { border-left-color: var(--border); }
+  #findings { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+  #findings li { border-radius: 6px; padding: 6px 8px; background: var(--warn-bg); }
+  #findings li.info { background: var(--bg2); }
   #findings .msg { color: var(--fg); }
   #findings .fix { color: var(--fg2); }
   #findings .layers { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 2px; }
   .ok { color: var(--fg2); }
-  select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
 </style>
 </head>
 <body>
 <header>
   <h1>Figma to Power Apps</h1>
-  <div class="sub">Select one or more frames, convert, then paste into Power Apps Studio.</div>
+  <span id="status">Select frames to convert</span>
 </header>
-<div class="opts">
-  <div class="seg" id="output">
-    <button data-v="container" class="on" title="One container you paste onto any screen (Ctrl+V on the canvas)">Container</button>
-    <button data-v="screen" title="Whole screens you paste in the Tree view">Screen</button>
+<div class="bar">
+  <div class="seg" id="output" role="group" aria-label="Output">
+    <button data-v="container" class="on" title="Paste onto any screen with Ctrl+V">Container</button>
+    <button data-v="screen" title="Paste in the Tree view as new screens">Screens</button>
   </div>
-  <label><input type="checkbox" id="preserveAutoLayout" checked /> Keep auto layout</label>
-  <label><input type="checkbox" id="detectComponents" checked /> Detect buttons and inputs</label>
-  <label><input type="checkbox" id="detectGalleries" checked /> Turn repeated items into galleries</label>
-  <label><input type="checkbox" id="includeHidden" /> Include hidden layers</label>
-  <label><input type="checkbox" id="useVariables" checked /> Variables to App.Formulas</label>
-  <label title="Power Apps sizes fonts in points. 0.75 maps 16px to 12pt.">Font scale <input class="num" type="number" step="0.05" id="fontScale" value="0.75" /></label>
-  <label title="Embedded: pictures live inside the YAML and show as soon as you paste. Media files: download the pictures, upload them to Media in Studio, then paste.">Images
-    <select id="imageMode"><option value="inline">Embedded in YAML</option><option value="media">Media files</option></select></label>
-  <label title="Smart: Figma constraints and auto layout, plus sensible guesses (full-width bars stretch, centered items stay centered, rows of cards share the width). Constraints: only what Figma sets. Fixed: exact pixel positions.">Sizing
-    <select id="responsive"><option value="smart">Fit any device (smart)</option><option value="constraints">Figma constraints only</option><option value="off">Fixed pixels</option></select></label>
-  <label title="Modern controls use the Fluent look and follow the app theme. Hover and pressed colours come from the theme, not from Figma."><input type="checkbox" id="modernControls" /> Modern (Fluent) controls</label>
-  <label title="Select the Mobile, Tablet and Desktop frames of a screen together: they become one screen that shows the right layout for the device width."><input type="checkbox" id="mergeBreakpoints" checked /> Merge phone/tablet/desktop</label>
+  <button class="btn" id="check" title="Find what Power Apps cannot show the way Figma does">Check design</button>
+  <button class="btn primary push" id="convert">Convert</button>
 </div>
+<details>
+  <summary>Settings</summary>
+  <div class="opts">
+    <label><input type="checkbox" id="preserveAutoLayout" checked /> Keep auto layout</label>
+    <label><input type="checkbox" id="detectComponents" checked /> Buttons, inputs, toggles</label>
+    <label><input type="checkbox" id="detectGalleries" checked /> Repeated items to galleries</label>
+    <label><input type="checkbox" id="useVariables" checked /> Variables to App.Formulas</label>
+    <label title="Fluent controls follow the app theme. Hover and pressed colours come from the theme."><input type="checkbox" id="modernControls" /> Modern (Fluent) controls</label>
+    <label title="Select the phone, tablet and desktop frames of a screen together to get one screen that fits each size."><input type="checkbox" id="mergeBreakpoints" checked /> Merge phone, tablet, desktop</label>
+    <label><input type="checkbox" id="includeHidden" /> Include hidden layers</label>
+    <label title="Power Apps sizes text in points. 0.75 turns 16 px into 12 pt.">Font scale <input class="num" type="number" step="0.05" id="fontScale" value="0.75" /></label>
+    <label class="wide" title="Inside the YAML: pictures show as soon as you paste. Media files: upload them to Media in Studio first.">Pictures
+      <select id="imageMode"><option value="inline">Inside the YAML</option><option value="media">Files to upload to Media</option></select></label>
+    <label class="wide" title="Fit any screen size uses Figma constraints and auto layout, and stretches full-width bars and rows of cards.">Sizing
+      <select id="responsive"><option value="smart">Fit any screen size</option><option value="constraints">Only Figma constraints</option><option value="off">Fixed, exactly as drawn</option></select></label>
+  </div>
+</details>
 <details class="merge">
   <summary>Several screens and App.Formulas</summary>
-  <div class="sub">Select every screen you want and convert once: you get one paste for all screens and one App.Formulas. <button class="link" id="similar">Select all frames this size</button></div>
-  <div class="sub">Formulas from earlier conversions of this file are merged in automatically. To merge with what is in your app, copy App &gt; Formulas from Studio and paste it here.</div>
-  <textarea id="existingFormulas" spellcheck="false" placeholder="Optional: paste your app's current App.Formulas"></textarea>
-  <button class="link" id="resetFormulas">Forget earlier conversions</button>
+  <div class="pad">
+    <div class="sub">Select every screen you want and convert once. You get one paste for all screens and one App.Formulas. <button class="link" id="similar">Select all frames this size</button></div>
+    <div class="sub">Formulas from earlier conversions of this file are added in. To keep what is already in your app, copy App &gt; Formulas from Studio and paste it here.</div>
+    <textarea id="existingFormulas" spellcheck="false" placeholder="Your app's current App.Formulas (optional)"></textarea>
+    <button class="link" id="resetFormulas">Forget earlier conversions</button>
+  </div>
 </details>
 <details class="merge">
-  <summary>Fidelity testing</summary>
-  <div class="sub">Saves the selected frames, their pictures and Figma's own PNG of each frame as one .json file for the converter's fidelity tests. It holds your design, so keep it private if the design is.</div>
-  <button class="link" id="snapshot">Save test snapshot</button>
+  <summary>Test snapshot</summary>
+  <div class="pad">
+    <div class="sub">Saves the selected frames, their pictures and a PNG of each frame as one .json file. The web app can open it, and the converter's tests use it. It holds your design, so keep it private if the design is.</div>
+    <button class="link" id="snapshot">Save test snapshot</button>
+  </div>
 </details>
-<div class="row">
-  <button class="btn" id="check" title="Look for things Power Apps cannot show the way Figma does, before converting">Check design</button>
-  <button class="btn primary" id="convert">Convert</button>
-  <button class="btn" id="copy" disabled>Copy</button>
-  <button class="btn" id="download" disabled>Download</button>
-  <button class="btn primary" id="downloadApp" hidden title="The whole app as one file: in Power Apps, Apps > Import app > From file (.msapp)">Download app</button>
-  <span id="status">Select a frame</span>
+<div class="out">
+  <div class="tabs">
+    <button data-t="yaml" class="on">YAML</button>
+    <button data-t="formulas" disabled>App.Formulas</button>
+    <button data-t="media" disabled>Images</button>
+    <button data-t="checklist" disabled title="Every gallery, input and button that still needs a data formula">Data to connect</button>
+  </div>
+  <textarea id="yaml" spellcheck="false" readonly placeholder="Select frames in Figma and click Convert"></textarea>
+  <div class="actions">
+    <button class="btn primary" id="copy" disabled>Copy</button>
+    <button class="btn" id="download" disabled>Download</button>
+    <button class="btn push" id="downloadApp" hidden title="The whole app in one file. In Power Apps, choose Apps, Import app, From file.">Download app</button>
+  </div>
+  <div id="meta"></div>
 </div>
-<div class="tabs">
-  <button data-t="yaml" class="on">Screen YAML</button>
-  <button data-t="formulas" disabled>App.Formulas</button>
-  <button data-t="media" disabled>Images</button>
-  <button data-t="checklist" disabled title="Every gallery, input and button that still needs a data formula">Data checklist</button>
-</div>
-<textarea id="yaml" spellcheck="false" readonly placeholder="Power Apps YAML appears here"></textarea>
-<div id="meta"></div>
 <script>
   const $ = (id) => document.getElementById(id);
   let output = 'container';
@@ -133,7 +155,6 @@
     existingFormulas: $('existingFormulas').value,
   });
 
-  // ---- tabs
   const tabText = () => {
     if (!last) return '';
     if (tab === 'formulas') return last.formulas;
@@ -146,12 +167,11 @@
     document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
     $('yaml').value = tabText();
     $('yaml').classList.toggle('wrap', t === 'checklist');
-    $('copy').textContent = t === 'media' ? 'Copy names' : 'Copy';
-    $('download').textContent = t === 'media' ? 'Download .zip' : 'Download';
+    $('copy').textContent = t === 'media' ? 'Copy file names' : 'Copy';
+    $('download').textContent = t === 'media' ? 'Download images' : 'Download';
   }
   document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => !b.disabled && showTab(b.dataset.t)));
 
-  // ---- minimal ZIP writer (stored, no compression) for the Media files
   const crcTable = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
   const crc32 = (b) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = crcTable[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
   function zip(files) {
@@ -186,16 +206,16 @@
   $('similar').onclick = () => post({ type: 'selectSimilar' });
   $('resetFormulas').onclick = () => post({ type: 'resetFormulas' });
   $('snapshot').onclick = () => {
-    $('status').textContent = 'Saving snapshot…';
+    $('status').textContent = 'Saving the snapshot';
     post({ type: 'snapshot', options: options() });
   };
   $('check').onclick = () => {
-    $('status').textContent = 'Checking…';
+    $('status').textContent = 'Checking the design';
     $('check').disabled = true;
     post({ type: 'check', options: options() });
   };
   $('convert').onclick = () => {
-    $('status').textContent = 'Converting…';
+    $('status').textContent = 'Converting';
     $('convert').disabled = true;
     post({ type: 'convert', options: options() });
   };
@@ -206,8 +226,8 @@
     const ok = document.execCommand('copy');
     ta.setAttribute('readonly', '');
     ta.setSelectionRange(0, 0);
-    const hint = tab === 'checklist' ? 'Paste it into your notes or a work item.' : tab === 'formulas' ? 'Paste into App > Formulas in Studio.' : tab === 'media' ? 'Copied the file names.' : 'In Power Apps Studio, select a screen and press Ctrl+V.';
-    post({ type: 'notify', text: ok ? 'Copied. ' + hint : 'Copy failed: select the text and copy it manually.' });
+    const hint = tab === 'checklist' ? 'Paste it into your notes or a work item.' : tab === 'formulas' ? 'Paste it into App > Formulas in Studio.' : tab === 'media' ? '' : output === 'screen' ? 'In the Tree view, open a screen\'s ... menu and choose Paste.' : 'Select a screen in Studio and press Ctrl+V.';
+    post({ type: 'notify', text: ok ? ('Copied. ' + hint).trim() : 'The copy did not work. Select the text and press Ctrl+C.' });
   };
   $('download').onclick = () => {
     if (!last) return;
@@ -227,7 +247,7 @@
     const s = document.createElement('div');
     s.className = 'sub';
     const frames = msg.frames.map((f) => `${f.name} (${f.width}×${f.height})`).join(', ');
-    const parts = Object.entries(msg.stats).map(([k, v]) => `${v} ${k}`).join(' · ');
+    const parts = Object.entries(msg.stats).map(([k, v]) => `${v} ${k}`).join(', ');
     s.textContent = `${frames}: ${parts}.`;
     meta.appendChild(s);
     if (msg.formulaNote) {
@@ -242,29 +262,28 @@
     if (msg.msapp) {
       const one = document.createElement('div');
       one.className = 'sub';
-      one.textContent = 'Fastest: Download app, then in Power Apps go to Apps > Import app > From file (.msapp). Studio opens the whole app: every screen, App.Formulas, pictures and responsive layout. Save it and connect your data. Or paste into an existing app:';
+      one.textContent = 'To start a new app, click Download app, then in Power Apps choose Apps > Import app > From file. To add to an app you have:';
       meta.appendChild(one);
     }
     add($('responsive').value === 'off'
       ? `Set the app's screen size to ${msg.frames[0].width} × ${msg.frames[0].height} (Settings > Display > Size).`
-      : 'Once per app: set App layout to Responsive (Settings > Display; older Studio: turn off Scale to fit) so screens follow the device size.');
-    if (msg.formulas) add('App.Formulas tab: copy, then in Studio select App in the Tree view, click its Formulas property, select all and paste (replace what is there).');
-    if (msg.media.length) add(`Images tab: download the zip and upload all ${msg.media.length} files in Studio under Media > Upload. Keep the file names.`);
+      : 'Turn on Settings > Display > App layout: Responsive. You only do this once per app.');
+    if (msg.formulas) add('Copy App.Formulas. In the Tree view select App, then paste into its Formulas property, replacing what is there.');
+    if (msg.media.length) add(`Download the ${msg.media.length} images and upload them under Media > Upload. Keep the file names.`);
     const many = msg.frames.length > 1;
     add(output === 'screen'
-      ? `Screen YAML: copy, then right-click in the Tree view and Paste${many ? ` (all ${msg.frames.length} screens arrive at once)` : ''}.`
-      : 'Screen YAML: copy, then select a screen in Studio and press Ctrl+V.');
+      ? `Copy the YAML. In the Tree view, open a screen's ... menu and choose Paste${many ? `. All ${msg.frames.length} screens arrive together` : ''}.`
+      : 'Copy the YAML, select a screen in Studio and press Ctrl+V.');
     meta.appendChild(steps);
     if (msg.checklist) {
       const c = document.createElement('div');
       c.className = 'sub';
-      c.textContent = 'Then work down the Data checklist tab: every gallery, input and button that still needs a data formula.';
+      c.textContent = 'Then work through Data to connect: each gallery, input and button that still needs a data formula.';
       meta.appendChild(c);
     }
     renderFindings(meta, msg.findings || []);
   }
 
-  // ---- design check: findings with links that select the layers in Figma
   function renderFindings(meta, findings) {
     if (!findings.length) return;
     const ul = document.createElement('ul');
@@ -279,7 +298,7 @@
       if (f.fix) {
         const x = document.createElement('div');
         x.className = 'fix';
-        x.textContent = 'Fix: ' + f.fix;
+        x.textContent = f.fix;
         li.appendChild(x);
       }
       if (f.layers.length) {
@@ -316,8 +335,8 @@
     const info = msg.findings.length - warn;
     s.className = msg.findings.length ? 'sub' : 'ok';
     s.textContent = msg.findings.length
-      ? `Design check of ${msg.frames.join(', ')}: ${warn} to fix, ${info} to look at. Click a layer name to select it.`
-      : `Design check of ${msg.frames.join(', ')}: nothing to fix. Ready to convert.`;
+      ? `${msg.frames.join(', ')}: ${warn} to fix, ${info} to look at. Click a layer name to select it in Figma.`
+      : `${msg.frames.join(', ')}: nothing to fix.`;
     meta.appendChild(s);
     renderFindings(meta, msg.findings);
   }
@@ -325,7 +344,7 @@
   window.onmessage = (e) => {
     const msg = e.data.pluginMessage;
     if (!msg) return;
-    if (msg.type === 'selection') $('status').textContent = msg.count ? `${msg.count} selected` : 'Select a frame';
+    if (msg.type === 'selection') $('status').textContent = msg.count ? `${msg.count} selected` : 'Select frames to convert';
     if (msg.type === 'progress') $('status').textContent = msg.text;
     if (msg.type === 'options') {
       const o = msg.options;
@@ -339,22 +358,22 @@
     }
     if (msg.type === 'check') {
       $('check').disabled = false;
-      $('status').textContent = msg.findings.length ? `${msg.findings.length} finding${msg.findings.length === 1 ? '' : 's'}` : 'Design looks good';
+      $('status').textContent = msg.findings.length ? `${msg.findings.length} to look at` : 'Nothing to fix';
       renderCheck(msg);
     }
     if (msg.type === 'empty') {
       $('check').disabled = false;
       $('convert').disabled = false;
-      $('status').textContent = 'Select a frame first';
+      $('status').textContent = 'Select frames first';
     }
     if (msg.type === 'error') {
       $('check').disabled = false;
       $('convert').disabled = false;
-      $('status').textContent = 'Error: ' + msg.text;
+      $('status').textContent = msg.text;
     }
     if (msg.type === 'snapshot') {
       save(new Blob([msg.json], { type: 'application/json' }), msg.fileName);
-      $('status').textContent = `Snapshot saved · ${Math.max(1, Math.round(msg.json.length / 1024))} KB`;
+      $('status').textContent = `Snapshot saved, ${Math.max(1, Math.round(msg.json.length / 1024))} KB`;
     }
     if (msg.type === 'result') {
       $('convert').disabled = false;
@@ -367,7 +386,7 @@
       document.querySelector('.tabs [data-t=checklist]').disabled = !msg.checklist;
       showTab(tab === 'formulas' && !msg.formulas ? 'yaml' : tab === 'media' && !msg.media.length ? 'yaml' : tab);
       const kb = Math.round(msg.yaml.length / 1024);
-      $('status').textContent = `Done · ${Math.max(1, kb)} KB`;
+      $('status').textContent = `Converted, ${Math.max(1, kb)} KB`;
       renderMeta(msg);
     }
   };

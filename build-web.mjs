@@ -8,6 +8,7 @@ rmSync('site', { recursive: true, force: true });
 mkdirSync('site/images', { recursive: true });
 await build({ entryPoints: ['src/web/main.ts'], bundle: true, outfile: 'site/app.js', format: 'esm', target: 'es2020', minify: true, logLevel: 'warning' });
 copyFileSync('src/web/index.html', 'site/index.html');
+copyFileSync('src/web/app.css', 'site/app.css');
 for (const f of readdirSync('docs/images')) copyFileSync(`docs/images/${f}`, `site/images/${f}`);
 writeFileSync('site/.nojekyll', '');
 

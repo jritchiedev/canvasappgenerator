@@ -12,7 +12,7 @@ What sets it apart:
 
 It has three front ends that share one converter:
 
-- **Web page** (GitHub Pages): paste a Figma link and a personal access token, pick frames, copy the YAML. Runs entirely in your browser.
+- **Web app** (GitHub Pages): connect Figma with a personal access token and browse your team's folders and files, or connect Penpot, or open a `.sketch`, `.excalidraw`, plugin snapshot or saved Figma JSON file. Pick frames from thumbnails, convert, then copy each part with the paste steps beside it. Runs entirely in your browser. Folder browsing needs a token with read access to folders.
 - **Figma plugin**: select frames in Figma, click Convert, copy, paste into Studio. No token needed.
 - **Command line (`figma2pa`)**: converts a whole Figma file (or one node from a link) through the Figma REST API and writes `.pa.yaml` files.
 
