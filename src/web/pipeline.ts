@@ -4,7 +4,7 @@ import {
   fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions,
   buildVariables, appYaml, mergeFormulas, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen,
   toYaml, formulaNamesById, screensYaml, buildMsapp, type ScreenResult, type ConvertOptions, type Assets, type MediaFile,
-  type VariablesMeta,
+  type VariablesMeta, contextFromRest, contextAssetRoots,
 } from '../core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -111,38 +111,51 @@ export async function convert(
   let fillUrls: Record<string, string> | null = null;
   const results: ScreenResult[] = [];
   const files: OutFile[] = [];
+  // Every frame's tree first, so components shared between screens become one component, and
+  // overlays and component variants are found in the file.
+  const allIrs = groups.map((g) => g.map((r) => fromRest(frames[r.i].node, file)));
+  o.context = contextFromRest(file, allIrs.flat());
+  const extraRoots = contextAssetRoots(o.context);
 
-  for (const g of groups) {
-    const label = g.map((r) => frames[r.i].name).join(' + ');
-    log(`Converting ${label}…`);
-    const irs = g.map((r) => fromRest(frames[r.i].node, file));
-    const assets: Assets = emptyAssets();
-    let failed = 0;
-    if (api) {
-      for (const ir of irs) {
+  // Pictures and icons for every frame first: a component shared by several screens is drawn once,
+  // from whichever screen holds its instances.
+  const assets: Assets = emptyAssets();
+  let failed = 0;
+  if (api) {
+    for (const [gi, g] of groups.entries()) {
+      const label = g.map((r) => frames[r.i].name).join(' + ');
+      for (const ir of [...allIrs[gi], ...(gi === 0 ? extraRoots : [])]) {
         const plan = planAssets(ir, o);
-        for (let i = 0; i < plan.svgNodes.length; i += 50) {
-          const ids = plan.svgNodes.slice(i, i + 50);
+        const svgs = plan.svgNodes.filter((id) => !assets.nodes.has(id));
+        for (let i = 0; i < svgs.length; i += 50) {
+          const ids = svgs.slice(i, i + 50);
           log(`Fetching ${ids.length} vector images for ${label}…`);
           const r = await api.get(`/v1/images/${api.key}?ids=${encodeURIComponent(ids.join(','))}&format=svg&svg_outline_text=true&svg_include_id=false`);
           await Promise.all(Object.entries(r.images as Record<string, string | null>).map(async ([id, url]) => {
             if (url) await api.download(url).then((b) => assets.nodes.set(id, dataUri(b, 'image/svg+xml')), () => failed++);
           }));
         }
-        if (plan.imageRefs.length) {
-          log(`Fetching ${plan.imageRefs.length} pictures for ${label}…`);
+        const refs = plan.imageRefs.filter((ref) => !assets.imageFills.has(ref));
+        if (refs.length) {
+          log(`Fetching ${refs.length} pictures for ${label}…`);
           fillUrls ??= (await api.get(`/v1/files/${api.key}/images`)).meta.images;
-          await Promise.all(plan.imageRefs.map(async (ref) => {
+          await Promise.all(refs.map(async (ref) => {
             const url = fillUrls![ref];
             if (url) await api.download(url).then((b) => assets.imageFills.set(ref, dataUri(b)), () => failed++);
           }));
         }
       }
     }
+  }
+
+  for (const [gi, g] of groups.entries()) {
+    const label = g.map((r) => frames[r.i].name).join(' + ');
+    log(`Converting ${label}…`);
+    const irs = allIrs[gi];
     const result = g.length > 1 ? convertBreakpointScreen(irs, assets, o, used, media) : convertFrame(irs[0], assets, o, used, media).result;
     results.push(result);
     const warnings = [...result.warnings];
-    if (failed) warnings.unshift(`${failed} image(s) could not be downloaded from Figma and are left as placeholders. Try again, or use the Figma plugin.`);
+    if (failed && gi === 0) warnings.unshift(`${failed} image(s) could not be downloaded from Figma and are left as placeholders. Try again, or use the Figma plugin.`);
     if (!api) warnings.unshift('Converted from a JSON file: vectors and pictures are left as placeholders. Use a Figma link and token to bring them along.');
     files.push({ name: `${result.name}.pa.yaml`, kind: 'screen', text: toYaml(result), label, warnings });
   }

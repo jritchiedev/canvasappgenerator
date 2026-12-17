@@ -5,6 +5,8 @@ export * from './convert';
 export * from './yaml';
 export * from './rest';
 export * from './variables';
+export * from './context';
+export * from './components';
 
 import type { Assets, IRNode } from './ir';
 import { Converter, defaultOptions, type ConvertOptions, type ScreenResult, type MediaFile } from './convert';

@@ -1,7 +1,7 @@
 // Builds the IR from Figma REST API JSON (GET /v1/files/:key). The Figma plugin serialises
 // its nodes into the same shape, so one builder serves both front ends.
 
-import type { IRNode, Paint, RGBA, TextStyle, TextSegment, NodeType, VarSlot, Reaction, Constraint } from './ir';
+import type { IRNode, Paint, RGBA, TextStyle, TextSegment, NodeType, VarSlot, Reaction, Constraint, ComponentRef, OverlaySettings } from './ir';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
@@ -63,15 +63,62 @@ function reactionsOf(n: J, names: ComponentNames): Reaction[] {
     for (const a of actions) {
       if (!a) continue;
       if (a.type === 'BACK') out.push({ kind: 'back' });
+      else if (a.type === 'CLOSE') out.push({ kind: 'close' });
       else if (a.type === 'URL' && a.url) out.push({ kind: 'url', url: a.url });
       else if (a.type === 'NODE' && a.destinationId) {
         const targetName = a.destinationName ?? names.frameNames?.[a.destinationId] ?? null;
-        const kind = a.navigation === 'OVERLAY' || a.navigation === 'SWAP' ? 'overlay' : a.navigation === 'SCROLL_TO' || a.navigation === 'CHANGE_TO' ? null : 'navigate';
-        if (kind) out.push({ kind, targetId: a.destinationId, targetName });
+        const nav = a.navigation ?? 'NAVIGATE';
+        if (nav === 'OVERLAY' || nav === 'SWAP') out.push({ kind: 'overlay', targetId: a.destinationId, targetName, swap: nav === 'SWAP' });
+        else if (nav === 'CHANGE_TO') out.push({ kind: 'changeTo', targetId: a.destinationId });
+        else if (nav === 'SCROLL_TO') out.push({ kind: 'scrollTo', targetId: a.destinationId });
+        else out.push({ kind: 'navigate', targetId: a.destinationId, targetName });
       }
     }
   }
   return out;
+}
+
+/** Figma component property names carry a "#12:3" id suffix; Power Apps wants the plain name. */
+export const cleanPropName = (s: string) => s.replace(/#[^#]*$/, '').trim();
+
+/** "State=Hover, Size=Large" -> { State: 'Hover', Size: 'Large' } (empty for plain component names). */
+export function parseVariantName(name: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!name.includes('=')) return out;
+  for (const part of name.split(',')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
+  }
+  return out;
+}
+
+function componentRefOf(n: J, names: ComponentNames): ComponentRef | null {
+  if (n.type !== 'INSTANCE' && n.type !== 'COMPONENT') return null;
+  const id: string | undefined = n.type === 'COMPONENT' ? n.id : n.componentId;
+  if (!id) return null;
+  const c = names.components?.[id];
+  const setId: string | null = c?.componentSetId ?? n.componentSetId ?? null;
+  const mainName: string = n.type === 'COMPONENT' ? n.name ?? '' : c?.name ?? n.mainComponentName ?? n.componentName ?? '';
+  const setName: string | null = (setId && names.componentSets?.[setId]?.name) || n.componentSetName || null;
+  const variant = parseVariantName(mainName);
+  const props: Record<string, string | boolean> = {};
+  for (const [k, v] of Object.entries((n.componentProperties ?? {}) as Record<string, J>)) {
+    if (v?.type === 'VARIANT' && typeof v.value === 'string') variant[cleanPropName(k)] = v.value;
+    else if ((v?.type === 'TEXT' && typeof v.value === 'string') || (v?.type === 'BOOLEAN' && typeof v.value === 'boolean')) props[cleanPropName(k)] = v.value;
+  }
+  const name = setName || (Object.keys(variant).length ? '' : mainName) || n.componentName || mainName || n.name || 'Component';
+  return { id, setId, key: setId ?? id, name, variant, props };
+}
+
+const OVERLAY_POS = new Set(['CENTER', 'TOP_LEFT', 'TOP_CENTER', 'TOP_RIGHT', 'BOTTOM_LEFT', 'BOTTOM_CENTER', 'BOTTOM_RIGHT', 'MANUAL']);
+function overlayOf(n: J): OverlaySettings | null {
+  if (!n.overlayPositionType && !n.overlayBackground) return null;
+  const bg = n.overlayBackground;
+  return {
+    position: OVERLAY_POS.has(n.overlayPositionType) ? n.overlayPositionType : 'CENTER',
+    background: bg?.type === 'SOLID_COLOR' && bg.color ? col(bg.color) : null,
+    closeOnOutside: n.overlayBackgroundInteraction === 'CLOSE_ON_CLICK_OUTSIDE',
+  };
 }
 
 const col = (c: J, opacity = 1): RGBA => ({
@@ -252,6 +299,16 @@ export function fromRest(n: J, names: ComponentNames = {}, parentBox?: { x: numb
     reactions: reactionsOf(n, names),
     children: [],
   };
+  const comp = componentRefOf(n, names);
+  if (comp) node.component = comp;
+  const refs = n.componentPropertyReferences;
+  if (refs && (refs.characters || refs.visible)) {
+    node.propRefs = {};
+    if (refs.characters) node.propRefs.characters = cleanPropName(refs.characters);
+    if (refs.visible) node.propRefs.visible = cleanPropName(refs.visible);
+  }
+  const ov = overlayOf(n);
+  if (ov) node.overlay = ov;
   node.children = (n.children ?? [])
     .filter((c: J) => c.type !== 'SLICE')
     .map((c: J) => fromRest(c, names, box, layout?.mode));

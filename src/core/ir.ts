@@ -103,6 +103,12 @@ export interface IRNode {
   constraints: { h: Constraint; v: Constraint };
   text: TextInfo | null;
   componentName: string | null; // main component (or component set) name for instances
+  /** For instances (and main components): which component and variant this is. */
+  component?: ComponentRef | null;
+  /** Component properties this layer is wired to (clean names, without Figma's #id suffix). */
+  propRefs?: { characters?: string; visible?: string };
+  /** Prototype overlay settings, for frames that open as overlays. */
+  overlay?: OverlaySettings | null;
   /** Figma variables bound to this node: slot -> variable id (see VarSlot). */
   vars: Partial<Record<VarSlot, string>>;
   /** Prototype interactions that run on click. */
@@ -135,7 +141,34 @@ export type Reaction =
   | { kind: 'navigate'; targetId: string; targetName: string | null }
   | { kind: 'back' }
   | { kind: 'url'; url: string }
-  | { kind: 'overlay'; targetId: string; targetName: string | null };
+  /** Open an overlay; 'swap' replaces the overlay that is open. */
+  | { kind: 'overlay'; targetId: string; targetName: string | null; swap?: boolean }
+  | { kind: 'close' }
+  /** Interactive component: switch this instance to another variant. */
+  | { kind: 'changeTo'; targetId: string }
+  | { kind: 'scrollTo'; targetId: string };
+
+export interface ComponentRef {
+  /** Main component id. */
+  id: string;
+  /** Component set id when the main component is a variant. */
+  setId: string | null;
+  /** setId ?? id: instances with the same key are one Power Apps component. */
+  key: string;
+  /** Component set name, else the component name. */
+  name: string;
+  /** Variant properties of the main component, e.g. { State: 'Hover', Size: 'Large' }. */
+  variant: Record<string, string>;
+  /** Text and boolean component property values set on this instance (clean names). */
+  props: Record<string, string | boolean>;
+}
+
+export interface OverlaySettings {
+  position: 'CENTER' | 'TOP_LEFT' | 'TOP_CENTER' | 'TOP_RIGHT' | 'BOTTOM_LEFT' | 'BOTTOM_CENTER' | 'BOTTOM_RIGHT' | 'MANUAL';
+  /** Dimmed backdrop color, null for none. */
+  background: RGBA | null;
+  closeOnOutside: boolean;
+}
 
 /** Figma variables in the REST /v1/files/:key/variables/local "meta" shape. */
 export interface VariablesMeta {

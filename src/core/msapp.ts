@@ -5,7 +5,7 @@
 
 import type { ScreenResult } from './convert';
 import { MSAPP_TEMPLATE } from './msapp-template';
-import { toYaml } from './yaml';
+import { toYaml, componentDefYaml } from './yaml';
 
 export interface MsappOptions {
   /** App name shown in Studio and on the Apps list. */
@@ -127,8 +127,13 @@ export function msappFiles(o: MsappOptions): ZipEntry[] {
   const fixNav = (y: string) =>
     y.replace(/Navigate\(([A-Za-z_][A-Za-z0-9_]*), ScreenTransition\.None\)/g, (m, t: string) =>
       known.has(t) ? m : `Notify("Add the ${t} screen to make this work.", NotificationType.Information)`);
-  for (const s of screens) files[`Src/${s.name}.pa.yaml`] = SRC_HEADER + fixNav(toYaml(s, false));
-  files['Src/_EditorState.pa.yaml'] = SRC_HEADER + 'EditorState:\n  ScreensOrder:\n' + screens.map((s) => `    - ${s.name}\n`).join('');
+  // Canvas components live in Src/Components, one file each; screens refer to them by name.
+  const defs = new Map<string, NonNullable<ScreenResult['components']>[number]>();
+  for (const s of screens) for (const d of s.components ?? []) defs.set(d.name, d);
+  for (const s of screens) files[`Src/${s.name}.pa.yaml`] = SRC_HEADER + fixNav(toYaml({ ...s, components: [] }, false));
+  for (const d of defs.values()) files[`Src/Components/${d.name}.pa.yaml`] = SRC_HEADER + 'ComponentDefinitions:\n' + fixNav(componentDefYaml(d));
+  files['Src/_EditorState.pa.yaml'] = SRC_HEADER + 'EditorState:\n  ScreensOrder:\n' + screens.map((s) => `    - ${s.name}\n`).join('') +
+    (defs.size ? '  ComponentDefinitionsOrder:\n' + [...defs.keys()].map((n) => `    - ${n}\n`).join('') : '');
   files['packed.json'] = JSON.stringify(
     {
       PackedStructureVersion: '0.1',

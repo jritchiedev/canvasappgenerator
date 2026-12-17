@@ -15,13 +15,13 @@ var label = (n) => `${n.name} ${n.componentName ?? ""}`.toLowerCase();
 var visibleChildren = (n, o) => n.children.filter((c) => o.includeHidden || c.visible);
 function descendants(n) {
   const out = [];
-  const walk = (x) => x.children.forEach((c) => {
+  const walk2 = (x) => x.children.forEach((c) => {
     if (c.visible) {
       out.push(c);
-      walk(c);
+      walk2(c);
     }
   });
-  walk(n);
+  walk2(n);
   return out;
 }
 var textDescendants = (n) => descendants(n).filter((d) => d.type === "TEXT");
@@ -115,7 +115,7 @@ function findRepeatRun(n, o) {
 function planAssets(root, o) {
   const svg = /* @__PURE__ */ new Set();
   const refs = /* @__PURE__ */ new Set();
-  const walk = (n, isRoot) => {
+  const walk2 = (n, isRoot) => {
     const role = isRoot ? "container" : classify(n, o);
     if (role === "skip") return;
     if (role === "vector") {
@@ -123,9 +123,9 @@ function planAssets(root, o) {
       return;
     }
     for (const p of n.fills) if (p.kind === "image") refs.add(p.ref);
-    n.children.forEach((c) => walk(c, false));
+    n.children.forEach((c) => walk2(c, false));
   };
-  walk(root, true);
+  walk2(root, true);
   return { svgNodes: [...svg], imageRefs: [...refs] };
 }
 function toBase64(bytes) {
@@ -157,6 +157,515 @@ function sniffMime(bytes) {
   return "image/png";
 }
 var dataUri = (bytes, mime = sniffMime(bytes)) => `data:${mime};base64,${toBase64(bytes)}`;
+
+// src/core/rest.ts
+var aliasId = (x) => {
+  if (!x) return void 0;
+  if (Array.isArray(x)) return aliasId(x[0]);
+  return typeof x.id === "string" ? x.id : void 0;
+};
+function boundVars(n) {
+  const b = n.boundVariables ?? {};
+  const out = {};
+  const set = (slot, v) => {
+    const id = aliasId(v);
+    if (id) out[slot] = id;
+  };
+  const visibleTop = (list) => {
+    const vis = (list ?? []).filter((p) => p.visible !== false);
+    return vis[vis.length - 1];
+  };
+  const fill = visibleTop(n.fills);
+  const stroke = visibleTop(n.strokes);
+  set(n.type === "TEXT" ? "textColor" : "fill", fill?.boundVariables?.color);
+  set("stroke", stroke?.boundVariables?.color);
+  set("strokeWeight", b.strokeWeight ?? b.strokeTopWeight);
+  set("gap", b.itemSpacing);
+  set("paddingTop", b.paddingTop);
+  set("paddingRight", b.paddingRight);
+  set("paddingBottom", b.paddingBottom);
+  set("paddingLeft", b.paddingLeft);
+  set("radiusTL", b.topLeftRadius ?? b.cornerRadius);
+  set("radiusTR", b.topRightRadius ?? b.cornerRadius);
+  set("radiusBR", b.bottomRightRadius ?? b.cornerRadius);
+  set("radiusBL", b.bottomLeftRadius ?? b.cornerRadius);
+  set("fontSize", b.fontSize);
+  set("fontFamily", b.fontFamily);
+  set("characters", b.characters);
+  set("visible", b.visible);
+  set("width", b.width);
+  set("height", b.height);
+  return out;
+}
+function reactionsOf(n, names) {
+  const out = [];
+  for (const r of n.reactions ?? []) {
+    const trig = r.trigger?.type;
+    if (trig && !["ON_CLICK", "ON_PRESS"].includes(trig)) continue;
+    const actions = r.actions ?? (r.action ? [r.action] : []);
+    for (const a of actions) {
+      if (!a) continue;
+      if (a.type === "BACK") out.push({ kind: "back" });
+      else if (a.type === "CLOSE") out.push({ kind: "close" });
+      else if (a.type === "URL" && a.url) out.push({ kind: "url", url: a.url });
+      else if (a.type === "NODE" && a.destinationId) {
+        const targetName = a.destinationName ?? names.frameNames?.[a.destinationId] ?? null;
+        const nav = a.navigation ?? "NAVIGATE";
+        if (nav === "OVERLAY" || nav === "SWAP") out.push({ kind: "overlay", targetId: a.destinationId, targetName, swap: nav === "SWAP" });
+        else if (nav === "CHANGE_TO") out.push({ kind: "changeTo", targetId: a.destinationId });
+        else if (nav === "SCROLL_TO") out.push({ kind: "scrollTo", targetId: a.destinationId });
+        else out.push({ kind: "navigate", targetId: a.destinationId, targetName });
+      }
+    }
+  }
+  return out;
+}
+var cleanPropName = (s) => s.replace(/#[^#]*$/, "").trim();
+function parseVariantName(name) {
+  const out = {};
+  if (!name.includes("=")) return out;
+  for (const part of name.split(",")) {
+    const i = part.indexOf("=");
+    if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
+  }
+  return out;
+}
+function componentRefOf(n, names) {
+  if (n.type !== "INSTANCE" && n.type !== "COMPONENT") return null;
+  const id = n.type === "COMPONENT" ? n.id : n.componentId;
+  if (!id) return null;
+  const c = names.components?.[id];
+  const setId = c?.componentSetId ?? n.componentSetId ?? null;
+  const mainName = n.type === "COMPONENT" ? n.name ?? "" : c?.name ?? n.mainComponentName ?? n.componentName ?? "";
+  const setName = setId && names.componentSets?.[setId]?.name || n.componentSetName || null;
+  const variant = parseVariantName(mainName);
+  const props2 = {};
+  for (const [k, v] of Object.entries(n.componentProperties ?? {})) {
+    if (v?.type === "VARIANT" && typeof v.value === "string") variant[cleanPropName(k)] = v.value;
+    else if (v?.type === "TEXT" && typeof v.value === "string" || v?.type === "BOOLEAN" && typeof v.value === "boolean") props2[cleanPropName(k)] = v.value;
+  }
+  const name = setName || (Object.keys(variant).length ? "" : mainName) || n.componentName || mainName || n.name || "Component";
+  return { id, setId, key: setId ?? id, name, variant, props: props2 };
+}
+var OVERLAY_POS = /* @__PURE__ */ new Set(["CENTER", "TOP_LEFT", "TOP_CENTER", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_CENTER", "BOTTOM_RIGHT", "MANUAL"]);
+function overlayOf(n) {
+  if (!n.overlayPositionType && !n.overlayBackground) return null;
+  const bg = n.overlayBackground;
+  return {
+    position: OVERLAY_POS.has(n.overlayPositionType) ? n.overlayPositionType : "CENTER",
+    background: bg?.type === "SOLID_COLOR" && bg.color ? col(bg.color) : null,
+    closeOnOutside: n.overlayBackgroundInteraction === "CLOSE_ON_CLICK_OUTSIDE"
+  };
+}
+var col = (c, opacity = 1) => ({
+  r: (c?.r ?? 0) * 255,
+  g: (c?.g ?? 0) * 255,
+  b: (c?.b ?? 0) * 255,
+  a: (c?.a ?? 1) * opacity
+});
+function paints(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const p of list) {
+    if (p.visible === false) continue;
+    const op = p.opacity ?? 1;
+    if (p.type === "SOLID") {
+      if (op === 0) continue;
+      out.push({ kind: "solid", color: col(p.color, op) });
+    } else if (p.type === "IMAGE") {
+      out.push({ kind: "image", ref: p.imageRef ?? p.imageHash, scaleMode: p.scaleMode ?? "FILL", opacity: op });
+    } else if (typeof p.type === "string" && p.type.startsWith("GRADIENT")) {
+      out.push({ kind: "gradient", stops: (p.gradientStops ?? []).map((s) => ({ color: col(s.color, op), position: s.position })) });
+    }
+  }
+  return out;
+}
+var TYPE_MAP = {
+  FRAME: "FRAME",
+  GROUP: "GROUP",
+  COMPONENT: "COMPONENT",
+  COMPONENT_SET: "FRAME",
+  INSTANCE: "INSTANCE",
+  SECTION: "SECTION",
+  TEXT: "TEXT",
+  RECTANGLE: "RECTANGLE",
+  ELLIPSE: "ELLIPSE",
+  LINE: "LINE",
+  VECTOR: "VECTOR",
+  BOOLEAN_OPERATION: "VECTOR",
+  STAR: "VECTOR",
+  REGULAR_POLYGON: "VECTOR"
+};
+function textStyle(s, fills) {
+  const solid = paints(fills).find((p) => p.kind === "solid");
+  const auto = !s.lineHeightPx || s.lineHeightUnit === "INTRINSIC_%" || s.lineHeightUnit === "AUTO";
+  return {
+    fontFamily: s.fontFamily ?? "Segoe UI",
+    fontWeight: s.fontWeight ?? 400,
+    fontSize: s.fontSize ?? 14,
+    italic: !!s.italic,
+    underline: s.textDecoration === "UNDERLINE",
+    strike: s.textDecoration === "STRIKETHROUGH",
+    color: solid ? solid.color : null,
+    lineHeightPx: auto ? null : s.lineHeightPx,
+    letterSpacing: s.letterSpacing ?? 0,
+    textCase: s.textCase === "UPPER" || s.textCase === "LOWER" || s.textCase === "TITLE" ? s.textCase : "ORIGINAL"
+  };
+}
+function segments(n, base) {
+  const chars = n.characters ?? "";
+  const overrides = n.characterStyleOverrides ?? [];
+  const table = n.styleOverrideTable ?? {};
+  if (!overrides.length || overrides.every((o) => !o)) return [{ characters: chars, style: base }];
+  const segs = [];
+  let start = 0;
+  const idAt = (i) => overrides[i] ?? 0;
+  for (let i = 1; i <= chars.length; i++) {
+    if (i === chars.length || idAt(i) !== idAt(start)) {
+      const id = idAt(start);
+      const ov = id ? table[String(id)] ?? {} : {};
+      const style = id ? textStyle({ ...n.style, ...ov }, ov.fills ?? n.fills) : base;
+      segs.push({ characters: chars.slice(start, i), style });
+      start = i;
+    }
+  }
+  return segs;
+}
+function rotationOf(n) {
+  const m = n.relativeTransform;
+  if (Array.isArray(m) && m.length >= 2) return Math.atan2(m[1][0], m[0][0]) * 180 / Math.PI;
+  return typeof n.rotation === "number" ? n.rotation : 0;
+}
+var CONSTRAINTS = {
+  LEFT: "MIN",
+  TOP: "MIN",
+  MIN: "MIN",
+  RIGHT: "MAX",
+  BOTTOM: "MAX",
+  MAX: "MAX",
+  CENTER: "CENTER",
+  LEFT_RIGHT: "STRETCH",
+  TOP_BOTTOM: "STRETCH",
+  STRETCH: "STRETCH",
+  SCALE: "SCALE"
+};
+var constraintOf = (c) => c && CONSTRAINTS[c] || "MIN";
+function fromRest(n, names = {}, parentBox, parentLayout) {
+  const box = n.absoluteBoundingBox ?? n.absoluteRenderBounds ?? { x: 0, y: 0, width: n.size?.x ?? 0, height: n.size?.y ?? 0 };
+  const type = TYPE_MAP[n.type] ?? "OTHER";
+  const strokes = paints(n.strokes);
+  const effects = (n.effects ?? []).filter((e) => e.visible !== false);
+  const ds = effects.find((e) => e.type === "DROP_SHADOW");
+  const r = n.cornerRadius ?? 0;
+  const radii = Array.isArray(n.rectangleCornerRadii) && n.rectangleCornerRadii.length === 4 ? [n.rectangleCornerRadii[0], n.rectangleCornerRadii[1], n.rectangleCornerRadii[2], n.rectangleCornerRadii[3]] : [r, r, r, r];
+  const mode = n.layoutMode;
+  const layout = mode === "HORIZONTAL" || mode === "VERTICAL" ? {
+    mode,
+    gap: n.itemSpacing ?? 0,
+    padding: { top: n.paddingTop ?? 0, right: n.paddingRight ?? 0, bottom: n.paddingBottom ?? 0, left: n.paddingLeft ?? 0 },
+    primary: n.primaryAxisAlignItems ?? "MIN",
+    counter: n.counterAxisAlignItems ?? "MIN",
+    wrap: n.layoutWrap === "WRAP"
+  } : null;
+  const horizontalParent = parentLayout === "HORIZONTAL";
+  const fillH = n.layoutSizingHorizontal === "FILL";
+  const fillV = n.layoutSizingVertical === "FILL";
+  const grow = n.layoutGrow === 1 || (horizontalParent ? fillH : fillV) ? 1 : 0;
+  const stretch = n.layoutAlign === "STRETCH" || (horizontalParent ? fillV : fillH);
+  let text = null;
+  if (type === "TEXT") {
+    const st = n.style ?? {};
+    const base = textStyle(st, n.fills);
+    text = {
+      characters: n.characters ?? "",
+      style: base,
+      segments: segments(n, base),
+      alignH: st.textAlignHorizontal ?? "LEFT",
+      alignV: st.textAlignVertical ?? "TOP",
+      autoResize: st.textAutoResize ?? n.textAutoResize ?? "NONE"
+    };
+  }
+  let componentName = null;
+  if (n.type === "INSTANCE") {
+    const c = names.components?.[n.componentId];
+    if (c) componentName = c.componentSetId && names.componentSets?.[c.componentSetId]?.name || c.name;
+    else if (n.componentName) componentName = n.componentName;
+  } else if (n.type === "COMPONENT") componentName = n.name;
+  const width = n.size?.x ?? box.width;
+  const height = n.size?.y ?? box.height;
+  const node = {
+    id: n.id,
+    name: n.name ?? "",
+    type,
+    x: parentBox ? box.x - parentBox.x : 0,
+    y: parentBox ? box.y - parentBox.y : 0,
+    width: Math.abs(rotationOf(n)) > 0.5 ? box.width : width,
+    height: Math.abs(rotationOf(n)) > 0.5 ? box.height : height,
+    rotation: rotationOf(n),
+    visible: n.visible !== false,
+    opacity: n.opacity ?? 1,
+    fills: type === "TEXT" ? [] : paints(n.fills ?? n.background),
+    strokes,
+    strokeWeight: strokes.length ? n.strokeWeight ?? 1 : 0,
+    strokeDashed: Array.isArray(n.strokeDashes) && n.strokeDashes.length > 0,
+    radii,
+    clips: n.clipsContent ?? n.type !== "GROUP",
+    isMask: !!n.isMask,
+    shadow: ds ? { radius: ds.radius ?? 0, offsetX: ds.offset?.x ?? 0, offsetY: ds.offset?.y ?? 0, color: col(ds.color) } : null,
+    blurred: effects.some((e) => e.type === "LAYER_BLUR" || e.type === "BACKGROUND_BLUR"),
+    layout,
+    child: { grow, stretch, absolute: n.layoutPositioning === "ABSOLUTE" },
+    constraints: { h: constraintOf(n.constraints?.horizontal), v: constraintOf(n.constraints?.vertical) },
+    text,
+    componentName,
+    vars: boundVars(n),
+    reactions: reactionsOf(n, names),
+    children: []
+  };
+  const comp = componentRefOf(n, names);
+  if (comp) node.component = comp;
+  const refs = n.componentPropertyReferences;
+  if (refs && (refs.characters || refs.visible)) {
+    node.propRefs = {};
+    if (refs.characters) node.propRefs.characters = cleanPropName(refs.characters);
+    if (refs.visible) node.propRefs.visible = cleanPropName(refs.visible);
+  }
+  const ov = overlayOf(n);
+  if (ov) node.overlay = ov;
+  node.children = (n.children ?? []).filter((c) => c.type !== "SLICE").map((c) => fromRest(c, names, box, layout?.mode));
+  return node;
+}
+function frameNameMap(doc) {
+  const m = {};
+  for (const f of topFrames(doc)) m[f.id] = f.name;
+  return m;
+}
+function topFrames(doc) {
+  const out = [];
+  for (const page of doc?.document?.children ?? []) {
+    const visit = (n) => {
+      if (n.type === "SECTION") (n.children ?? []).forEach(visit);
+      else if (["FRAME", "COMPONENT", "COMPONENT_SET", "INSTANCE"].includes(n.type)) out.push({ id: n.id, name: n.name, page: page.name, node: n });
+    };
+    (page.children ?? []).forEach(visit);
+  }
+  return out;
+}
+
+// src/core/context.ts
+function emptyContext() {
+  return { instances: /* @__PURE__ */ new Map(), overlays: /* @__PURE__ */ new Map(), variantSets: /* @__PURE__ */ new Map(), definitions: /* @__PURE__ */ new Map() };
+}
+function walk(n, f) {
+  f(n);
+  for (const c of n.children) walk(c, f);
+}
+function contextIds(irs, ctx) {
+  const overlayIds = /* @__PURE__ */ new Set();
+  const setIds = /* @__PURE__ */ new Set();
+  const roots = [...irs, ...ctx ? [...ctx.overlays.values()] : []];
+  for (const r of roots)
+    walk(r, (n) => {
+      for (const a of n.reactions ?? []) if (a.kind === "overlay" && !ctx?.overlays.has(a.targetId)) overlayIds.add(a.targetId);
+      if (n.type === "INSTANCE" && n.component?.setId && !ctx?.variantSets.has(n.component.setId)) setIds.add(n.component.setId);
+    });
+  return { overlayIds: [...overlayIds], setIds: [...setIds] };
+}
+function indexInstances(ctx, roots) {
+  ctx.instances.clear();
+  const seen = /* @__PURE__ */ new Set();
+  for (const r of [...roots, ...ctx.overlays.values()])
+    walk(r, (n) => {
+      if (n.type !== "INSTANCE" || !n.component || seen.has(n.id)) return;
+      seen.add(n.id);
+      const list = ctx.instances.get(n.component.key) ?? [];
+      list.push(n);
+      ctx.instances.set(n.component.key, list);
+    });
+}
+function buildContext(irs, overlays = [], variantSets = /* @__PURE__ */ new Map()) {
+  const ctx = emptyContext();
+  for (const o of overlays) ctx.overlays.set(o.id, o);
+  for (const [k, v] of variantSets) ctx.variantSets.set(k, v);
+  indexInstances(ctx, irs);
+  return ctx;
+}
+function variantsFromJson(set, names = {}) {
+  return (set?.children ?? []).filter((c) => c.type === "COMPONENT").map((c) => {
+    const ir = fromRest({ ...c, componentSetId: set.id, componentSetName: set.name }, names);
+    if (ir.component && !Object.keys(ir.component.variant).length) ir.component.variant = parseVariantName(c.name ?? "");
+    return ir;
+  });
+}
+function contextFromRest(file, irs) {
+  const byId = /* @__PURE__ */ new Map();
+  const index = (n) => {
+    if (!n || typeof n !== "object") return;
+    if (n.id) byId.set(n.id, n);
+    (n.children ?? []).forEach(index);
+  };
+  index(file?.document);
+  const names = file ?? {};
+  const ctx = buildContext(irs);
+  for (let round = 0; round < 5; round++) {
+    const { overlayIds, setIds } = contextIds(irs, ctx);
+    let added = 0;
+    for (const id of overlayIds) {
+      const j = byId.get(id);
+      if (j) {
+        ctx.overlays.set(id, fromRest(j, names));
+        added++;
+      }
+    }
+    for (const id of setIds) {
+      const j = byId.get(id);
+      ctx.variantSets.set(id, j ? variantsFromJson(j, names) : []);
+    }
+    if (!added) break;
+  }
+  indexInstances(ctx, irs);
+  return ctx;
+}
+function contextAssetRoots(ctx) {
+  const roots = [...ctx.overlays.values()];
+  const targets = /* @__PURE__ */ new Set();
+  const all = [...ctx.instances.values()].flat();
+  for (const set of ctx.variantSets.values()) all.push(...set);
+  for (const n of all) for (const r of n.reactions ?? []) if (r.kind === "changeTo") targets.add(r.targetId);
+  for (const set of ctx.variantSets.values()) for (const v of set) if (targets.has(v.id)) roots.push(v);
+  return roots;
+}
+
+// src/core/components.ts
+var sid = (id) => id.slice(id.lastIndexOf(";") + 1);
+var pascal = (s, fallback = "Item") => {
+  let p = s.normalize("NFKD").replace(/[^A-Za-z0-9 _/-]/g, "").split(/[\s_/-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("").slice(0, 32);
+  if (!p) p = fallback;
+  if (/^[0-9]/.test(p)) p = "_" + p;
+  return p;
+};
+function variantLabel(v) {
+  const vals = Object.values(v ?? {}).map((x) => x.trim()).filter(Boolean);
+  return vals.length ? vals.join(", ") : "Default";
+}
+var solidOf = (ps) => {
+  const s = [...ps].reverse().find((p) => p.kind === "solid");
+  return s ? s.color : null;
+};
+function lookOf(n) {
+  const bgRect = descendants(n).find((d) => d.type === "RECTANGLE" && d.width >= n.width - 1 && d.height >= n.height - 1);
+  const bg = n.fills.length || n.strokes.length || !bgRect ? n : bgRect;
+  const t = textDescendants(n)[0];
+  return {
+    fill: solidOf(bg.fills),
+    color: t?.text?.style.color ?? null,
+    border: bg.strokeWeight > 0 ? solidOf(bg.strokes) : null
+  };
+}
+function tintBetween(from, to) {
+  if (!to) return null;
+  const f = from ?? { r: 255, g: 255, b: 255, a: 1 };
+  const lum = (c) => 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+  const lf = lum(f);
+  const lt = lum(to);
+  if (Math.abs(lf - lt) < 2) return null;
+  if (lt < lf) return { r: 0, g: 0, b: 0, a: Math.min(0.6, Math.round((lf - lt) / Math.max(lf, 1) * 1e3) / 1e3) };
+  return { r: 255, g: 255, b: 255, a: Math.min(0.6, Math.round((lt - lf) / Math.max(255 - lf, 1) * 1e3) / 1e3) };
+}
+var STATE_AXIS = /^(state|states|status|interaction|mode|type)$/i;
+var STATE_WORDS = {
+  hover: /^(hover|hovered|hovering|mouse ?over)$/i,
+  pressed: /^(press|pressed|pressing|down|clicked|click|tap|tapped)$/i,
+  disabled: /^(disabled|inactive)$/i,
+  default: /^(default|rest|resting|enabled|normal|idle|base|primary)$/i
+};
+var SELECTED_WORD = /^(selected|active|on|current|true|yes|checked|open|focused)$/i;
+var stateOf = (v) => {
+  for (const k of ["hover", "pressed", "disabled", "default"]) if (STATE_WORDS[k].test(v)) return k;
+  return null;
+};
+function stateAxis(v) {
+  const keys = Object.keys(v);
+  return keys.find((k) => STATE_AXIS.test(k) && stateOf(v[k])) ?? keys.find((k) => stateOf(v[k]) && stateOf(v[k]) !== "default") ?? keys.find((k) => STATE_AXIS.test(k)) ?? null;
+}
+function stateLooksOf(n, ctx) {
+  const c = n.component;
+  if (!c || !Object.keys(c.variant).length) return null;
+  const axis = stateAxis(c.variant);
+  if (!axis) return null;
+  const self = stateOf(c.variant[axis]);
+  if (!self) return null;
+  const pool = [...c.setId ? ctx.variantSets.get(c.setId) ?? [] : [], ...ctx.instances.get(c.key) ?? []];
+  const looks = {};
+  for (const v of pool) {
+    const vv = v.component?.variant;
+    if (!vv || vv[axis] == null) continue;
+    if (Object.keys(c.variant).some((k) => k !== axis && vv[k] !== c.variant[k])) continue;
+    const st = stateOf(vv[axis]);
+    if (st && !looks[st]) looks[st] = v.id === n.id ? lookOf(n) : lookOf(v);
+  }
+  looks[self] = lookOf(n);
+  return Object.keys(looks).length > 1 ? { self, looks } : null;
+}
+var fxString = (s) => `"${s.replace(/"/g, '""')}"`;
+function findSelectionGroups(kids, nameVar) {
+  const out = /* @__PURE__ */ new Map();
+  const byKey = /* @__PURE__ */ new Map();
+  for (const k of kids) {
+    if (k.type !== "INSTANCE" || !k.component || !Object.keys(k.component.variant).length) continue;
+    const l = byKey.get(k.component.key) ?? [];
+    l.push(k);
+    byKey.set(k.component.key, l);
+  }
+  for (const g of byKey.values()) {
+    if (g.length < 2) continue;
+    const axes = new Set(g.flatMap((k) => Object.keys(k.component.variant)));
+    for (const axis of axes) {
+      const vals = g.map((k) => k.component.variant[axis] ?? "");
+      const sel = g.filter((_, i) => SELECTED_WORD.test(vals[i]));
+      if (sel.length !== 1) continue;
+      const others = g.filter((k) => k !== sel[0]);
+      if (new Set(others.map((k) => k.component.variant[axis])).size !== 1) continue;
+      const variable = nameVar();
+      const keys = /* @__PURE__ */ new Set();
+      const keyOf = (k, i) => {
+        const t = textDescendants(k)[0]?.text?.characters.trim().replace(/\s+/g, " ").slice(0, 40);
+        let key = t || `${k.name} ${i + 1}`;
+        if (keys.has(key)) key = `${key} ${i + 1}`;
+        keys.add(key);
+        return key;
+      };
+      const itemKeys = g.map(keyOf);
+      const defaultKey = itemKeys[g.indexOf(sel[0])];
+      g.forEach((k, i) => {
+        out.set(k.id, {
+          variable,
+          key: itemKeys[i],
+          defaultKey,
+          condition: `Coalesce(${variable}, ${fxString(defaultKey)}) = ${fxString(itemKeys[i])}`,
+          selectedNode: sel[0],
+          otherNode: others[0],
+          selectedLook: lookOf(sel[0]),
+          otherLook: lookOf(others[0])
+        });
+      });
+      break;
+    }
+  }
+  return out;
+}
+function selectedRow(items, parentName) {
+  const named = /\b(nav|navigation|tab|tabs|menu|segment|segmented|pill|chip|sidebar|side ?bar)\b/i;
+  const sel = items.map((k) => Object.values(k.component?.variant ?? {}).some((v) => SELECTED_WORD.test(v)));
+  if (sel.filter(Boolean).length === 1) return sel.indexOf(true);
+  if (!named.test(`${parentName} ${items[0].name} ${items[0].component?.name ?? ""}`)) return -1;
+  const fills = items.map((k) => JSON.stringify(lookOf(k).fill));
+  const counts = /* @__PURE__ */ new Map();
+  for (const f of fills) counts.set(f, (counts.get(f) ?? 0) + 1);
+  if (counts.size !== 2) return -1;
+  const once = [...counts].find(([, c]) => c === 1);
+  return once ? fills.indexOf(once[0]) : -1;
+}
 
 // src/core/convert.ts
 var defaultOptions = {
@@ -210,6 +719,13 @@ var CONTROL = {
   checkbox: "Classic/CheckBox@2.1.0",
   datepicker: "Classic/DatePicker@2.5.0"
 };
+var CANVAS_COMPONENT = "CanvasComponent";
+var allNodes = (n) => n.children.flatMap((c) => [c, ...allNodes(c)]);
+var lookFill = (n) => {
+  const f = [...n.fills].reverse().find((p) => p.kind === "solid");
+  return f ? rgba(f.color, n.opacity) : null;
+};
+var OVERLAY_VAR = "locOverlay";
 var num = (v) => {
   const r = Math.round(v * 100) / 100;
   return Object.is(r, -0) ? "0" : String(r);
@@ -219,7 +735,7 @@ function rgba(c, opacity = 1) {
   const a = Math.round(c.a * opacity * 1e3) / 1e3;
   return `RGBA(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)}, ${a})`;
 }
-var fxString = (s) => {
+var fxString2 = (s) => {
   const parts = s.split("\n").map((p) => `"${p.replace(/"/g, '""')}"`);
   return parts.join(" & Char(10) & ");
 };
@@ -254,7 +770,6 @@ var escHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g
 var cssColor = (c, op) => c ? `rgba(${Math.round(c.r)},${Math.round(c.g)},${Math.round(c.b)},${Math.round(c.a * op * 1e3) / 1e3})` : "inherit";
 var GENERIC = /^(frame|group|rectangle|ellipse|vector|line|text|container|component|instance|union|subtract|intersect|exclude|polygon|star|image|auto layout|section)\s*\d*$/i;
 var Converter = class {
-  // data URI -> media file
   constructor(assets, o, usedNames, mediaPool) {
     this.assets = assets;
     this.o = o;
@@ -262,9 +777,20 @@ var Converter = class {
     this.warnings = /* @__PURE__ */ new Set();
     this.stats = {};
     this.media = /* @__PURE__ */ new Map();
+    /** > 0 while drawing a component definition: no nested components, overlays or screen variables there. */
+    this.inDef = 0;
+    /** Actions that run before a layer's own prototype actions (select a tab, switch a variant). */
+    this.extraActions = /* @__PURE__ */ new Map();
+    /** Layers whose "change to" click was turned into a variant switch. */
+    this.changeHandled = /* @__PURE__ */ new Set();
+    this.selection = /* @__PURE__ */ new Map();
+    /** Overlay frame id -> name of its layer on the screen. */
+    this.overlayNames = /* @__PURE__ */ new Map();
+    this.usedDefs = /* @__PURE__ */ new Set();
     this.navTargets = /* @__PURE__ */ new Set();
     this.names = usedNames ?? /* @__PURE__ */ new Set();
     if (mediaPool) this.media = mediaPool;
+    this.ctx = o.context ?? buildContext([]);
   }
   /** Name of the App.Formulas entry bound to a node property, if any. */
   v(n, slot) {
@@ -285,10 +811,24 @@ var Converter = class {
     return m.name;
   }
   onSelect(n) {
-    const parts = [];
+    const parts = [...this.extraActions.get(n.id) ?? []];
     for (const r of n.reactions ?? []) {
       if (r.kind === "back") parts.push("Back()");
-      else if (r.kind === "url") parts.push(`Launch(${fxString(r.url)})`);
+      else if (r.kind === "overlay") {
+        const ov = this.ctx.overlays.get(r.targetId);
+        if (!ov || this.inDef) {
+          this.warn(`"${n.name}": its prototype opens an overlay${r.targetName ? ` ("${r.targetName}")` : ""} that was not found; add the popup in Power Apps.`);
+          continue;
+        }
+        parts.push(`UpdateContext({${OVERLAY_VAR}: ${fxString2(this.overlayName(r.targetId))}})`);
+      } else if (r.kind === "close") {
+        if (this.inDef) continue;
+        parts.push(`UpdateContext({${OVERLAY_VAR}: ""})`);
+      } else if (r.kind === "changeTo") {
+        if (!this.changeHandled.has(n.id) && !this.selection.has(n.id))
+          this.warn(`"${n.name}": its click switches the component to another variant; that only converts when the variant is in the converted frames or its component set.`);
+      } else if (r.kind === "scrollTo") this.warn(`"${n.name}": "scroll to" prototype links are not converted.`);
+      else if (r.kind === "url") parts.push(`Launch(${fxString2(r.url)})`);
       else if (r.kind === "navigate") {
         if (!r.targetName && !this.o.screenNames?.has(r.targetId)) {
           this.warn(`"${n.name}": its prototype link points at a frame that was not found; the click does nothing.`);
@@ -297,7 +837,7 @@ var Converter = class {
         const target = this.o.screenNames?.get(r.targetId) ?? screenNameFor(r.targetName ?? "");
         parts.push(`Navigate(${target}, ScreenTransition.None)`);
         this.navTargets.add(target);
-      } else this.warn(`"${n.name}": prototype overlays are not converted; add the popup logic in Power Apps.`);
+      }
     }
     return parts.length ? parts.join("; ") : null;
   }
@@ -312,9 +852,9 @@ var Converter = class {
     if (n && (GENERIC.test(n.name.trim()) || n.name.trim() === "")) {
       base = n.type === "TEXT" && n.text ? n.text.characters.split(/\s+/).slice(0, 3).join(" ") : fallback;
     }
-    let pascal2 = base.normalize("NFKD").replace(/[^A-Za-z0-9 _/-]/g, "").split(/[\s_/-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("").slice(0, 32);
-    if (/^[0-9]/.test(pascal2)) pascal2 = "_" + pascal2;
-    let name = prefix + (pascal2 || "Item");
+    let pascal3 = base.normalize("NFKD").replace(/[^A-Za-z0-9 _/-]/g, "").split(/[\s_/-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("").slice(0, 32);
+    if (/^[0-9]/.test(pascal3)) pascal3 = "_" + pascal3;
+    let name = prefix + (pascal3 || "Item");
     if (this.names.has(name.toLowerCase())) {
       let i = 2;
       while (this.names.has(`${name}${i}`.toLowerCase())) i++;
@@ -325,6 +865,7 @@ var Converter = class {
   }
   // ----- entry point -----
   convertFrame(root) {
+    if (!this.o.context) this.ctx = buildContext([root]);
     const kind = this.o.output;
     const op = root.opacity;
     let name;
@@ -350,6 +891,18 @@ var Converter = class {
       name = c.name;
       controls = [c];
     }
+    const overlays = this.overlayLayers(root);
+    if (overlays.length) {
+      screenProps.OnVisible = `UpdateContext({${OVERLAY_VAR}: ""})`;
+      if (kind === "screen") controls.push(...overlays);
+      else {
+        const c = controls[0];
+        const w = this.wrap({ ...root, name: root.name + " with popups" }, { kind: "root" }, [this.reposition(c), ...overlays]);
+        w.props.Width = c.props.Width === "Parent.Width" ? "Parent.Width" : num(root.width);
+        w.props.Height = c.props.Height === "Parent.Height" ? "Parent.Height" : num(root.height);
+        controls = [w];
+      }
+    }
     return {
       kind,
       name,
@@ -359,15 +912,377 @@ var Converter = class {
       controls,
       warnings: [...this.warnings, ...[...this.navTargets].filter((t) => t !== name && ![...this.o.screenNames?.values() ?? []].includes(t)).map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`)],
       stats: this.stats,
-      media: [...this.media.values()]
+      media: [...this.media.values()],
+      components: [...this.usedDefs].map((k) => this.ctx.definitions.get(k).def)
     };
+  }
+  // ----- prototype overlays -----
+  /** Name of an overlay's layer, which is also the value OVERLAY_VAR takes while it is open. */
+  overlayName(id) {
+    let n = this.overlayNames.get(id);
+    if (!n) {
+      n = this.makeName("ovl", this.ctx.overlays.get(id) ?? null, "Popup");
+      this.overlayNames.set(id, n);
+    }
+    return n;
+  }
+  /** One full-screen layer per overlay the screen opens: backdrop, then the overlay frame where Figma puts it. */
+  overlayLayers(root) {
+    const out = [];
+    const done = /* @__PURE__ */ new Set();
+    for (; ; ) {
+      const next = [...this.overlayNames.keys()].find((id) => !done.has(id));
+      if (!next) break;
+      done.add(next);
+      const ov = this.ctx.overlays.get(next);
+      const s = ov.overlay ?? { position: "CENTER", background: null, closeOnOutside: false };
+      const name = this.overlayNames.get(next);
+      this.count("overlay");
+      const close = `UpdateContext({${OVERLAY_VAR}: ""})`;
+      const backdrop = {
+        name: this.makeName("btn", null, name.replace(/^ovl/, "") + "Backdrop"),
+        control: CONTROL.button,
+        props: {
+          X: "0",
+          Y: "0",
+          Width: "Parent.Width",
+          Height: "Parent.Height",
+          Text: '""',
+          Fill: rgba(s.background),
+          HoverFill: "Self.Fill",
+          PressedFill: "Self.Fill",
+          BorderStyle: "BorderStyle.None",
+          BorderThickness: "0",
+          FocusedBorderThickness: "0",
+          RadiusTopLeft: "0",
+          RadiusTopRight: "0",
+          RadiusBottomLeft: "0",
+          RadiusBottomRight: "0",
+          ...s.closeOnOutside ? { OnSelect: close } : {}
+        },
+        children: []
+      };
+      const content = this.node({ ...ov, x: 0, y: 0, reactions: [], visible: true, child: { grow: 0, stretch: false, absolute: false } }, { kind: "manual", x: 0, y: 0 }, 1, /* @__PURE__ */ new Map());
+      const layers = [backdrop];
+      if (content) {
+        const W = num(ov.width);
+        const H = num(ov.height);
+        const pos = s.position;
+        const fullW = ov.width >= root.width - 1;
+        const fullH = ov.height >= root.height - 1;
+        content.props.Width = fullW ? "Parent.Width" : W;
+        content.props.Height = fullH ? "Parent.Height" : H;
+        content.props.X = fullW || /LEFT$/.test(pos) ? "0" : /RIGHT$/.test(pos) ? `Parent.Width - ${W}` : `(Parent.Width - ${W}) / 2`;
+        content.props.Y = fullH || /^TOP/.test(pos) ? "0" : /^BOTTOM/.test(pos) ? `Parent.Height - ${H}` : `(Parent.Height - ${H}) / 2`;
+        if (pos === "MANUAL") this.warn(`"${ov.name}": overlays placed relative to the clicked layer open centered.`);
+        layers.push(content);
+      }
+      out.push({
+        name,
+        control: CONTROL.container,
+        variant: "ManualLayout",
+        props: {
+          X: "0",
+          Y: "0",
+          Width: "Parent.Width",
+          Height: "Parent.Height",
+          Visible: `${OVERLAY_VAR} = ${fxString2(name)}`,
+          Fill: "RGBA(0, 0, 0, 0)",
+          BorderThickness: "0",
+          BorderStyle: "BorderStyle.None",
+          DropShadow: "DropShadow.None",
+          RadiusTopLeft: "0",
+          RadiusTopRight: "0",
+          RadiusBottomLeft: "0",
+          RadiusBottomRight: "0"
+        },
+        children: layers
+      });
+    }
+    return out;
+  }
+  // ----- selected items and interaction states -----
+  /** Tabs and nav items: the look follows a screen variable that each item's click sets. */
+  applySelection(n, c) {
+    const g = this.selection.get(n.id);
+    if (!g) return;
+    this.count("selectable");
+    const pick = (a, b) => a || b ? `If(${g.condition}, ${rgba(a)}, ${rgba(b)})` : null;
+    if (c.control === CANVAS_COMPONENT) {
+      c.props.Variant = `If(${g.condition}, ${fxString2(variantLabel(g.selectedNode.component?.variant))}, ${fxString2(variantLabel(g.otherNode.component?.variant))})`;
+      return;
+    }
+    const target = c.control === CONTROL.button ? c : c.control === CONTROL.container && c.children[0]?.control === CONTROL.container && c.name.startsWith("grp") ? c.children[0] : c;
+    const fill = pick(g.selectedLook.fill, g.otherLook.fill);
+    if (fill) target.props.Fill = fill;
+    if (target.props.BorderColor && (g.selectedLook.border || g.otherLook.border)) target.props.BorderColor = pick(g.selectedLook.border, g.otherLook.border);
+    if (target.control === CONTROL.button) {
+      const col2 = pick(g.selectedLook.color, g.otherLook.color);
+      if (col2) target.props.Color = col2;
+      target.props.HoverFill = `ColorFade(Self.Fill, -10%)`;
+    } else if (g.selectedLook.color && g.otherLook.color && JSON.stringify(g.selectedLook.color) !== JSON.stringify(g.otherLook.color)) {
+      const walk2 = (x) => {
+        if (x.control === CONTROL.label && x.props.Color === rgba(lookOf(n).color)) x.props.Color = pick(g.selectedLook.color, g.otherLook.color);
+        x.children.forEach(walk2);
+      };
+      walk2(target);
+    }
+  }
+  /** Hover, pressed and disabled looks from the component set's State variants. */
+  applyStates(n, c) {
+    if (this.selection.has(n.id)) return;
+    const st = stateLooksOf(n, this.ctx);
+    if (!st) return;
+    const L = st.looks;
+    const base = L.default ?? L[st.self];
+    if (c.control === CONTROL.button && c.props.Text !== '""') {
+      this.count("states");
+      const set = (prefix, look) => {
+        if (!look) return;
+        if (look.fill) c.props[prefix + "Fill"] = rgba(look.fill);
+        if (look.color) c.props[prefix + "Color"] = rgba(look.color);
+        if (look.border && c.props.BorderThickness !== "0") c.props[prefix + "BorderColor"] = rgba(look.border);
+      };
+      if (st.self !== "default" && L.default) {
+        if (L.default.fill) c.props.Fill = rgba(L.default.fill);
+        if (L.default.color) c.props.Color = rgba(L.default.color);
+        if (L.default.border && c.props.BorderThickness !== "0") c.props.BorderColor = rgba(L.default.border);
+      }
+      set("Hover", L.hover);
+      set("Pressed", L.pressed);
+      set("Disabled", L.disabled);
+      if (st.self === "disabled") c.props.DisplayMode = "DisplayMode.Disabled";
+      return;
+    }
+    if (c.control === CONTROL.button) {
+      this.count("states");
+      const hover = tintBetween(base.fill, L.hover?.fill ?? null);
+      const pressed = tintBetween(base.fill, L.pressed?.fill ?? null);
+      if (hover) c.props.HoverFill = rgba(hover);
+      if (pressed) c.props.PressedFill = rgba(pressed);
+      if (st.self === "disabled") c.props.DisplayMode = "DisplayMode.Disabled";
+    }
+  }
+  // ----- canvas components -----
+  /** Whether an instance becomes a Power Apps component instance (rather than plain controls). */
+  qualifies(n) {
+    if ((this.o.components ?? "auto") === "off" || this.o.output !== "screen" || this.inDef) return false;
+    if (n.type !== "INSTANCE" || !n.component) return false;
+    if (descendants(n).some((d) => d.reactions?.length)) return false;
+    const uses = this.ctx.instances.get(n.component.key)?.length ?? 1;
+    return uses >= 2 || this.selection.has(n.id) || (n.reactions ?? []).some((r) => r.kind === "changeTo");
+  }
+  componentInstance(n, place) {
+    const e = this.definitionFor(n);
+    this.usedDefs.add(n.component.key);
+    this.count("component");
+    const p = {};
+    this.place(p, n, place);
+    const label2 = variantLabel(n.component.variant);
+    if (e.variants.size > 1 && label2 !== e.defaultLabel) p.Variant = fxString2(label2);
+    for (const f of e.fields) {
+      const v = f.values.get(n.id);
+      if (v != null && v !== f.default) p[f.name] = v;
+    }
+    const name = this.uniqueName(e.def.name.replace(/^cmp/, "") + "_1", (b, i) => `${b.replace(/_1$/, "")}_${i}`);
+    if (e.transitions.size && e.transitions.has(label2) && (n.reactions ?? []).some((r) => r.kind === "changeTo")) {
+      const v = this.makeName("loc", n, "Variant") + "Variant";
+      const cur = `Coalesce(${v}, ${fxString2(label2)})`;
+      p.Variant = cur;
+      const sw = [...e.transitions].map(([a, b]) => `${fxString2(a)}, ${fxString2(b)}`).join(", ");
+      this.extraActions.set(n.id, [...this.extraActions.get(n.id) ?? [], `UpdateContext({${v}: Switch(${cur}, ${sw}, ${cur})})`]);
+      this.changeHandled.add(n.id);
+      const sizes = [...e.variants].filter(([l]) => l === label2 || [...e.transitions.values()].includes(l));
+      if (new Set(sizes.map(([, s]) => s.height)).size > 1 && place.kind !== "root")
+        p.Height = `Switch(${cur}, ${sizes.map(([l, s]) => `${fxString2(l)}, ${num(s.height)}`).join(", ")}, ${p.Height})`;
+    }
+    return { name, control: CANVAS_COMPONENT, componentName: e.def.name, props: p, children: [] };
+  }
+  uniqueName(base, next) {
+    let name = base;
+    for (let i = 2; this.names.has(name.toLowerCase()); i++) name = next(base, i);
+    this.names.add(name.toLowerCase());
+    return name;
+  }
+  /** Builds (once per app) the component definition for an instance's component. */
+  definitionFor(n) {
+    const comp = n.component;
+    const have = this.ctx.definitions.get(comp.key);
+    if (have) return have;
+    const insts = this.ctx.instances.get(comp.key) ?? [n];
+    if (!insts.includes(n)) insts.push(n);
+    const defName = this.uniqueName("cmp" + pascal(comp.name, "Component"), (b, i) => b + i);
+    const bases = /* @__PURE__ */ new Map();
+    const of = /* @__PURE__ */ new Map();
+    for (const i of [n, ...insts.filter((x) => x !== n)]) {
+      const l = variantLabel(i.component.variant);
+      if (!bases.has(l)) bases.set(l, i);
+      of.set(l, [...of.get(l) ?? [], i]);
+    }
+    const lib = comp.setId ? this.ctx.variantSets.get(comp.setId) ?? [] : [];
+    const transitions = /* @__PURE__ */ new Map();
+    const labelOfId = (id) => {
+      const v = lib.find((x) => x.id === id) ?? insts.find((x) => x.component?.id === id);
+      return v ? variantLabel(v.component?.variant) : null;
+    };
+    for (let round = 0; round < 8; round++) {
+      let added = false;
+      for (const [l, b] of [...bases]) {
+        const r = (b.reactions ?? []).find((x) => x.kind === "changeTo");
+        if (!r || transitions.has(l)) continue;
+        const to = labelOfId(r.targetId);
+        if (!to) continue;
+        transitions.set(l, to);
+        if (!bases.has(to)) {
+          const v = lib.find((x) => x.id === r.targetId);
+          if (v && this.hasAssets(v)) {
+            bases.set(to, v);
+            added = true;
+          }
+        }
+      }
+      if (!added) break;
+    }
+    for (const [a, b] of [...transitions]) if (!bases.has(b) || !bases.has(a)) transitions.delete(a);
+    const fields = /* @__PURE__ */ new Map();
+    const bind = /* @__PURE__ */ new Map();
+    const usedProp = /* @__PURE__ */ new Set(["variant", "width", "height", "fill", "x", "y", "visible"]);
+    const field = (key, kind, want, dflt) => {
+      let f = fields.get(key);
+      if (!f) {
+        let nm = pascal(want, "Value");
+        for (let i = 2; usedProp.has(nm.toLowerCase()); i++) nm = pascal(want, "Value") + i;
+        usedProp.add(nm.toLowerCase());
+        f = { name: nm, kind, default: dflt, values: /* @__PURE__ */ new Map() };
+        fields.set(key, f);
+      }
+      return f;
+    };
+    const differs = /* @__PURE__ */ new Set();
+    for (const [l, b] of bases) {
+      const group = of.get(l) ?? [];
+      const maps = group.map((i) => {
+        const m = /* @__PURE__ */ new Map();
+        for (const d of [i, ...allNodes(i)]) m.set(sid(d.id), d);
+        return { i, m };
+      });
+      const vk0 = bases.size > 1 ? l + "|" : "";
+      const visit = (d, isRoot) => {
+        const twin = (i) => i.m.get(sid(d.id));
+        const label2 = GENERIC.test(d.name.trim()) ? "" : d.name;
+        if (d.type === "TEXT" && d.text) {
+          const key = d.propRefs?.characters ? "p:" + d.propRefs.characters : "t:" + (label2 || sid(d.id));
+          const f = field(key, "text", d.propRefs?.characters ?? (label2 || "Text"), fxString2(applyCase(d.text.characters, d.text.style.textCase)));
+          if (d.propRefs?.characters) differs.add(key);
+          for (const x of maps) {
+            const t = twin(x);
+            if (!t?.text) continue;
+            const v = fxString2(applyCase(t.text.characters, t.text.style.textCase));
+            f.values.set(x.i.id, v);
+            if (v !== f.default) differs.add(key);
+          }
+          bind.set(d.id, `${defName}.${f.name}`);
+          const ck = vk0 + "c:" + (label2 || sid(d.id));
+          const cf = field(ck, "color", (label2 || "Text") + " color", rgba(d.text.style.color));
+          for (const x of maps) {
+            const t = twin(x);
+            if (!t?.text) continue;
+            const v = rgba(t.text.style.color, t.opacity);
+            cf.values.set(x.i.id, v);
+            if (v !== cf.default) differs.add(ck);
+          }
+          bind.set(d.id + "#color", `${defName}.${cf.name}`);
+        } else if (!isRoot && classify({ ...d, visible: true }, this.o) === "vector") {
+          const src = this.assets.nodes.get(d.id);
+          const key = vk0 + "i:" + (label2 || sid(d.id));
+          const f = field(key, "image", (label2 || "Icon") + " image", src ? this.img(src, d.name) : "SampleImage");
+          for (const x of maps) {
+            const t = twin(x);
+            const a = t && this.assets.nodes.get(t.id);
+            if (!a) continue;
+            const v = this.img(a, t.name);
+            f.values.set(x.i.id, v);
+            if (v !== f.default) differs.add(key);
+          }
+          bind.set(d.id, `${defName}.${f.name}`);
+        } else if (!isRoot || d.fills.length) {
+          const fill = lookFill(d);
+          if (fill !== null) {
+            const key = vk0 + "f:" + (isRoot ? "@root" : label2 || sid(d.id));
+            const f = field(key, "fill", isRoot ? "Background" : (label2 || "Shape") + " fill", fill);
+            for (const x of maps) {
+              const t = twin(x);
+              const v = t ? lookFill(t) : null;
+              if (v === null) continue;
+              f.values.set(x.i.id, v);
+              if (v !== f.default) differs.add(key);
+            }
+            bind.set(d.id + "#fill", `${defName}.${f.name}`);
+          }
+        }
+        if (!isRoot) {
+          const vk = d.propRefs?.visible ? "b:" + d.propRefs.visible : vk0 + "v:" + (label2 || sid(d.id));
+          const f = field(vk, "bool", d.propRefs?.visible ?? "Show " + (label2 || "Layer"), d.visible ? "true" : "false");
+          if (d.propRefs?.visible) differs.add(vk);
+          for (const x of maps) {
+            const t = twin(x);
+            const v = t ? t.visible ? "true" : "false" : "false";
+            f.values.set(x.i.id, v);
+            if (v !== f.default) differs.add(vk);
+          }
+          bind.set(d.id + "#visible", `${defName}.${f.name}`);
+        }
+        if (classify({ ...d, visible: true }, this.o) !== "vector" || isRoot) d.children.forEach((c) => visit(c, false));
+      };
+      visit(b, true);
+    }
+    const keep = [...fields].filter(([k]) => differs.has(k)).map(([, f]) => f);
+    for (const [k, v] of [...bind]) if (!keep.some((f) => v === `${defName}.${f.name}`)) bind.delete(k);
+    this.inDef++;
+    const children = [];
+    const defaultLabel = variantLabel(n.component.variant) && bases.has(variantLabel(insts[0].component.variant)) ? variantLabel(insts[0].component.variant) : [...bases.keys()][0];
+    const variants = /* @__PURE__ */ new Map();
+    for (const [l, b] of bases) {
+      variants.set(l, { width: b.width, height: b.height });
+      const root = { ...b, x: 0, y: 0, reactions: [], opacity: 1, visible: true, child: { grow: 0, stretch: false, absolute: false } };
+      const c = this.container(root, { kind: "manual", x: 0, y: 0 }, 1, bind);
+      Object.assign(c.props, { X: "0", Y: "0", Width: "Parent.Width", Height: "Parent.Height" });
+      if (bases.size > 1) c.props.Visible = `${defName}.Variant = ${fxString2(l)}`;
+      children.push(c);
+    }
+    this.inDef--;
+    const first = bases.get(defaultLabel);
+    const customProps = [];
+    if (bases.size > 1)
+      customProps.push({ name: "Variant", dataType: "Text", default: fxString2(defaultLabel), description: `Which variant shows: ${[...bases.keys()].join(" | ")}` });
+    const TYPE = { text: "Text", bool: "Boolean", image: "Image", fill: "Color", color: "Color" };
+    for (const f of keep) customProps.push({ name: f.name, dataType: TYPE[f.kind], default: f.default });
+    const def = {
+      name: defName,
+      description: `From the Figma component "${comp.name}".`,
+      width: first.width,
+      height: first.height,
+      customProps,
+      props: { Width: num(first.width), Height: num(first.height), Fill: "RGBA(0, 0, 0, 0)" },
+      children
+    };
+    const entry = { def, fields: keep, variants, defaultLabel, transitions };
+    this.ctx.definitions.set(comp.key, entry);
+    this.names.add(defName.toLowerCase());
+    return entry;
+  }
+  /** Whether a library variant's icons and pictures were exported (else drawing it would show placeholders). */
+  hasAssets(v) {
+    return allNodes(v).every((d) => classify({ ...d, visible: true }, this.o) !== "vector" || this.assets.nodes.has(d.id) || !d.visible);
   }
   // ----- generic node dispatch -----
   node(n, place, op, bind) {
     const c = this.nodeInner(n, place, op, bind);
     if (!c) return c;
-    const vis = this.v(n, "visible");
+    const vis = bind.get(n.id + "#visible") ?? this.v(n, "visible");
     if (vis) c.props.Visible = vis;
+    this.applySelection(n, c);
+    this.applyStates(n, c);
     const action = this.onSelect(n);
     if (!action) return c;
     const SELECTABLE = [CONTROL.button, CONTROL.label, CONTROL.image, CONTROL.rect];
@@ -383,9 +1298,12 @@ var Converter = class {
     if (c.control !== CONTROL.input) {
       const overlay = this.overlayButton(n, c);
       overlay.props.OnSelect = action;
+      this.applyStates(n, overlay);
       const vis2 = c.props.Visible;
+      const switchedHeight = c.props.Height?.startsWith("Switch(") ? c.props.Height : null;
       const w = this.wrap(n, place, [this.reposition(c), overlay]);
       if (vis2) w.props.Visible = vis2;
+      if (switchedHeight) w.props.Height = switchedHeight;
       return w;
     }
     this.warn(`"${n.name}": a click action on this kind of control was not added.`);
@@ -394,6 +1312,8 @@ var Converter = class {
   nodeInner(n, place, op, bind) {
     const role = classify(n, this.o);
     const eff = op * n.opacity;
+    const switches = (n.reactions ?? []).some((r) => r.kind === "changeTo");
+    if ((role === "container" || role === "button" && switches) && bind.size === 0 && this.qualifies(n)) return this.componentInstance(n, place);
     switch (role) {
       case "skip":
         return null;
@@ -423,7 +1343,12 @@ var Converter = class {
     }
   }
   children(n, layout, op, bind) {
-    const kids = n.children.filter((c) => this.o.includeHidden || c.visible);
+    const kids = n.children.filter((c) => this.o.includeHidden || c.visible || bind.has(c.id + "#visible")).map((c) => c.visible ? c : { ...c, visible: true });
+    if (!this.inDef && bind.size === 0)
+      for (const [id, g] of findSelectionGroups(kids, () => this.makeName("locSel", n, "Group"))) {
+        this.selection.set(id, g);
+        this.extraActions.set(id, [`UpdateContext({${g.variable}: ${fxString2(g.key)}})`]);
+      }
     const out = [];
     const run = layout && this.o.detectGalleries && bind.size === 0 ? findRepeatRun(n, this.o) : null;
     for (let i = 0; i < kids.length; i++) {
@@ -558,7 +1483,7 @@ var Converter = class {
     if (famVar) p.Font = famVar;
     else if (KNOWN_FONTS[fam]) p.Font = KNOWN_FONTS[fam];
     else {
-      p.Font = fxString(s.fontFamily);
+      p.Font = fxString2(s.fontFamily);
       this.warn(`Font "${s.fontFamily}" is not built into Power Apps; it shows only where the font is installed.`);
     }
     p.FontWeight = fontWeight(s.fontWeight);
@@ -582,8 +1507,10 @@ var Converter = class {
     const t = n.text;
     const p = {};
     this.place(p, n, place);
-    p.Text = bind.get(n.id) ?? this.v(n, "characters") ?? fxString(applyCase(t.characters, t.style.textCase));
+    p.Text = bind.get(n.id) ?? this.v(n, "characters") ?? fxString2(applyCase(t.characters, t.style.textCase));
     this.textProps(p, t.style, op, n);
+    const boundColor = bind.get(n.id + "#color");
+    if (boundColor) p.Color = boundColor;
     p.Align = { LEFT: "Align.Left", CENTER: "Align.Center", RIGHT: "Align.Right", JUSTIFIED: "Align.Justify" }[t.alignH];
     p.VerticalAlign = { TOP: "VerticalAlign.Top", CENTER: "VerticalAlign.Middle", BOTTOM: "VerticalAlign.Bottom" }[t.alignV];
     if (t.style.lineHeightPx) p.LineHeight = num(t.style.lineHeightPx / t.style.fontSize);
@@ -790,7 +1717,7 @@ var Converter = class {
     const s = t.text.style;
     const p = {};
     this.place(p, n, place);
-    p.Text = bind.get(t.id) ?? this.v(t, "characters") ?? fxString(applyCase(t.text.characters, s.textCase));
+    p.Text = bind.get(t.id) ?? this.v(t, "characters") ?? fxString2(applyCase(t.text.characters, s.textCase));
     this.textProps(p, s, op, t);
     const bgRect = descendants(n).find((d) => d.type === "RECTANGLE" && d.width >= n.width - 1 && d.height >= n.height - 1);
     const bgNode = n.fills.length || !bgRect ? n : { ...n, fills: bgRect.fills, strokes: bgRect.strokes, strokeWeight: bgRect.strokeWeight, radii: bgRect.radii };
@@ -856,7 +1783,7 @@ var Converter = class {
     p.HoverBorderColor = "Self.BorderColor";
     p.Default = '""';
     if (t) {
-      p.HintText = bind.get(t.id) ?? this.v(t, "characters") ?? fxString(t.text.characters);
+      p.HintText = bind.get(t.id) ?? this.v(t, "characters") ?? fxString2(t.text.characters);
       this.textProps(p, t.text.style, op, t);
       p.Color = `ColorFade(${rgba(t.text.style.color, op)}, -55%)`;
       p.PaddingLeft = num(this.offsetIn(n, t).x);
@@ -884,7 +1811,7 @@ var Converter = class {
     const fill = this.solidFill(n, op);
     if (role === "dropdown") {
       const txt = t ? t.text.characters : "Option 1";
-      p.Items = `[${fxString(txt)}]`;
+      p.Items = `[${fxString2(txt)}]`;
       if (fill) p.Fill = fill;
       this.border(p, n, op);
       return { name: this.makeName("drp", n, "Dropdown"), control: CONTROL.dropdown, props: p, children: [] };
@@ -895,7 +1822,7 @@ var Converter = class {
       return { name: this.makeName("dte", n, "DatePicker"), control: CONTROL.datepicker, props: p, children: [] };
     }
     if (role === "checkbox") {
-      p.Text = t ? bind.get(t.id) ?? fxString(t.text.characters) : '""';
+      p.Text = t ? bind.get(t.id) ?? fxString2(t.text.characters) : '""';
       this.zeroPadding(p);
       return { name: this.makeName("chk", n, "Checkbox"), control: CONTROL.checkbox, props: p, children: [] };
     }
@@ -940,11 +1867,46 @@ var Converter = class {
     });
     const bind = /* @__PURE__ */ new Map();
     for (const f of fields) bind.set(tFlat[f.idx].id + (f.kind === "fill" ? "#fill" : ""), `ThisItem.${f.name}`);
+    const selIdx = selectedRow(items, parent.name);
+    for (const it of items) {
+      this.selection.delete(it.id);
+      this.extraActions.delete(it.id);
+    }
+    if (selIdx >= 0) {
+      this.count("selectable");
+      const other = selIdx === 0 ? 1 : 0;
+      const variable = this.makeName("locSel", parent, "List");
+      let keyField = fields.find((f) => f.kind === "text" && new Set(per.map((r) => r[f.idx]?.text?.characters)).size === items.length);
+      if (!keyField) {
+        keyField = { name: "Key", kind: "text", idx: -1 };
+        fields.push(keyField);
+      }
+      const keyOf = (row) => keyField.idx < 0 ? String(row + 1) : applyCase(per[row][keyField.idx].text.characters, per[row][keyField.idx].text.style.textCase);
+      const cond = `Coalesce(${variable}, ${fxString2(keyOf(selIdx))}) = ThisItem.${keyField.name}`;
+      tFlat.forEach((node, idx) => {
+        const a = per[selIdx][idx];
+        const b = per[other][idx];
+        if (!a || !b) return;
+        if (node.type === "TEXT") {
+          const ca = rgba(a.text.style.color, op), cb = rgba(b.text.style.color, op);
+          if (ca !== cb) bind.set(node.id + "#color", `If(${cond}, ${ca}, ${cb})`);
+        } else if (classify(node, this.o) !== "vector") {
+          const fa = this.solidFill(a, op) ?? "RGBA(0, 0, 0, 0)", fb = this.solidFill(b, op) ?? "RGBA(0, 0, 0, 0)";
+          if (fa !== fb) {
+            bind.set(node.id + "#fill", `If(${cond}, ${fa}, ${fb})`);
+            const i = fields.findIndex((f) => f.kind === "fill" && f.idx === idx);
+            if (i >= 0) fields.splice(i, 1);
+          }
+        }
+      });
+      this.extraActions.set(template.id, [`UpdateContext({${variable}: ThisItem.${keyField.name}})`]);
+    }
     if (bind.size === 0) bind.set("__gallery__", "true");
-    const rows = per.map((f) => {
+    const rows = per.map((f, row) => {
       const cols = fields.map((fd) => {
+        if (fd.idx < 0) return `${fd.name}: ${fxString2(String(row + 1))}`;
         const node = f[fd.idx];
-        const v = fd.kind === "text" ? fxString(applyCase(node.text.characters, node.text.style.textCase)) : fd.kind === "fill" ? this.solidFill(node, op) ?? "RGBA(0, 0, 0, 0)" : this.img(this.assets.nodes.get(node.id) ?? "", node.name);
+        const v = fd.kind === "text" ? fxString2(applyCase(node.text.characters, node.text.style.textCase)) : fd.kind === "fill" ? this.solidFill(node, op) ?? "RGBA(0, 0, 0, 0)" : this.img(this.assets.nodes.get(node.id) ?? "", node.name);
         return `${fd.name}: ${v}`;
       });
       return `{${cols.length ? " " + cols.join(", ") + " " : " Index: 0 "}}`;
@@ -1003,7 +1965,7 @@ function toggleIsOn(n) {
     if (/^(off|false|no|unchecked|unselected|inactive|disabled|default)$/i.test(m[1])) return false;
   }
   let best = null;
-  const walk = (k, ox, oy) => {
+  const walk2 = (k, ox, oy) => {
     for (const c of k.children) {
       const x = ox + c.x;
       const round = c.type === "ELLIPSE" || c.radii.some((r) => r >= Math.min(c.width, c.height) / 2 - 1);
@@ -1011,10 +1973,10 @@ function toggleIsOn(n) {
         const area = c.width * c.height;
         if (!best || area < best.area) best = { cx: x + c.width / 2, area };
       }
-      walk(c, x, oy + c.y);
+      walk2(c, x, oy + c.y);
     }
   };
-  walk(n, 0, 0);
+  walk2(n, 0, 0);
   return best !== null && best.cx > n.width / 2;
 }
 function slackForHugText(kids, i, layout) {
@@ -1069,7 +2031,9 @@ function controlYaml(c, indent) {
   const inner = indent + 4;
   out += `${pad(inner)}Control: ${c.control}
 `;
-  if (c.variant) out += `${pad(inner)}Variant: ${c.variant}
+  if (c.componentName) out += `${pad(inner)}ComponentName: ${c.componentName}
+`;
+  else if (c.variant) out += `${pad(inner)}Variant: ${c.variant}
 `;
   out += props(c.props, inner);
   if (c.children.length) {
@@ -1079,6 +2043,46 @@ function controlYaml(c, indent) {
   }
   return out;
 }
+var yamlString = (s) => JSON.stringify(s);
+function componentDefYaml(d, indent = 2) {
+  const i = indent;
+  let out = `${pad(i)}${d.name}:
+`;
+  out += `${pad(i + 2)}DefinitionType: CanvasComponent
+`;
+  out += `${pad(i + 2)}Description: ${yamlString(d.description)}
+`;
+  out += `${pad(i + 2)}AccessAppScope: true
+`;
+  if (d.customProps.length) {
+    out += `${pad(i + 2)}CustomProperties:
+`;
+    for (const p of d.customProps) {
+      out += `${pad(i + 4)}${p.name}:
+`;
+      out += `${pad(i + 6)}PropertyKind: Input
+`;
+      if (p.description) out += `${pad(i + 6)}Description: ${yamlString(p.description)}
+`;
+      out += `${pad(i + 6)}DataType: ${p.dataType}
+`;
+      out += formula("Default", p.default, i + 6);
+    }
+  }
+  out += props(d.props, i + 2);
+  if (d.children.length) {
+    out += `${pad(i + 2)}Children:
+`;
+    for (const c of d.children) out += controlYaml(c, i + 4);
+  }
+  return out;
+}
+function componentsYaml(results) {
+  const seen = /* @__PURE__ */ new Map();
+  for (const r of results) for (const d of r.components ?? []) seen.set(d.name, d);
+  if (!seen.size) return "";
+  return "ComponentDefinitions:\n" + [...seen.values()].map((d) => componentDefYaml(d)).join("");
+}
 var header = (r) => `# Generated from Figma by figma-to-powerapps. Design size ${Math.round(r.width)} x ${Math.round(r.height)}.
 `;
 function toYaml(r, withHeader = true) {
@@ -1087,6 +2091,7 @@ function toYaml(r, withHeader = true) {
     for (const c of r.controls) out += controlYaml(c, 0);
     return out;
   }
+  out += componentsYaml([r]);
   out += `Screens:
   ${r.name}:
 `;
@@ -1099,7 +2104,7 @@ function toYaml(r, withHeader = true) {
   return out;
 }
 function screensYaml(results) {
-  let out = "Screens:\n";
+  let out = componentsYaml(results) + "Screens:\n";
   for (const r of results) {
     out += `  ${r.name}:
 ` + props(r.screenProps, 4);
@@ -1112,254 +2117,11 @@ function screensYaml(results) {
   return out;
 }
 
-// src/core/rest.ts
-var aliasId = (x) => {
-  if (!x) return void 0;
-  if (Array.isArray(x)) return aliasId(x[0]);
-  return typeof x.id === "string" ? x.id : void 0;
-};
-function boundVars(n) {
-  const b = n.boundVariables ?? {};
-  const out = {};
-  const set = (slot, v) => {
-    const id = aliasId(v);
-    if (id) out[slot] = id;
-  };
-  const visibleTop = (list) => {
-    const vis = (list ?? []).filter((p) => p.visible !== false);
-    return vis[vis.length - 1];
-  };
-  const fill = visibleTop(n.fills);
-  const stroke = visibleTop(n.strokes);
-  set(n.type === "TEXT" ? "textColor" : "fill", fill?.boundVariables?.color);
-  set("stroke", stroke?.boundVariables?.color);
-  set("strokeWeight", b.strokeWeight ?? b.strokeTopWeight);
-  set("gap", b.itemSpacing);
-  set("paddingTop", b.paddingTop);
-  set("paddingRight", b.paddingRight);
-  set("paddingBottom", b.paddingBottom);
-  set("paddingLeft", b.paddingLeft);
-  set("radiusTL", b.topLeftRadius ?? b.cornerRadius);
-  set("radiusTR", b.topRightRadius ?? b.cornerRadius);
-  set("radiusBR", b.bottomRightRadius ?? b.cornerRadius);
-  set("radiusBL", b.bottomLeftRadius ?? b.cornerRadius);
-  set("fontSize", b.fontSize);
-  set("fontFamily", b.fontFamily);
-  set("characters", b.characters);
-  set("visible", b.visible);
-  set("width", b.width);
-  set("height", b.height);
-  return out;
-}
-function reactionsOf(n, names) {
-  const out = [];
-  for (const r of n.reactions ?? []) {
-    const trig = r.trigger?.type;
-    if (trig && !["ON_CLICK", "ON_PRESS"].includes(trig)) continue;
-    const actions = r.actions ?? (r.action ? [r.action] : []);
-    for (const a of actions) {
-      if (!a) continue;
-      if (a.type === "BACK") out.push({ kind: "back" });
-      else if (a.type === "URL" && a.url) out.push({ kind: "url", url: a.url });
-      else if (a.type === "NODE" && a.destinationId) {
-        const targetName = a.destinationName ?? names.frameNames?.[a.destinationId] ?? null;
-        const kind = a.navigation === "OVERLAY" || a.navigation === "SWAP" ? "overlay" : a.navigation === "SCROLL_TO" || a.navigation === "CHANGE_TO" ? null : "navigate";
-        if (kind) out.push({ kind, targetId: a.destinationId, targetName });
-      }
-    }
-  }
-  return out;
-}
-var col = (c, opacity = 1) => ({
-  r: (c?.r ?? 0) * 255,
-  g: (c?.g ?? 0) * 255,
-  b: (c?.b ?? 0) * 255,
-  a: (c?.a ?? 1) * opacity
-});
-function paints(list) {
-  if (!Array.isArray(list)) return [];
-  const out = [];
-  for (const p of list) {
-    if (p.visible === false) continue;
-    const op = p.opacity ?? 1;
-    if (p.type === "SOLID") {
-      if (op === 0) continue;
-      out.push({ kind: "solid", color: col(p.color, op) });
-    } else if (p.type === "IMAGE") {
-      out.push({ kind: "image", ref: p.imageRef ?? p.imageHash, scaleMode: p.scaleMode ?? "FILL", opacity: op });
-    } else if (typeof p.type === "string" && p.type.startsWith("GRADIENT")) {
-      out.push({ kind: "gradient", stops: (p.gradientStops ?? []).map((s) => ({ color: col(s.color, op), position: s.position })) });
-    }
-  }
-  return out;
-}
-var TYPE_MAP = {
-  FRAME: "FRAME",
-  GROUP: "GROUP",
-  COMPONENT: "COMPONENT",
-  COMPONENT_SET: "FRAME",
-  INSTANCE: "INSTANCE",
-  SECTION: "SECTION",
-  TEXT: "TEXT",
-  RECTANGLE: "RECTANGLE",
-  ELLIPSE: "ELLIPSE",
-  LINE: "LINE",
-  VECTOR: "VECTOR",
-  BOOLEAN_OPERATION: "VECTOR",
-  STAR: "VECTOR",
-  REGULAR_POLYGON: "VECTOR"
-};
-function textStyle(s, fills) {
-  const solid = paints(fills).find((p) => p.kind === "solid");
-  const auto = !s.lineHeightPx || s.lineHeightUnit === "INTRINSIC_%" || s.lineHeightUnit === "AUTO";
-  return {
-    fontFamily: s.fontFamily ?? "Segoe UI",
-    fontWeight: s.fontWeight ?? 400,
-    fontSize: s.fontSize ?? 14,
-    italic: !!s.italic,
-    underline: s.textDecoration === "UNDERLINE",
-    strike: s.textDecoration === "STRIKETHROUGH",
-    color: solid ? solid.color : null,
-    lineHeightPx: auto ? null : s.lineHeightPx,
-    letterSpacing: s.letterSpacing ?? 0,
-    textCase: s.textCase === "UPPER" || s.textCase === "LOWER" || s.textCase === "TITLE" ? s.textCase : "ORIGINAL"
-  };
-}
-function segments(n, base) {
-  const chars = n.characters ?? "";
-  const overrides = n.characterStyleOverrides ?? [];
-  const table = n.styleOverrideTable ?? {};
-  if (!overrides.length || overrides.every((o) => !o)) return [{ characters: chars, style: base }];
-  const segs = [];
-  let start = 0;
-  const idAt = (i) => overrides[i] ?? 0;
-  for (let i = 1; i <= chars.length; i++) {
-    if (i === chars.length || idAt(i) !== idAt(start)) {
-      const id = idAt(start);
-      const ov = id ? table[String(id)] ?? {} : {};
-      const style = id ? textStyle({ ...n.style, ...ov }, ov.fills ?? n.fills) : base;
-      segs.push({ characters: chars.slice(start, i), style });
-      start = i;
-    }
-  }
-  return segs;
-}
-function rotationOf(n) {
-  const m = n.relativeTransform;
-  if (Array.isArray(m) && m.length >= 2) return Math.atan2(m[1][0], m[0][0]) * 180 / Math.PI;
-  return typeof n.rotation === "number" ? n.rotation : 0;
-}
-var CONSTRAINTS = {
-  LEFT: "MIN",
-  TOP: "MIN",
-  MIN: "MIN",
-  RIGHT: "MAX",
-  BOTTOM: "MAX",
-  MAX: "MAX",
-  CENTER: "CENTER",
-  LEFT_RIGHT: "STRETCH",
-  TOP_BOTTOM: "STRETCH",
-  STRETCH: "STRETCH",
-  SCALE: "SCALE"
-};
-var constraintOf = (c) => c && CONSTRAINTS[c] || "MIN";
-function fromRest(n, names = {}, parentBox, parentLayout) {
-  const box = n.absoluteBoundingBox ?? n.absoluteRenderBounds ?? { x: 0, y: 0, width: n.size?.x ?? 0, height: n.size?.y ?? 0 };
-  const type = TYPE_MAP[n.type] ?? "OTHER";
-  const strokes = paints(n.strokes);
-  const effects = (n.effects ?? []).filter((e) => e.visible !== false);
-  const ds = effects.find((e) => e.type === "DROP_SHADOW");
-  const r = n.cornerRadius ?? 0;
-  const radii = Array.isArray(n.rectangleCornerRadii) && n.rectangleCornerRadii.length === 4 ? [n.rectangleCornerRadii[0], n.rectangleCornerRadii[1], n.rectangleCornerRadii[2], n.rectangleCornerRadii[3]] : [r, r, r, r];
-  const mode = n.layoutMode;
-  const layout = mode === "HORIZONTAL" || mode === "VERTICAL" ? {
-    mode,
-    gap: n.itemSpacing ?? 0,
-    padding: { top: n.paddingTop ?? 0, right: n.paddingRight ?? 0, bottom: n.paddingBottom ?? 0, left: n.paddingLeft ?? 0 },
-    primary: n.primaryAxisAlignItems ?? "MIN",
-    counter: n.counterAxisAlignItems ?? "MIN",
-    wrap: n.layoutWrap === "WRAP"
-  } : null;
-  const horizontalParent = parentLayout === "HORIZONTAL";
-  const fillH = n.layoutSizingHorizontal === "FILL";
-  const fillV = n.layoutSizingVertical === "FILL";
-  const grow = n.layoutGrow === 1 || (horizontalParent ? fillH : fillV) ? 1 : 0;
-  const stretch = n.layoutAlign === "STRETCH" || (horizontalParent ? fillV : fillH);
-  let text = null;
-  if (type === "TEXT") {
-    const st = n.style ?? {};
-    const base = textStyle(st, n.fills);
-    text = {
-      characters: n.characters ?? "",
-      style: base,
-      segments: segments(n, base),
-      alignH: st.textAlignHorizontal ?? "LEFT",
-      alignV: st.textAlignVertical ?? "TOP",
-      autoResize: st.textAutoResize ?? n.textAutoResize ?? "NONE"
-    };
-  }
-  let componentName = null;
-  if (n.type === "INSTANCE") {
-    const c = names.components?.[n.componentId];
-    if (c) componentName = c.componentSetId && names.componentSets?.[c.componentSetId]?.name || c.name;
-    else if (n.componentName) componentName = n.componentName;
-  } else if (n.type === "COMPONENT") componentName = n.name;
-  const width = n.size?.x ?? box.width;
-  const height = n.size?.y ?? box.height;
-  const node = {
-    id: n.id,
-    name: n.name ?? "",
-    type,
-    x: parentBox ? box.x - parentBox.x : 0,
-    y: parentBox ? box.y - parentBox.y : 0,
-    width: Math.abs(rotationOf(n)) > 0.5 ? box.width : width,
-    height: Math.abs(rotationOf(n)) > 0.5 ? box.height : height,
-    rotation: rotationOf(n),
-    visible: n.visible !== false,
-    opacity: n.opacity ?? 1,
-    fills: type === "TEXT" ? [] : paints(n.fills ?? n.background),
-    strokes,
-    strokeWeight: strokes.length ? n.strokeWeight ?? 1 : 0,
-    strokeDashed: Array.isArray(n.strokeDashes) && n.strokeDashes.length > 0,
-    radii,
-    clips: n.clipsContent ?? n.type !== "GROUP",
-    isMask: !!n.isMask,
-    shadow: ds ? { radius: ds.radius ?? 0, offsetX: ds.offset?.x ?? 0, offsetY: ds.offset?.y ?? 0, color: col(ds.color) } : null,
-    blurred: effects.some((e) => e.type === "LAYER_BLUR" || e.type === "BACKGROUND_BLUR"),
-    layout,
-    child: { grow, stretch, absolute: n.layoutPositioning === "ABSOLUTE" },
-    constraints: { h: constraintOf(n.constraints?.horizontal), v: constraintOf(n.constraints?.vertical) },
-    text,
-    componentName,
-    vars: boundVars(n),
-    reactions: reactionsOf(n, names),
-    children: []
-  };
-  node.children = (n.children ?? []).filter((c) => c.type !== "SLICE").map((c) => fromRest(c, names, box, layout?.mode));
-  return node;
-}
-function frameNameMap(doc) {
-  const m = {};
-  for (const f of topFrames(doc)) m[f.id] = f.name;
-  return m;
-}
-function topFrames(doc) {
-  const out = [];
-  for (const page of doc?.document?.children ?? []) {
-    const visit = (n) => {
-      if (n.type === "SECTION") (n.children ?? []).forEach(visit);
-      else if (["FRAME", "COMPONENT", "COMPONENT_SET", "INSTANCE"].includes(n.type)) out.push({ id: n.id, name: n.name, page: page.name, node: n });
-    };
-    (page.children ?? []).forEach(visit);
-  }
-  return out;
-}
-
 // src/core/variables.ts
 var RESERVED = new Set(
   "Color Font Text Value Align Icon Self Parent ThisItem App Screen Theme Width Height Size Fill Border Today Now Blank If Switch Table Record true false Left Right Mid Len Sum Max Min Abs Round Char Back Navigate Launch Set Collect Patch Filter Sort Search Lookup LookUp First Last Index Concat Concatenate Date Time Year Month Day Hour Minute Second Weekday Language User Param Host Notify Reset Select Visible Error Errors Not And Or Mod Power Sqrt Pi Rand Int Trunc Upper Lower Proper Trim Substitute Replace Split Find IsBlank IsEmpty Coalesce With Sequence Shuffle Distinct GroupBy Ungroup AddColumns DropColumns RenameColumns ShowColumns ColorValue ColorFade RGBA FontWeight Transparent DropShadow BorderStyle LayoutDirection ImagePosition TextMode VerticalAlign DisplayMode ScreenTransition DesignWidth DesignHeight ActiveScreen MinScreenHeight MinScreenWidth SizeBreakpoints StudioVersion Testing".split(" ").map((s) => s.toLowerCase())
 );
-var pascal = (s) => s.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("");
+var pascal2 = (s) => s.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("");
 var fxStr = (s) => `"${s.replace(/"/g, '""')}"`;
 function literal(type, v) {
   if (v == null) return null;
@@ -1386,7 +2148,7 @@ function buildVariables(meta, preferred) {
   const base = /* @__PURE__ */ new Map();
   const seen = /* @__PURE__ */ new Map();
   for (const v of vars) {
-    let n = pascal(v.name) || "Token";
+    let n = pascal2(v.name) || "Token";
     if (/^[0-9]/.test(n)) n = "T" + n;
     base.set(v.id, n);
     seen.set(n.toLowerCase(), (seen.get(n.toLowerCase()) ?? 0) + 1);
@@ -1406,7 +2168,7 @@ function buildVariables(meta, preferred) {
       continue;
     }
     let n = base.get(v.id);
-    if (seen.get(n.toLowerCase()) > 1) n = pascal(cols[v.variableCollectionId]?.name ?? "") + n;
+    if (seen.get(n.toLowerCase()) > 1) n = pascal2(cols[v.variableCollectionId]?.name ?? "") + n;
     if (RESERVED.has(n.toLowerCase())) n = n + "Token";
     let u = n;
     let i = 2;
@@ -1436,7 +2198,7 @@ function buildVariables(meta, preferred) {
     lines.push("", `// ${col2?.name ?? "Library variables"}`);
     let modeVar = null;
     if (modes.length > 1) {
-      modeVar = pascal(col2.name) + "Mode";
+      modeVar = pascal2(col2.name) + "Mode";
       while (used.has(modeVar.toLowerCase())) modeVar += "_";
       used.add(modeVar.toLowerCase());
       const defName = modes.find((m) => m.modeId === def)?.name ?? modes[0].name;
@@ -1621,12 +2383,15 @@ function convertBreakpointScreen(roots, assets, o, usedNames, mediaPool) {
   let media = [];
   let screenProps = {};
   const labels = /* @__PURE__ */ new Set();
+  const context = o.context ?? buildContext(roots);
+  const components = /* @__PURE__ */ new Map();
   sorted.forEach((root, i) => {
-    const r = new Converter(assets, { ...o, output: "screen", name: void 0, screenNames, responsive: o.responsive === "off" ? "smart" : o.responsive }, usedNames, mediaPool).convertFrame(root);
+    const r = new Converter(assets, { ...o, context, output: "screen", name: void 0, screenNames, responsive: o.responsive === "off" ? "smart" : o.responsive }, usedNames, mediaPool).convertFrame(root);
     if (i === sorted.length - 1 || !Object.keys(screenProps).length) screenProps = r.screenProps;
     r.warnings.forEach((w) => warnings.add(w));
     for (const [k, v] of Object.entries(r.stats)) stats[k] = (stats[k] ?? 0) + v;
     media = r.media;
+    for (const d of r.components ?? []) components.set(d.name, d);
     let label2 = deviceLabel(root.name, root.width);
     if (labels.has(label2)) label2 += Math.round(root.width);
     labels.add(label2);
@@ -1666,7 +2431,8 @@ function convertBreakpointScreen(roots, assets, o, usedNames, mediaPool) {
       ...warnings
     ],
     stats,
-    media
+    media,
+    components: [...components.values()]
   };
 }
 function planGroupScreenNames(groups, taken) {
@@ -6749,9 +7515,13 @@ function msappFiles(o) {
   files["Src/App.pa.yaml"] = appSource(o.formulas, first.name);
   const known = new Set(screens.map((s) => s.name));
   const fixNav = (y) => y.replace(/Navigate\(([A-Za-z_][A-Za-z0-9_]*), ScreenTransition\.None\)/g, (m, t) => known.has(t) ? m : `Notify("Add the ${t} screen to make this work.", NotificationType.Information)`);
-  for (const s of screens) files[`Src/${s.name}.pa.yaml`] = SRC_HEADER + fixNav(toYaml(s, false));
+  const defs = /* @__PURE__ */ new Map();
+  for (const s of screens) for (const d of s.components ?? []) defs.set(d.name, d);
+  for (const s of screens) files[`Src/${s.name}.pa.yaml`] = SRC_HEADER + fixNav(toYaml({ ...s, components: [] }, false));
+  for (const d of defs.values()) files[`Src/Components/${d.name}.pa.yaml`] = SRC_HEADER + "ComponentDefinitions:\n" + fixNav(componentDefYaml(d));
   files["Src/_EditorState.pa.yaml"] = SRC_HEADER + "EditorState:\n  ScreensOrder:\n" + screens.map((s) => `    - ${s.name}
-`).join("");
+`).join("") + (defs.size ? "  ComponentDefinitionsOrder:\n" + [...defs.keys()].map((n) => `    - ${n}
+`).join("") : "");
   files["packed.json"] = JSON.stringify(
     {
       PackedStructureVersion: "0.1",
@@ -6992,32 +7762,36 @@ async function main() {
   let fillUrls = null;
   const report = ["# Figma to Power Apps conversion report", ""];
   const results = [];
-  for (const g of groups) {
-    const irs = g.map((r) => fromRest(frames[r.i].node, file));
-    const assets = emptyAssets();
-    for (const ir of irs) {
+  const allIrs = groups.map((g) => g.map((r) => fromRest(frames[r.i].node, file)));
+  o.context = contextFromRest(file, allIrs.flat());
+  const assets = emptyAssets();
+  if (!offline) {
+    for (const ir of [...allIrs.flat(), ...contextAssetRoots(o.context)]) {
       const plan = planAssets(ir, o);
-      if (!offline) {
-        for (let i = 0; i < plan.svgNodes.length; i += 50) {
-          const ids = plan.svgNodes.slice(i, i + 50);
-          const r = await api(`/v1/images/${key}?ids=${encodeURIComponent(ids.join(","))}&format=svg&svg_outline_text=true&svg_include_id=false`, token);
-          await Promise.all(
-            Object.entries(r.images).map(async ([id, url]) => {
-              if (url) assets.nodes.set(id, dataUri(await download(url), "image/svg+xml"));
-            })
-          );
-        }
-        if (plan.imageRefs.length) {
-          fillUrls ??= (await api(`/v1/files/${key}/images`, token)).meta.images;
-          await Promise.all(
-            plan.imageRefs.map(async (ref) => {
-              const url = fillUrls[ref];
-              if (url) assets.imageFills.set(ref, dataUri(await download(url)));
-            })
-          );
-        }
+      const svgs = plan.svgNodes.filter((id) => !assets.nodes.has(id));
+      for (let i = 0; i < svgs.length; i += 50) {
+        const ids = svgs.slice(i, i + 50);
+        const r = await api(`/v1/images/${key}?ids=${encodeURIComponent(ids.join(","))}&format=svg&svg_outline_text=true&svg_include_id=false`, token);
+        await Promise.all(
+          Object.entries(r.images).map(async ([id, url]) => {
+            if (url) assets.nodes.set(id, dataUri(await download(url), "image/svg+xml"));
+          })
+        );
+      }
+      const refs2 = plan.imageRefs.filter((ref) => !assets.imageFills.has(ref));
+      if (refs2.length) {
+        fillUrls ??= (await api(`/v1/files/${key}/images`, token)).meta.images;
+        await Promise.all(
+          refs2.map(async (ref) => {
+            const url = fillUrls[ref];
+            if (url) assets.imageFills.set(ref, dataUri(await download(url)));
+          })
+        );
       }
     }
+  }
+  for (const [gi, g] of groups.entries()) {
+    const irs = allIrs[gi];
     const result = g.length > 1 ? convertBreakpointScreen(irs, assets, o, used, media) : convertFrame(irs[0], assets, o, used, media).result;
     const yaml = toYaml(result);
     results.push(result);
