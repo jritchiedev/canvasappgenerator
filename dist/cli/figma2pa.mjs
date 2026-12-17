@@ -960,7 +960,7 @@ function selectedRow(items, parentName) {
 // src/core/sharepoint.ts
 var SP_COLUMN_TYPES = ["text", "note", "number", "currency", "date", "datetime", "boolean", "choice", "person", "lookup", "hyperlink"];
 var SORTABLE = ["text", "number", "currency", "date", "datetime", "boolean"];
-var canSort = (type) => SORTABLE.includes(type);
+var canSort = (type, kind = "sharepoint") => SORTABLE.includes(type) || kind === "dataverse" && type === "choice";
 function parseSort(text) {
   const m = text.trim().match(/^(.+?)[\s,]*(?:\b(desc|descending|newest first|newest|latest first|z-a|z to a|highest first|asc|ascending|oldest first|oldest|a-z|a to z|lowest first))?$/i);
   if (!m || !m[1].trim()) return null;
@@ -971,7 +971,10 @@ function parseSort(text) {
 function pickFilterFx(l, field, dropdown2) {
   const { column, type } = fieldColumn(l, field);
   const pick = `${dropdown2}.Selected.Value`;
-  if (type === "choice" || type === "lookup") return `IsBlank(${pick}) || ${ident(column)}.Value = ${pick}`;
+  if (l.kind === "dataverse") {
+    if (type === "choice") return `IsBlank(${pick}) || ${ident(column)} = ${pick}`;
+    if (type === "lookup" || type === "person") return null;
+  } else if (type === "choice" || type === "lookup") return `IsBlank(${pick}) || ${ident(column)}.Value = ${pick}`;
   if (["text", "number", "currency", "boolean", "date", "datetime"].includes(type)) return `IsBlank(${pick}) || ${ident(column)} = ${pick}`;
   return null;
 }
@@ -986,10 +989,21 @@ function fieldColumn(l, field) {
   const f = key2 ? l.fields[key2] : void 0;
   return { column: f?.column?.trim() || field, type: f?.type ?? "text" };
 }
+function splitLookup(column, fallback) {
+  const i = column.lastIndexOf(".");
+  return i > 0 ? [column.slice(0, i).trim(), column.slice(i + 1).trim()] : [column, fallback];
+}
 var ident = (s) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(s) ? s : `'${s.replace(/'/g, "''")}'`;
 var listIdent = (l) => ident(listName(l));
-function displayFx(record, column, type) {
+function displayFx(record, column, type, kind = "sharepoint") {
   const v = `${record}.${ident(column)}`;
+  if (kind === "dataverse") {
+    if (type === "choice") return `Text(${v})`;
+    if (type === "lookup" || type === "person") {
+      const [base, show] = splitLookup(column, type === "person" ? "Full Name" : "Name");
+      return `${record}.${ident(base)}.${ident(show)}`;
+    }
+  }
   switch (type) {
     case "number":
       return `Text(${v})`;
@@ -1012,12 +1026,17 @@ function displayFx(record, column, type) {
 }
 function propertyFx(l, record, field, property) {
   const { column, type } = fieldColumn(l, field);
+  const kind = l.kind ?? "sharepoint";
   const raw = `${record}.${ident(column)}`;
-  if (property === "Items") return type === "choice" || type === "lookup" ? `Choices(${listIdent(l)}.${ident(column)})` : `Distinct(${listIdent(l)}, ${ident(column)})`;
-  if (property === "DefaultDate") return type === "date" || type === "datetime" ? raw : `DateValue(${displayFx(record, column, type)})`;
+  if (property === "Items") {
+    if (type === "choice" || type === "lookup" || kind === "dataverse" && type === "person")
+      return `Choices(${listIdent(l)}.${ident(kind === "dataverse" ? splitLookup(column, "")[0] : column)})`;
+    return `Distinct(${listIdent(l)}, ${ident(column)})`;
+  }
+  if (property === "DefaultDate") return type === "date" || type === "datetime" ? raw : `DateValue(${displayFx(record, column, type, kind)})`;
   if (property === "Default" && type === "boolean") return raw;
-  if (property === "Image") return type === "hyperlink" ? raw : displayFx(record, column, type);
-  return displayFx(record, column, type);
+  if (property === "Image") return type === "hyperlink" ? raw : displayFx(record, column, type, kind);
+  return displayFx(record, column, type, kind);
 }
 function searchColumn(l, fields) {
   const cols = fields.map((f) => fieldColumn(l, f)).filter((c) => c.type === "text");
@@ -1025,6 +1044,8 @@ function searchColumn(l, fields) {
 }
 function addListSteps(links) {
   return links.map((l) => {
+    if (l.kind === "dataverse")
+      return `Add the Dataverse table "${listName(l)}": in Studio open Data > Add data, find it under Tables and select it. The screens that use it show live data as soon as it is added.`;
     const where = l.site ? ` (${l.site})` : "";
     return `Add the SharePoint list "${listName(l)}": in Studio open Data > Add data > SharePoint, choose its site${where} and tick the list. The screens that use it show live data as soon as it is added.`;
   });
@@ -1036,11 +1057,14 @@ function parseLinks(json) {
   if (!raw) return { links: [], errors: ['Expected a list of links, like [{"source": "Orders", "list": "Orders", "fields": {"Status": "choice"}}].'] };
   const links = [];
   raw.forEach((r, i) => {
-    const o = r ?? {};
+    const o = { ...r ?? {} };
     if (typeof o.source !== "string" || !o.source.trim()) {
       errors.push(`Link ${i + 1}: "source" (the {Source} name in Figma) is missing.`);
       return;
     }
+    const kind = typeof o.kind === "string" ? o.kind.toLowerCase() : "sharepoint";
+    if (kind !== "sharepoint" && kind !== "dataverse") errors.push(`Link ${i + 1}: "kind" must be "sharepoint" or "dataverse".`);
+    if (o.list == null && typeof o.table === "string") o.list = o.table;
     if (o.list != null && typeof o.list !== "string") errors.push(`Link ${i + 1}: "list" must be text.`);
     if (o.site != null && (typeof o.site !== "string" || !/^https:\/\/[^/]+\.sharepoint\.(com|us|de|cn)(\/|$)/i.test(o.site)))
       errors.push(`Link ${i + 1}: "site" should look like https://contoso.sharepoint.com/sites/Sales.`);
@@ -1065,6 +1089,7 @@ function parseLinks(json) {
     if (o.sort != null && !sort) errors.push(`Link ${i + 1}: "sort" should be a column name, like "Modified desc" or {"column": "Modified", "descending": true}.`);
     links.push({
       source: o.source.trim(),
+      ...kind === "dataverse" ? { kind: "dataverse" } : {},
       ...typeof o.list === "string" && o.list.trim() ? { list: o.list.trim() } : {},
       ...typeof o.site === "string" && o.site ? { site: o.site.replace(/\/+$/, "") } : {},
       ...Object.keys(fields).length ? { fields } : {},
@@ -1482,8 +1507,8 @@ var Converter = class {
       let items = conds.length ? `Filter(${list}, ${conds.join(", ")})` : list;
       const sortBtn = all.find((c) => /sort/i.test(c.name) && [CONTROL.button, CONTROL.image, CONTROL.label].includes(c.control) && !c.props.OnSelect);
       const sortCol = g.link.sort ? fieldColumn(g.link, g.link.sort.column) : sortBtn && col2 ? { column: col2, type: "text" } : null;
-      if (sortCol && !canSort(sortCol.type)) {
-        this.warn(`${gal.name}: SharePoint cannot sort ${listName(g.link)} by ${sortCol.column} (a ${sortCol.type} column) on the server, so it was left unsorted.`, void 0, "Sort by a text, number or date column instead.", "info");
+      if (sortCol && !canSort(sortCol.type, g.link.kind)) {
+        this.warn(`${gal.name}: ${g.link.kind === "dataverse" ? "Dataverse" : "SharePoint"} cannot sort ${listName(g.link)} by ${sortCol.column} (a ${sortCol.type} column) on the server, so it was left unsorted.`, void 0, "Sort by a text, number or date column instead.", "info");
       } else if (sortCol) {
         const first = g.link.sort?.descending ? "SortOrder.Descending" : "SortOrder.Ascending";
         const other = g.link.sort?.descending ? "SortOrder.Ascending" : "SortOrder.Descending";
@@ -2959,7 +2984,7 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
     const bind = /* @__PURE__ */ new Map();
     for (const f of fields) if (f.kind !== "color") {
       const col2 = link ? fieldColumn(link, f.name) : null;
-      bind.set(tFlat[f.idx].id + (f.kind === "fill" ? "#fill" : ""), col2 ? f.kind === "text" ? displayFx("ThisItem", col2.column, col2.type) : `ThisItem.${fxIdent(col2.column)}` : `ThisItem.${fxIdent(f.name)}`);
+      bind.set(tFlat[f.idx].id + (f.kind === "fill" ? "#fill" : ""), col2 ? f.kind === "text" ? displayFx("ThisItem", col2.column, col2.type, link?.kind) : `ThisItem.${fxIdent(col2.column)}` : `ThisItem.${fxIdent(f.name)}`);
     }
     const selIdx = link ? -1 : selectedRow(items, parent.name);
     for (const it of items) {
@@ -9289,7 +9314,7 @@ function dataChecklist(results, appName = "the app", links = []) {
     open ? `${open} control${open === 1 ? "" : "s"} still need${open === 1 ? "s" : ""} a data formula. Add your data sources first (Data > Add data), then work down the list. Ticked items already work from the Figma design.` : "Nothing left to wire up: no galleries, inputs or buttons need a data formula."
   ];
   const used = links.filter((l) => results.some((r) => r.data?.some((d) => d.linked && d.source?.toLowerCase() === l.source.toLowerCase())));
-  if (used.length) lines.push("", "## First: add your SharePoint lists", "", ...addListSteps(used).map((t) => `- [ ] ${t}`));
+  if (used.length) lines.push("", used.some((l) => l.kind === "dataverse") ? "## First: add your data sources" : "## First: add your SharePoint lists", "", ...addListSteps(used).map((t) => `- [ ] ${t}`));
   for (const r of results) {
     const mine = items.filter((i) => i.screen === r.name);
     if (!mine.length) continue;
@@ -9367,9 +9392,10 @@ Options
   --report-errors      App.OnError records unhandled errors with Trace (Monitor, Application
                        Insights) and shows a plain message
   --confirm-exit       Ask before the user leaves the app
-  --sharepoint <file>  Link {Source} names in Figma to SharePoint lists (a JSON file, see README:
+  --sharepoint <file>  Link {Source} names in Figma to SharePoint lists or Dataverse tables (JSON, see README:
                        [{"source": "Orders", "list": "Order Requests", "fields": {"Status": "choice"}}]).
-                       Galleries then read the list; add each list once in Studio (Data > Add data)
+                       Add "kind": "dataverse" and "table" for a Dataverse table. Galleries then read
+                       the data; add each list or table once in Studio (Data > Add data)
   --no-theme-switch    Keep variable modes fixed instead of following gblThemeMode at run time
   --no-accessibility   Skip screen reader labels, keyboard focus and contrast checks
   --check              Design check only: list what will not convert the way it looks in Figma,

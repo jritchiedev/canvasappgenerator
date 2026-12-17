@@ -196,6 +196,23 @@ What you get:
 
 How to try it: in the web page, name a list frame `{Orders}` with `{Orders.Title}` layers in its row and a text input named Search, link Orders to one of your SharePoint lists under Settings, convert with **Whole app**, import the `.msapp`, and add the list as above. Type in the search box in Preview to see the filter and the empty message. Add a dropdown layer named `{Orders.Status}` and a `Sort` button to try the filter and sort.
 
+### Connect a {Source} to a Dataverse table
+
+The same link works for a Dataverse table. Set the source to Dataverse and give the table's display name; no site is needed.
+
+- **Web page:** Settings > **SharePoint lists and Dataverse tables** > **Add a list or table**, then pick **Dataverse table** under **Source**.
+- **Figma plugin:** `Accounts = Dataverse Accounts | Category: Choice, Contact: Lookup (Primary Contact.Full Name)`.
+- **Command line:** in the `--sharepoint` JSON, `{ "source": "Accounts", "kind": "dataverse", "table": "Accounts", "fields": { "Contact": { "type": "lookup", "column": "Primary Contact.Full Name" } } }`.
+
+What changes for Dataverse:
+
+- A choice column shows `Text(ThisItem.Category)`, and its dropdown filters with `Category = drpCategory.Selected.Value`. Choice columns can be sorted on Dataverse.
+- A lookup or person column shows a column of the related row. Write it as `Lookup (Primary Contact.Full Name)`: the part before the dot is the lookup column, the part after it is the column to show. With no dot it shows `.Name` for a lookup and `'Full Name'` for a person.
+- Dropdowns over a choice use `Choices(Accounts.Category)`.
+- After importing, add the table once: **Data > Add data**, search for it, and select it under Tables. Studio does not accept a table inside the imported file (it rejects a `DataSources` block in `App.pa.yaml` with error PA1022, tested December 2026).
+
+How to try it: link `Accounts` to the Dataverse Accounts table, convert, import, and add Accounts from **Add data**. The search box, the category dropdown and the Sort button work with no formula errors or delegation warnings.
+
 Not yet: image and attachment columns, saving back to the list (forms), and lists in other environments (solutions and environment variables) are later phases.
 
 ## Light and dark theme at run time

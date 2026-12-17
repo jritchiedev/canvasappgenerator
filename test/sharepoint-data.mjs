@@ -181,6 +181,34 @@ test('sort from the link, flipped by a Sort button', () => {
   assert.ok(r.warnings.some((w) => /cannot sort/.test(w)));
 });
 
+
+test('Dataverse tables: links, columns, filter and steps', () => {
+  const dv = core.parseLinks([{ source: 'Orders', kind: 'dataverse', table: 'Accounts', fields: { Title: { column: 'Account Name' }, Status: { type: 'choice', column: 'Category' }, Owner: { type: 'lookup', column: 'Primary Contact.Full Name' }, Amount: 'currency' }, sort: 'Status' }]);
+  assert.deepEqual(dv.errors, []);
+  assert.equal(dv.links[0].kind, 'dataverse');
+  assert.equal(dv.links[0].list, 'Accounts');
+  assert.equal(core.parseLinks([{ source: 'A', kind: 'sql' }]).errors.length, 1);
+  const lines = core.parseLinkLines('Orders = Dataverse Accounts | Status: Choice\nPeople = SharePoint: Staff');
+  assert.equal(lines.links[0].kind, 'dataverse');
+  assert.equal(lines.links[0].list, 'Accounts');
+  assert.equal(lines.links[1].kind, undefined);
+  assert.equal(lines.links[1].list, 'Staff');
+  const r = convert(extras(frame(true), [statusDropdown]), dv.links);
+  const gal = find(r.controls, (c) => c.control.startsWith('Gallery'));
+  const dd = find(r.controls, (c) => c.control.includes('DropDown'));
+  const fx = JSON.stringify(gal);
+  assert.match(fx, /ThisItem\.'Account Name'/);
+  assert.match(fx, /Text\(ThisItem\.Category\)/);
+  assert.match(fx, /ThisItem\.'Primary Contact'\.'Full Name'/);
+  assert.equal(dd.props.Items, 'Choices(Accounts.Category)');
+  assert.match(gal.props.Items, new RegExp(`^Sort\\(Filter\\(Accounts, StartsWith\\('Account Name', \\w+\\.Text\\), IsBlank\\(${dd.name}\\.Selected\\.Value\\) \\|\\| Category = ${dd.name}\\.Selected\\.Value\\), Category, SortOrder\\.Ascending\\)$`));
+  const md = core.dataChecklist([r], 'Orders', dv.links);
+  assert.match(md, /First: add your data sources/);
+  assert.match(md, /Dataverse table "Accounts"/);
+  const ok = validate(YAML.parse(core.toYaml(r)));
+  assert.ok(ok, JSON.stringify(validate.errors?.slice(0, 3)));
+});
+
 test('screen YAML matches the pa.yaml schema', () => {
   const r = convert(extras(frame(true), [statusDropdown, sortButton]), [{ ...parsed.links[0], sort: { column: 'Modified' } }]);
   const y = core.screenYaml ? core.screenYaml(r) : core.toYaml(r);

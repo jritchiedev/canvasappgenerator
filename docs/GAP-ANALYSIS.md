@@ -84,7 +84,7 @@ Legend. **Support**: Yes, Partial, No. **Effort**: S (up to a day), M (2 to 4 da
 | Data sources inside the `.msapp` | No | template `References/DataSources.json` is empty | L | High | See "The data source format problem" below |
 | SharePoint lists | No | | L | High | Most common enterprise source |
 | SharePoint document libraries | No | | M | High | Upload via Attachments or Power Automate |
-| Dataverse tables | No | pa.yaml v3 schema has `DataSources` with `TableLogicalName` | M | Med | The only tabular source the public schema describes |
+| Dataverse tables | Yes (read) | Linked by display name; Studio rejects `DataSources` in `App.pa.yaml` on import (PA1022), so the maker adds the table once | M | Med | Choice, lookup and person columns shown and filtered the Dataverse way |
 | SQL Server, Excel on OneDrive or SharePoint | No | | M | High | |
 | Office 365 Users, Outlook, Teams | No | pa.yaml v3 `DataSources` type `Actions` with `ConnectorId` | M | Med | Profile, photo, send mail, post message |
 | Custom connectors | No | | M | High | Needs the connector to exist in the environment |
@@ -194,7 +194,7 @@ Done: tests on every pull request, app details (description, tile colour, langua
 
 ### Phase 1: Data step, read (L)
 
-Status: SharePoint lists done (link `{Source}` names to lists and column types in the web app, plugin and `--sharepoint`; galleries read the list with delegable search, dropdown filters, sort with a flip button, typed columns, loading dots and an empty message). The app file does not carry the connection: a list written into `DataSources.json` imports as "Not connected" even with a real connection id, so the maker adds each list once in Studio. Still to do in this phase: Dataverse and other connectors.
+Status: SharePoint lists done (link `{Source}` names to lists and column types in the web app, plugin and `--sharepoint`; galleries read the list with delegable search, dropdown filters, sort with a flip button, typed columns, loading dots and an empty message). The app file does not carry the connection: a list written into `DataSources.json` imports as "Not connected" even with a real connection id, so the maker adds each list once in Studio. Dataverse tables done the same way (choice shown with `Text`, lookups through the related row, choice filters and sorts on the server); Studio refuses a `DataSources` block in `App.pa.yaml` on import (PA1022), so the maker adds the table once too. Still to do in this phase: other connectors.
 
 - A **Data** step in the web app and plugin (and a `--data data.json` file for the CLI): pick a connector (SharePoint list, Dataverse table, Excel, SQL, Office 365 Users, custom), enter the site and list or table, and enter or import its columns (paste, CSV, or the `{Source.Field}` names already in the design).
 - Map design layers to columns, with the `{Source.Field}` names pre-filled.

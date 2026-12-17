@@ -436,8 +436,8 @@ export class Converter {
       // Sort: the link's sort column, flipped by a control named like "Sort" on the screen.
       const sortBtn = all.find((c) => /sort/i.test(c.name) && [CONTROL.button, CONTROL.image, CONTROL.label].includes(c.control as never) && !c.props.OnSelect);
       const sortCol = g.link.sort ? fieldColumn(g.link, g.link.sort.column) : sortBtn && col ? { column: col, type: 'text' as const } : null;
-      if (sortCol && !canSort(sortCol.type)) {
-        this.warn(`${gal.name}: SharePoint cannot sort ${listName(g.link)} by ${sortCol.column} (a ${sortCol.type} column) on the server, so it was left unsorted.`, undefined, 'Sort by a text, number or date column instead.', 'info');
+      if (sortCol && !canSort(sortCol.type, g.link.kind)) {
+        this.warn(`${gal.name}: ${g.link.kind === 'dataverse' ? 'Dataverse' : 'SharePoint'} cannot sort ${listName(g.link)} by ${sortCol.column} (a ${sortCol.type} column) on the server, so it was left unsorted.`, undefined, 'Sort by a text, number or date column instead.', 'info');
       } else if (sortCol) {
         const first = g.link.sort?.descending ? 'SortOrder.Descending' : 'SortOrder.Ascending';
         const other = g.link.sort?.descending ? 'SortOrder.Ascending' : 'SortOrder.Descending';
@@ -2028,7 +2028,7 @@ export class Converter {
     const bind: Bindings = new Map();
     for (const f of fields) if (f.kind !== 'color') {
       const col = link ? fieldColumn(link, f.name) : null;
-      bind.set(tFlat[f.idx].id + (f.kind === 'fill' ? '#fill' : ''), col ? (f.kind === 'text' ? displayFx('ThisItem', col.column, col.type) : `ThisItem.${fxIdent(col.column)}`) : `ThisItem.${fxIdent(f.name)}`);
+      bind.set(tFlat[f.idx].id + (f.kind === 'fill' ? '#fill' : ''), col ? (f.kind === 'text' ? displayFx('ThisItem', col.column, col.type, link?.kind) : `ThisItem.${fxIdent(col.column)}`) : `ThisItem.${fxIdent(f.name)}`);
     }
 
     // Tabs and nav items: one row looks selected. Its look follows a variable each row's click sets.
