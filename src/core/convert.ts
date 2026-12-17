@@ -10,6 +10,7 @@ import { findLink, listIdent, listName, propertyFx, searchColumn, displayFx, fie
 import { parseDataName, stripDataName, fxIdent, fxComment, type DataBinding, type DataRef } from './databind';
 import { applyAccessibility, contrastIssues } from './a11y';
 import { dataUri } from './assets';
+import { readColumnChart, readPieChart, type PieChart as PieChartData } from './charts';
 
 export interface ConvertOptions extends ClassifyOptions {
   /** 'screen': a full screen (Screens: map). 'container': one container control to paste on any screen. */
@@ -213,6 +214,8 @@ export const CONTROL = {
   pdf: 'PDFViewer@2.5.0',
   map: 'Map@1.8.27',
   address: 'AddressInput@1.3.21',
+  columnchart: 'BarChart@2.4.0',
+  piechart: 'PieChart@2.3.0',
 };
 
 export const CANVAS_COMPONENT = 'CanvasComponent';
@@ -346,6 +349,8 @@ export class Converter {
   private nodeOf = new Map<string, IRNode>();
   /** Roles decided from a layer's siblings rather than the layer alone (see sameKindAsSiblings). */
   private roleOverride = new Map<string, Role>();
+  /** Drawn pies (by layer id) that become a pie chart control, with the data read from their legend. */
+  private pieCharts = new Map<string, PieChartData>();
   private data: DataBinding[] = [];
   private linkedGalleries: { gallery: string; link: SpLink; fields: string[] }[] = [];
   private ctx: DesignContext;
@@ -1039,6 +1044,8 @@ export class Converter {
   }
 
   private nodeInner(n: IRNode, place: Placement, op: number, bind: Bindings): Control | null {
+    const pie = this.pieCharts.get(n.id);
+    if (pie) return this.pieChart(n, pie, place, op * n.opacity);
     const role: Role = this.roleOverride.get(n.id) ?? classify(n, this.o);
     if (role !== 'skip') this.effectWarnings(n, role);
     const eff = op * n.opacity;
@@ -1125,6 +1132,14 @@ export class Converter {
         return this.addressInput(n, place, eff);
       case 'addpicture':
         return this.addPicture(n, place, eff);
+      case 'columnchart':
+        return this.columnChart(n, place, eff);
+      case 'piechart': {
+        // The frame stays as drawn (title, legend); only the pie becomes the chart control.
+        const pc = readPieChart(n)!;
+        this.pieCharts.set(pc.pie.id, pc);
+        return this.container(n, place, eff, bind);
+      }
       case 'attachments': {
         // Classic attachments only exist inside forms, so the classic app keeps the drawing; the
         // modern pass swaps it for the Fluent attachments control.
@@ -2091,6 +2106,80 @@ export class Converter {
     bp.AccessibleLabel = fxString(t?.text!.characters.trim() || 'Add a picture');
     w.children.push({ name: btnName, control: CONTROL.addmedia, props: bp, children: [] });
     return w;
+  }
+
+  // ----- charts (Phase 6, part 3) -----
+
+  /** A column chart read back from its bars: categories under the bars, values from the numbers
+   *  over them, the y axis, or the bar heights. The frame keeps its box and title. */
+  private columnChart(n: IRNode, place: Placement, op: number): Control {
+    this.count('columnchart');
+    const ch = readColumnChart(n)!;
+    const w = this.wrap(n, place, []);
+    const bg = this.solidFill(n, op);
+    if (bg) w.props.Fill = bg;
+    this.border(w.props, n, op);
+    this.radius(w.props, n);
+    this.shadow(w.props, n);
+    let top = 0;
+    if (ch.title) {
+      const off = this.offsetIn(n, ch.title);
+      const t = this.label({ ...ch.title, x: off.x, y: off.y }, { kind: 'manual', x: off.x, y: off.y, pw: n.width, ph: n.height }, op, new Map());
+      if (t) w.children.push(t);
+      top = off.y + ch.title.height + 4;
+    }
+    const p: Record<string, string> = {};
+    const pad = 8;
+    p.X = num(pad);
+    p.Y = num(top || pad);
+    p.Width = `Parent.Width - ${num(pad * 2)}`;
+    p.Height = `Parent.Height - ${num((top || pad) + pad)}`;
+    p.Items = `Table(${ch.bars.map((b) => `{Label: ${fxString(b.label)}, Value: ${num(b.value)}}`).join(', ')})`;
+    p['Items.Labels'] = 'Label';
+    p['Items.Series1'] = 'Value';
+    p.NumberOfSeries = '1';
+    // One series takes a colour per column from the set (Studio shades them otherwise), so each bar
+    // gets its own drawn colour.
+    p.ItemColorSet = `[${ch.bars.map((b) => rgba(b.color, op)).join(', ')}]`;
+    p.Markers = ch.valueLabels ? 'true' : 'false';
+    p.GridStyle = ch.gridLines ? 'GridStyle.All' : 'GridStyle.None';
+    // Studio's default draws the columns touching, with labels at 60 degrees.
+    const pitch = ch.bars.length > 1 ? (ch.bars[ch.bars.length - 1].node.x - ch.bars[0].node.x) / (ch.bars.length - 1) : 0;
+    const gap = pitch - ch.bars[0].node.width;
+    if (gap > 0) p.ItemsGap = num(Math.round(gap));
+    if (ch.bars.every((b) => b.label.length <= 8)) p.XLabelAngle = '0';
+    if (ch.axisText) {
+      const tp: Record<string, string> = {};
+      this.textProps(tp, ch.axisText.text!.style, op, ch.axisText);
+      p.Font = tp.Font;
+      p.Size = tp.Size;
+      p.Color = tp.Color;
+    }
+    p.BorderThickness = '0';
+    p.AccessibleLabel = fxString(ch.title?.text?.characters.trim() || 'Chart');
+    w.children.push({ name: this.makeName('cht', n, 'ColumnChart'), control: CONTROL.columnchart, props: p, children: [] });
+    return w;
+  }
+
+  /** The pie of a pie chart, with the slices its legend lists. */
+  private pieChart(n: IRNode, pc: PieChartData, place: Placement, op: number): Control {
+    this.count('piechart');
+    const p: Record<string, string> = {};
+    this.place(p, n, place);
+    p.Items = `Table(${pc.slices.map((s) => `{Label: ${fxString(s.label)}, Value: ${num(s.value)}}`).join(', ')})`;
+    p['Items.Labels'] = 'Label';
+    p['Items.Series'] = 'Value';
+    p.ItemColorSet = `[${pc.slices.map((s) => rgba(s.color, op)).join(', ')}]`;
+    // The design's legend says what each slice is, so the slices carry no labels of their own.
+    p.ShowLabels = 'false';
+    p.ItemBorderThickness = '0';
+    p.BorderThickness = '0';
+    const tp: Record<string, string> = {};
+    this.textProps(tp, pc.legendText.text!.style, op, pc.legendText);
+    p.Font = tp.Font;
+    p.Size = tp.Size;
+    p.Color = tp.Color;
+    return { name: this.makeName('pie', n, 'PieChart'), control: CONTROL.piechart, props: p, children: [] };
   }
 
   /** A formatted text editor, starting with the text the design shows. */
