@@ -155,6 +155,7 @@
       if (name === 'Self') return env.self;
       if (name === 'App') return env.app;
       if (name === 'ThisItem') { if (!env.item) throw new Unknown('ThisItem'); return env.item; }
+      if (env.comp && Object.prototype.hasOwnProperty.call(env.comp, name)) return env.comp[name];
       if (name === 'Color') return new Proxy({}, { get: (_, k) => (typeof k === 'string' ? namedColor(k) : undefined), has: () => true });
       const f = env.formula(name);
       if (f !== undefined) return f;
@@ -250,6 +251,9 @@
     const formula = formulaTable(formulasText);
     const issues = [];
     let boxes = {};
+    // Custom property values of the component instances being drawn: cmpName -> {Prop: value}.
+    const compScope = {};
+    const defs = new Map((screen.components || []).map((d) => [d.name, d]));
     // Layout depends on sizes Power Apps knows only after layout (a flex child's width feeds its
     // children's Parent.Width), so draw a few times, each pass using the sizes the last one measured.
     let prev = {};
@@ -263,7 +267,7 @@
 
     function safeEval(src, ctx, where) {
       try {
-        return evaluate(String(src), { formula, app, ...ctx });
+        return evaluate(String(src), { formula, app, comp: compScope, ...ctx });
       } catch (e) {
         issues.push(`${where}: can't evaluate ${String(src).slice(0, 80)} (${e.message})`);
         return undefined;
@@ -453,13 +457,86 @@
         chev.textContent = '⌄';
         chev.style.cssText = 'position:absolute;right:8px;top:50%;transform:translateY(-60%)';
         el.appendChild(chev);
+      } else if (type === 'CanvasComponent') {
+        const def = defs.get(c.componentName);
+        if (!def) issues.push(`${c.name}: component ${c.componentName} is not defined on this screen`);
+        else {
+          const vals = {};
+          for (const cp of def.customProps || []) {
+            const src = cp.name in raw ? raw[cp.name] : cp.default;
+            vals[cp.name] = safeEval(src, ctx, `${c.name}.${cp.name}`);
+          }
+          const dfill = def.props && def.props.Fill;
+          if (!('Fill' in raw) && dfill) { const f = safeEval(dfill, ctx, `${def.name}.Fill`); if (f && f.r != null) st.background = css(f); }
+          st.overflow = 'hidden';
+          const saved = compScope[def.name];
+          compScope[def.name] = vals;
+          const inner = { Width: size.Width, Height: size.Height };
+          for (const k of def.children || []) draw(k, el, inner, item, null, `${suffix}@${c.name}`);
+          if (saved === undefined) delete compScope[def.name]; else compScope[def.name] = saved;
+        }
+      } else if (type === 'Classic/Radio') {
+        font();
+        const items = get('Items', []);
+        const list = (Array.isArray(items) ? items : []).map((r) => str(r && typeof r === 'object' ? r.Value : r));
+        const def = str(get('Default', ''));
+        const rs = num(get('RadioSize', 20));
+        const horiz = String(get('Layout', 'Layout.Vertical')).endsWith('Horizontal');
+        const sel = css(get('RadioSelectionFill', { r: 0, g: 18, b: 107, a: 1 }));
+        const ring = css(get('RadioBorderColor', get('Color', { r: 0, g: 0, b: 0, a: 1 })));
+        st.display = 'flex';
+        st.flexDirection = horiz ? 'row' : 'column';
+        st.justifyContent = 'space-around';
+        for (const t of list) {
+          const row = document.createElement('div');
+          row.style.cssText = `display:flex;align-items:center;gap:8px;${horiz ? 'flex:1' : ''}`;
+          const on = t === def;
+          row.innerHTML = `<span style="flex:none;box-sizing:border-box;width:${rs}px;height:${rs}px;border-radius:50%;border:1px solid ${ring};display:flex;align-items:center;justify-content:center">${on ? `<span style="width:${rs * 0.5}px;height:${rs * 0.5}px;border-radius:50%;background:${sel}"></span>` : ''}</span>`;
+          const span = document.createElement('span');
+          span.textContent = t;
+          row.appendChild(span);
+          el.appendChild(row);
+        }
+      } else if (type === 'Classic/Slider') {
+        const min = num(get('Min', 0)), max = num(get('Max', 100));
+        const v = Math.max(0, Math.min(1, (num(get('Default', 0)) - min) / (max - min || 1)));
+        const vert = String(get('Layout', 'Layout.Horizontal')).endsWith('Vertical');
+        const rail = css(get('RailFill', { r: 189, g: 189, b: 189, a: 1 }));
+        const val = css(get('ValueFill', { r: 0, g: 18, b: 107, a: 1 }));
+        const hnd = css(get('HandleFill', { r: 255, g: 255, b: 255, a: 1 }));
+        const L = vert ? size.Height : size.Width, T = vert ? size.Width : size.Height;
+        const bar = 4, k = Math.min(T, 20);
+        const along = (a, b) => (vert ? `top:${L - b}px;height:${b - a}px;left:${(T - bar) / 2}px;width:${bar}px` : `left:${a}px;width:${b - a}px;top:${(T - bar) / 2}px;height:${bar}px`);
+        const kp = v * (L - k);
+        el.innerHTML = `<div style="position:absolute;${along(0, L)};background:${rail};border-radius:2px"></div><div style="position:absolute;${along(0, kp + k / 2)};background:${val};border-radius:2px"></div><div style="position:absolute;${vert ? `top:${L - kp - k}px;left:${(T - k) / 2}px` : `left:${kp}px;top:${(T - k) / 2}px`};width:${k}px;height:${k}px;border-radius:50%;background:${hnd};box-shadow:0 0 0 1px rgba(0,0,0,.2)"></div>`;
+      } else if (type === 'Classic/ComboBox') {
+        font();
+        pad();
+        textBox(str(get('InputTextPlaceholder', '')));
+        el.lastChild.style.color = 'rgba(96,94,92,1)';
+        const chev = document.createElement('div');
+        chev.textContent = '⌄';
+        chev.style.cssText = 'position:absolute;right:8px;top:50%;transform:translateY(-60%)';
+        el.appendChild(chev);
+      } else if (type === 'Rating') {
+        const max = num(get('Max', 5)), v = num(get('Default', 0));
+        const f = css(get('RatingFill', { r: 0, g: 18, b: 107, a: 1 }));
+        const s = Math.min(size.Height, size.Width / Math.max(1, max));
+        st.display = 'flex';
+        st.alignItems = 'center';
+        for (let i = 0; i < max; i++) {
+          const star = document.createElement('span');
+          star.style.cssText = `width:${s}px;height:${s}px;font-size:${s * 0.9}px;line-height:${s}px;text-align:center;color:${f}`;
+          star.textContent = i < v ? '★' : '☆';
+          el.appendChild(star);
+        }
       } else {
         issues.push(`${c.name}: no preview for ${type}`);
       }
       if (border) {
         const ov = document.createElement('div');
         ov.dataset.border = '1';
-        ov.style.cssText = `position:absolute;inset:0;border:${border};border-radius:inherit;pointer-events:none;z-index:1;box-sizing:border-box`;
+        ov.style.cssText = `position:absolute;inset:0;border:${border};border-radius:inherit;pointer-events:none;box-sizing:border-box`;
         el.appendChild(ov);
       }
       drawn.push({ key, name: c.name, el, type });

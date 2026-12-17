@@ -1,4 +1,34 @@
 {
+ "community-dashstack--dashboard-38": {
+  "layersOff": 0,
+  "looksOff": 79,
+  "pixelDiff": 1.22
+ },
+ "community-dashstack--dashboard-33": {
+  "layersOff": 0,
+  "looksOff": 100,
+  "pixelDiff": 2.18
+ },
+ "community-dashstack--dashboard-18": {
+  "layersOff": 0,
+  "looksOff": 122,
+  "pixelDiff": 2.34
+ },
+ "community-login-register--login-version-1": {
+  "layersOff": 0,
+  "looksOff": 26,
+  "pixelDiff": 3.41
+ },
+ "community-login-register--sign-up-version-2": {
+  "layersOff": 0,
+  "looksOff": 15,
+  "pixelDiff": 2.35
+ },
+ "community-login-register--login-version-6": {
+  "layersOff": 0,
+  "looksOff": 22,
+  "pixelDiff": 6.71
+ },
  "dashboard--dashboard": {
   "layersOff": 0,
   "looksOff": 0,

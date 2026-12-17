@@ -11,7 +11,14 @@ export interface RGBA {
 export type Paint =
   | { kind: 'solid'; color: RGBA }
   | { kind: 'image'; ref: string; scaleMode: 'FILL' | 'FIT' | 'CROP' | 'TILE' | 'STRETCH'; opacity: number }
-  | { kind: 'gradient'; stops: { color: RGBA; position: number }[] };
+  | {
+      kind: 'gradient';
+      stops: { color: RGBA; position: number }[];
+      /** LINEAR, RADIAL, ANGULAR or DIAMOND (Figma's GRADIENT_ suffix); linear when unknown. */
+      type?: string;
+      /** Figma's gradient handles in 0..1 layer space: start, end, width. Top to bottom when unknown. */
+      handles?: { x: number; y: number }[];
+    };
 
 export interface TextStyle {
   fontFamily: string;

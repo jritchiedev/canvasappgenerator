@@ -7,6 +7,7 @@ import { buildContext, type DesignContext } from './context';
 import { findSelectionGroups, stateLooksOf, lookOf, tintBetween, variantLabel, selectedRow, sid, pascal, type Look, type SelectionGroup } from './components';
 import { parseDataName, stripDataName, fxIdent, fxComment, type DataBinding, type DataRef } from './databind';
 import { applyAccessibility, contrastIssues } from './a11y';
+import { dataUri } from './assets';
 
 export interface ConvertOptions extends ClassifyOptions {
   /** 'screen': a full screen (Screens: map). 'container': one container control to paste on any screen. */
@@ -200,7 +201,7 @@ export const OVERLAY_VAR = 'locOverlay';
 
 interface DefField {
   name: string;
-  kind: 'text' | 'bool' | 'image' | 'fill' | 'color';
+  kind: 'text' | 'bool' | 'image' | 'fill' | 'color' | 'number';
   default: string;
   /** Instance id -> value as Power Fx. */
   values: Map<string, string>;
@@ -273,6 +274,31 @@ function applyCase(s: string, c: TextStyle['textCase']) {
 
 const escHtml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, '&#39;').replace(/"/g, '&quot;');
+
+/** A Figma gradient fill as an SVG picture of the layer's size (stretched to the control). */
+export function gradientPicture(g: Extract<Paint, { kind: 'gradient' }>, w: number, h: number, op = 1): string {
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  const [a, b, c] = g.handles && g.handles.length >= 2 ? g.handles : [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }, { x: 0, y: 0 }];
+  const stops = g.stops
+    .map((s) => `<stop offset="${r(s.position)}" stop-color="rgb(${Math.round(s.color.r)},${Math.round(s.color.g)},${Math.round(s.color.b)})" stop-opacity="${r(s.color.a * op)}"/>`)
+    .join('');
+  const type = g.type ?? 'LINEAR';
+  let def: string;
+  if (type === 'LINEAR') {
+    def = `<linearGradient id="g" gradientUnits="objectBoundingBox" x1="${r(a.x)}" y1="${r(a.y)}" x2="${r(b.x)}" y2="${r(b.y)}">${stops}</linearGradient>`;
+  } else {
+    // Radial, and the closest look for angular and diamond: an ellipse from the center handle
+    // out to the other two handles.
+    const c2 = c ?? { x: a.x - (b.y - a.y), y: a.y + (b.x - a.x) };
+    const m = [b.x - a.x, b.y - a.y, c2.x - a.x, c2.y - a.y, a.x, a.y].map(r).join(' ');
+    def = `<radialGradient id="g" gradientUnits="objectBoundingBox" cx="0" cy="0" r="1" gradientTransform="matrix(${m})">${stops}</radialGradient>`;
+  }
+  const W = Math.max(1, Math.round(w)), H = Math.max(1, Math.round(h));
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs>${def}</defs><rect width="${W}" height="${H}" fill="url(#g)"/></svg>`;
+  const bytes = new Uint8Array(svg.length);
+  for (let i = 0; i < svg.length; i++) bytes[i] = svg.charCodeAt(i);
+  return dataUri(bytes, 'image/svg+xml');
+}
 
 const cssColor = (c: RGBA | null, op: number) =>
   c ? `rgba(${Math.round(c.r)},${Math.round(c.g)},${Math.round(c.b)},${Math.round(c.a * op * 1000) / 1000})` : 'inherit';
@@ -447,8 +473,14 @@ export class Converter {
         controls = [c];
       } else {
         controls = this.children(root, null, op, new Map());
-        const bg = this.backgroundImage(root, op);
-        if (bg) controls.unshift(bg);
+        if (this.needsFillLayers(root)) {
+          const { base, layers } = this.fillLayers(root, op);
+          screenProps.Fill = base ?? 'RGBA(255, 255, 255, 1)';
+          controls.unshift(...layers);
+        } else {
+          const bg = this.backgroundImage(root, op);
+          if (bg) controls.unshift(bg);
+        }
       }
     } else {
       const c = this.container(root, { kind: 'root' }, op, new Map(), this.o.name);
@@ -768,6 +800,22 @@ export class Converter {
             if (v !== cf.default) differs.add(ck);
           }
           bind.set(d.id + '#color', `${defName}.${cf.name}`);
+          // Kits often reuse one label component for titles and body text, overriding the size.
+          for (const [suffix, want, read] of [
+            ['size', 'size', (t: IRNode) => num(t.text!.style.fontSize * this.o.fontScale)],
+            ['weight', 'weight', (t: IRNode) => String(t.text!.style.fontWeight)],
+          ] as [string, string, (t: IRNode) => string][]) {
+            const k = vk0 + suffix + ':' + (label || sid(d.id));
+            const sf = field(k, 'number', `${label || 'Text'} ${want}`, read(d));
+            for (const x of maps) {
+              const t = twin(x);
+              if (!t?.text) continue;
+              const v = read(t);
+              sf.values.set(x.i.id, v);
+              if (v !== sf.default) differs.add(k);
+            }
+            bind.set(d.id + '#' + suffix, `${defName}.${sf.name}`);
+          }
         } else if (!isRoot && classify({ ...d, visible: true }, this.o) === 'vector') {
           const src = this.assets.nodes.get(d.id);
           const key = vk0 + 'i:' + (label || sid(d.id));
@@ -835,7 +883,7 @@ export class Converter {
     const customProps: ComponentProp[] = [];
     if (bases.size > 1)
       customProps.push({ name: 'Variant', dataType: 'Text', default: fxString(defaultLabel), description: `Which variant shows: ${[...bases.keys()].join(' | ')}` });
-    const TYPE: Record<DefField['kind'], ComponentProp['dataType']> = { text: 'Text', bool: 'Boolean', image: 'Image', fill: 'Color', color: 'Color' };
+    const TYPE: Record<DefField['kind'], ComponentProp['dataType']> = { text: 'Text', bool: 'Boolean', image: 'Image', fill: 'Color', color: 'Color', number: 'Number' };
     for (const f of keep) customProps.push({ name: f.name, dataType: TYPE[f.kind], default: f.default });
     const def: ComponentDef = {
       name: defName,
@@ -914,6 +962,14 @@ export class Converter {
       case 'line':
         return this.line(n, place, eff);
       case 'image':
+        if (this.needsFillLayers(n) && !bind.get(n.id)) {
+          const { base, layers } = this.fillLayers(n, eff);
+          const w = this.wrap(n, place, layers);
+          if (base) w.props.Fill = base;
+          this.radius(w.props, n);
+          this.border(w.props, n, eff);
+          return w;
+        }
         return this.imageFill(n, place, eff, bind);
       case 'vector':
         return this.vector(n, place, eff, bind);
@@ -1045,8 +1101,21 @@ export class Converter {
     return this.solidFill(n, n.opacity);
   }
 
+  /** A color variable bound to the layer, unless the layer or paint is see-through: Power Fx cannot
+   *  make a named color transparent, so the literal color with its opacity is used instead. */
+  private colorVar(n: IRNode, slot: 'fill' | 'stroke' | 'textColor', op: number, paint?: Paint): string | undefined {
+    const name = this.v(n, slot);
+    if (!name) return undefined;
+    const alpha = paint?.kind === 'solid' ? paint.color.a : 1;
+    if (op * alpha < 0.99) {
+      this.warn(`"${n.name}": the color variable ${name} is see-through here, so its color was written out instead.`, n, 'Nothing to do; or make a variable with the transparent color and use it.', 'info');
+      return undefined;
+    }
+    return name;
+  }
+
   private solidFill(n: IRNode, op: number): string | null {
-    const bound = this.v(n, 'fill');
+    const bound = this.colorVar(n, 'fill', op, n.fills[n.fills.length - 1]);
     if (bound) return bound;
     const fills = n.fills;
     if (fills.length === 0) return null;
@@ -1063,7 +1132,7 @@ export class Converter {
   private border(p: Record<string, string>, n: IRNode, op: number) {
     const s = n.strokes.find((x): x is Extract<Paint, { kind: 'solid' }> => x.kind === 'solid');
     if (s && n.strokeWeight > 0) {
-      p.BorderColor = this.v(n, 'stroke') ?? rgba(s.color, op);
+      p.BorderColor = this.colorVar(n, 'stroke', op, s) ?? rgba(s.color, op);
       p.BorderThickness = this.v(n, 'strokeWeight') ?? num(n.strokeWeight);
       p.BorderStyle = n.strokeDashed ? 'BorderStyle.Dashed' : 'BorderStyle.Solid';
     } else {
@@ -1102,7 +1171,7 @@ export class Converter {
     p.FontWeight = fontWeight(s.fontWeight);
     const sizeVar = n && this.v(n, 'fontSize');
     p.Size = sizeVar ? `${sizeVar} * ${this.o.fontScale}` : num(s.fontSize * this.o.fontScale);
-    p.Color = (n && this.v(n, 'textColor')) ?? rgba(s.color, op);
+    p.Color = (n && this.colorVar(n, 'textColor', op, s.color ? { kind: 'solid', color: s.color } : undefined)) ?? rgba(s.color, op);
     if (s.italic) p.Italic = 'true';
     if (s.underline) p.Underline = 'true';
     if (s.strike) p.Strikethrough = 'true';
@@ -1127,6 +1196,10 @@ export class Converter {
     this.textProps(p, t.style, op, n);
     const boundColor = bind.get(n.id + '#color');
     if (boundColor) p.Color = boundColor;
+    const boundSize = bind.get(n.id + '#size');
+    if (boundSize) p.Size = boundSize;
+    const boundWeight = bind.get(n.id + '#weight');
+    if (boundWeight) p.FontWeight = `If(${boundWeight} >= 700, FontWeight.Bold, ${boundWeight} >= 600, FontWeight.Semibold, ${boundWeight} <= 300, FontWeight.Lighter, FontWeight.Normal)`;
     p.Align = { LEFT: 'Align.Left', CENTER: 'Align.Center', RIGHT: 'Align.Right', JUSTIFIED: 'Align.Justify' }[t.alignH];
     p.VerticalAlign = { TOP: 'VerticalAlign.Top', CENTER: 'VerticalAlign.Middle', BOTTOM: 'VerticalAlign.Bottom' }[t.alignV];
     if (t.style.lineHeightPx) p.LineHeight = num(t.style.lineHeightPx / t.style.fontSize);
@@ -1245,6 +1318,49 @@ export class Converter {
     return this.imageFill({ ...n, name: n.name + ' background', x: 0, y: 0, strokes: [], fills: [f], radii: n.radii }, { kind: 'manual', x: 0, y: 0 }, op);
   }
 
+  /** Whether the layer's fills need stacked pictures: a gradient, or a picture with fills over it. */
+  private needsFillLayers(n: IRNode): boolean {
+    if (this.colorVar(n, 'fill', 1)) return false;
+    const k = n.fills.findIndex((f) => f.kind !== 'solid');
+    return k >= 0 && (n.fills[k].kind === 'gradient' || k < n.fills.length - 1);
+  }
+
+  /**
+   * Power Apps controls have one solid Fill, so a layer whose fills stack a picture and gradients is
+   * drawn as full-size layers: the solid color under the first picture or gradient (as `base`),
+   * then one control per paint above it (pictures, gradients as SVG pictures, solid tints).
+   */
+  private fillLayers(n: IRNode, op: number): { base: string | null; layers: Control[] } {
+    const k = n.fills.findIndex((f) => f.kind !== 'solid');
+    const below = n.fills.slice(0, k).filter((f): f is Extract<Paint, { kind: 'solid' }> => f.kind === 'solid');
+    const base = below.length ? rgba(below[below.length - 1].color, op) : null;
+    const layers: Control[] = [];
+    const full = (c: Control) => {
+      Object.assign(c.props, { X: '0', Y: '0', Width: 'Parent.Width', Height: 'Parent.Height' });
+      for (const key of ['LayoutMinWidth', 'LayoutMinHeight', 'FillPortions', 'AlignInContainer']) delete c.props[key];
+      return c;
+    };
+    for (const f of n.fills.slice(k)) {
+      if (f.kind === 'image') {
+        layers.push(full(this.imageFill({ ...n, name: n.name + ' background', x: 0, y: 0, strokes: [], fills: [f], radii: n.radii }, { kind: 'manual', x: 0, y: 0 }, op)));
+      } else if (f.kind === 'gradient') {
+        this.count('gradient');
+        const p: Record<string, string> = {};
+        this.imageProps(p, n, gradientPicture(f, n.width, n.height, op), 'ImagePosition.Stretch');
+        p.BorderThickness = '0';
+        p.AccessibleLabel = '""';
+        this.radius(p, n);
+        this.zeroPadding(p);
+        layers.push(full({ name: this.makeName('img', null, `${n.name} gradient`), control: CONTROL.image, props: p, children: [] }));
+      } else {
+        const p: Record<string, string> = { Fill: rgba(f.color, op), BorderThickness: '0', BorderStyle: 'BorderStyle.None', DropShadow: 'DropShadow.None' };
+        this.radius(p, n);
+        layers.push(full({ name: this.makeName('shp', null, `${n.name} tint`), control: CONTROL.container, variant: 'ManualLayout', props: p, children: [] }));
+      }
+    }
+    return { base, layers };
+  }
+
   private container(n: IRNode, place: Placement, op: number, bind: Bindings, forcedName?: string): Control {
     this.count('container');
     const kids = n.children.filter((c) => this.o.includeHidden || c.visible);
@@ -1256,7 +1372,8 @@ export class Converter {
 
     const p: Record<string, string> = {};
     this.place(p, n, place);
-    const fill = this.solidFill(n, op);
+    const stacked = !bind.get(n.id + '#fill') && this.needsFillLayers(n) ? this.fillLayers(n, op) : null;
+    const fill = stacked ? stacked.base : this.solidFill(n, op);
     p.Fill = bind.get(n.id + '#fill') ?? fill ?? 'RGBA(0, 0, 0, 0)';
     this.border(p, n, op);
     this.radius(p, n);
@@ -1299,6 +1416,22 @@ export class Converter {
       children,
     };
 
+    if (stacked) {
+      if (!auto) {
+        self.children.unshift(...stacked.layers);
+        return self;
+      }
+      // An AutoLayout container cannot hold background pictures; stack them in a fixed wrapper,
+      // with the base color as the bottom layer so it keeps the corners.
+      const layers = [...stacked.layers];
+      if (stacked.base) {
+        const bp: Record<string, string> = { X: '0', Y: '0', Width: 'Parent.Width', Height: 'Parent.Height', Fill: stacked.base, BorderThickness: '0', BorderStyle: 'BorderStyle.None', DropShadow: 'DropShadow.None' };
+        this.radius(bp, n);
+        layers.unshift({ name: this.makeName('shp', null, `${n.name} fill`), control: CONTROL.container, variant: 'ManualLayout', props: bp, children: [] });
+      }
+      self.props.Fill = 'RGBA(0, 0, 0, 0)';
+      return this.wrap(n, place, [...layers, this.reposition(self)]);
+    }
     const bgFill = n.fills.find((x) => x.kind === 'image');
     if (bgFill && !auto) self.children.unshift(this.backgroundImage(n, op)!);
     if (bgFill && auto) {
@@ -1367,9 +1500,12 @@ export class Converter {
     p.Text = bind.get(t.id) ?? this.v(t, 'characters') ?? fxString(applyCase(t.text!.characters, s.textCase));
     this.textProps(p, s, op, t);
     // Background may live on the frame itself or on a full-size rectangle inside it.
-    const bgRect = descendants(n).find((d) => d.type === 'RECTANGLE' && d.width >= n.width - 1 && d.height >= n.height - 1);
-    const bgNode = n.fills.length || !bgRect ? n : { ...n, fills: bgRect.fills, strokes: bgRect.strokes, strokeWeight: bgRect.strokeWeight, radii: bgRect.radii };
-    p.Fill = this.solidFill(bgNode, op) ?? 'RGBA(0, 0, 0, 0)';
+    // (or on a full-size frame, as when a kit's Button instance sits in a "Buttons" frame).
+    const bgRect = descendants(n).find((d) => d.type !== 'TEXT' && d.fills.length > 0 && d.width >= n.width - 1 && d.height >= n.height - 1);
+    const bgNode = n.fills.length || !bgRect ? n : { ...n, fills: bgRect.fills, strokes: bgRect.strokes, strokeWeight: bgRect.strokeWeight, radii: bgRect.radii, vars: bgRect.vars };
+    // A gradient background is drawn as a picture behind a transparent button.
+    const stacked = this.needsFillLayers(bgNode) ? this.fillLayers(bgNode, op) : null;
+    p.Fill = stacked ? stacked.base ?? 'RGBA(0, 0, 0, 0)' : this.solidFill(bgNode, op) ?? 'RGBA(0, 0, 0, 0)';
     this.border(p, bgNode, op);
     this.radius(p, bgNode);
     const tx = this.offsetIn(n, t);
@@ -1399,7 +1535,18 @@ export class Converter {
     p.PressedBorderColor = 'Self.BorderColor';
     p.FocusedBorderThickness = p.BorderThickness;
     if (n.shadow) this.warn(`"${n.name}": buttons cannot have drop shadows in Power Apps; the shadow was dropped.`, n, 'Remove the shadow, or put the button in a frame that has the shadow.');
-    return { name: this.makeName('btn', n, 'Button'), control: CONTROL.button, props: p, children: [] };
+    const btn: Control = { name: this.makeName('btn', n, 'Button'), control: CONTROL.button, props: p, children: [] };
+    if (!stacked) return btn;
+    if (stacked.base) {
+      // The base color goes under the pictures, and the button itself shows only the hover tint.
+      const bp: Record<string, string> = { X: '0', Y: '0', Width: 'Parent.Width', Height: 'Parent.Height', Fill: stacked.base, BorderThickness: '0', BorderStyle: 'BorderStyle.None', DropShadow: 'DropShadow.None' };
+      this.radius(bp, bgNode);
+      stacked.layers.unshift({ name: this.makeName('shp', null, `${n.name} fill`), control: CONTROL.container, variant: 'ManualLayout', props: bp, children: [] });
+    }
+    p.Fill = 'RGBA(0, 0, 0, 0)';
+    p.HoverFill = 'RGBA(255, 255, 255, 0.1)';
+    p.PressedFill = 'RGBA(0, 0, 0, 0.1)';
+    return this.wrap(n, place, [...stacked.layers, this.reposition(btn)]);
   }
 
   /** Position of a descendant relative to an ancestor. */

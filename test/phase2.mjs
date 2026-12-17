@@ -180,6 +180,25 @@ test('without a context (old callers) a single frame still converts', () => {
   assert.ok(result.warnings.some((w) => /opens an overlay \("Confirm dialog"\)|opens an overlay/.test(w)), result.warnings.join('\n'));
 });
 
+test('a reused component keeps each instance\'s text size (kits reuse one label for titles and body)', () => {
+  const f2 = JSON.parse(JSON.stringify(file));
+  const walk = (n) => { if (n.id === 'I30:2;21:2') n.style.fontSize = 24; (n.children ?? []).forEach(walk); };
+  walk(f2.document);
+  const fr2 = core.topFrames(f2).filter((f) => f.page === 'Screens');
+  const irs2 = fr2.map((f) => core.fromRest(f.node, f2));
+  const o = { ...core.defaultOptions, output: 'screen', context: core.contextFromRest(f2, irs2) };
+  const r = core.convertFrame(irs2[0], assets, o, new Set());
+  const def = r.result.components.find((d) => d.name === 'cmpOrderCard');
+  const size = def.customProps.find((p) => p.dataType === 'Number' && /Size$/.test(p.name));
+  assert.ok(size, def.customProps.map((p) => p.name).join(', '));
+  assert.match(r.yaml, new RegExp(`Size: =cmpOrderCard\\.${size.name}`));
+  assert.match(r.yaml, new RegExp(`${size.name}: =18\\b`));
+  assert.ok(validate(YAML.parse(r.yaml)), JSON.stringify(validate.errors?.slice(0, 3)));
+  // unchanged sizes add no property
+  const plain = results[0].components.find((d) => d.name === 'cmpOrderCard');
+  assert.ok(!plain.customProps.some((p) => p.dataType === 'Number'));
+});
+
 if (failures) {
   console.log(`\n${failures} failed`);
   process.exit(1);
