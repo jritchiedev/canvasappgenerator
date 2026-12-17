@@ -279,3 +279,9 @@ ol.plain { margin: 0; padding-left: 20px; display: flex; flex-direction: column;
 .apptype .wh { display: flex; align-items: center; gap: 6px; }
 .apptype .wh input { width: 80px; }
 .apptype .hint { margin: 0; font-size: 12px; }
+
+.sp-rows { display: flex; flex-direction: column; gap: 10px; margin: 8px 0; }
+.sp-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px; border: 1px solid var(--line, #ddd); border-radius: 6px; }
+.sp-row label { display: flex; flex-direction: column; font-size: 13px; gap: 2px; }
+.sp-row .wide { grid-column: 1 / -1; }
+.sp-row .link { justify-self: start; }

@@ -2,7 +2,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { themeOnStart, fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, designCheck, dataChecklist, type Finding, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta, contextFromRest, contextAssetRoots, pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, layoutSummary, SIZE_PRESETS, type AppLayout, appSettingsProps, appSettingsSteps, hexToRgba, cleanLocale, type AppSettings } from '../core';
+import { themeOnStart, fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, designCheck, dataChecklist, type Finding, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta, contextFromRest, contextAssetRoots, pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, layoutSummary, SIZE_PRESETS, type AppLayout, appSettingsProps, appSettingsSteps, hexToRgba, cleanLocale, type AppSettings, parseLinks, addListSteps, type SpLinks } from '../core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
@@ -65,6 +65,9 @@ Options
   --report-errors      App.OnError records unhandled errors with Trace (Monitor, Application
                        Insights) and shows a plain message
   --confirm-exit       Ask before the user leaves the app
+  --sharepoint <file>  Link {Source} names in Figma to SharePoint lists (a JSON file, see README:
+                       [{"source": "Orders", "list": "Order Requests", "fields": {"Status": "choice"}}]).
+                       Galleries then read the list; add each list once in Studio (Data > Add data)
   --no-theme-switch    Keep variable modes fixed instead of following gblThemeMode at run time
   --no-accessibility   Skip screen reader labels, keyboard focus and contrast checks
   --check              Design check only: list what will not convert the way it looks in Figma,
@@ -94,7 +97,7 @@ function args(argv: string[]) {
     if (v.startsWith('--')) {
       const k = v.slice(2);
       const next = argv[i + 1];
-      if (['token', 'frames', 'page', 'out', 'output', 'font-scale', 'input', 'images', 'variables', 'formulas', 'responsive', 'app-name', 'device', 'fit', 'size', 'orientation', 'lock-orientation', 'description', 'app-color', 'locale'].includes(k) && next !== undefined) {
+      if (['token', 'frames', 'page', 'out', 'output', 'font-scale', 'input', 'images', 'variables', 'formulas', 'responsive', 'app-name', 'device', 'fit', 'size', 'orientation', 'lock-orientation', 'description', 'app-color', 'locale', 'sharepoint'].includes(k) && next !== undefined) {
         a[k] = next;
         i++;
       } else a[k] = true;
@@ -188,8 +191,21 @@ async function main() {
   }
   if (!frames.length) throw new Error('No matching frames.');
 
+  let sharePoint: SpLinks = [];
+  if (typeof a.sharepoint === 'string') {
+    let json: unknown;
+    try {
+      json = JSON.parse(readFileSync(a.sharepoint, 'utf8'));
+    } catch (e) {
+      throw new Error(`--sharepoint ${a.sharepoint}: could not read it as JSON (${(e as Error).message}).`);
+    }
+    const parsed = parseLinks(json);
+    if (parsed.errors.length) throw new Error(`--sharepoint ${a.sharepoint}:\n  ${parsed.errors.join('\n  ')}`);
+    sharePoint = parsed.links;
+  }
   const o: ConvertOptions = {
     ...defaultOptions,
+    sharePoint,
     output: a.output === 'container' ? 'container' : 'screen',
     fontScale: a['font-scale'] ? parseFloat(a['font-scale'] as string) : 0.75,
     preserveAutoLayout: !a['no-autolayout'],
@@ -324,10 +340,10 @@ async function main() {
     results.length > 1 && o.output === 'screen'
       ? '4. Open AllScreens.pa.yaml, copy it, right-click in the Tree view and Paste: every screen arrives at once.'
       : '4. Paste each screen file: open it, copy, right-click in the Tree view, Paste.',
-    ...appSettingsSteps(settings).map((t, i) => `${5 + i}. ${t}`), '');
+    ...[...appSettingsSteps(settings), ...addListSteps(sharePoint.filter((l) => results.some((r) => r.data?.some((d) => d.linked && d.source?.toLowerCase() === l.source.toLowerCase()))))].map((t, i) => `${5 + i}. ${t}`), '');
   writeFileSync(join(out, 'conversion-report.md'), report.join('\n'));
   if (o.output === 'screen') {
-    writeFileSync(join(out, 'DataChecklist.md'), dataChecklist(results, String(a['app-name'] || file.name || 'the app')));
+    writeFileSync(join(out, 'DataChecklist.md'), dataChecklist(results, String(a['app-name'] || file.name || 'the app'), sharePoint));
     console.error(`✓ what is left to wire up -> ${join(out, 'DataChecklist.md')}`);
   }
 }

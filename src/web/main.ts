@@ -1,4 +1,4 @@
-import { emptyAssets, SIZE_PRESETS, cleanLocale, type VariablesMeta, type AppLayout } from '../core';
+import { emptyAssets, SIZE_PRESETS, cleanLocale, parseFieldList, formatFieldList, type VariablesMeta, type AppLayout, type SpLink } from '../core';
 import { Figma, parseFigmaUrl, parseTeamUrl, type FrameInfo } from './figma';
 import { convert, framesOf, type Output, type OutFile } from './pipeline';
 import { Penpot } from './sources/penpot';
@@ -723,7 +723,67 @@ function fillSettings() {
   $<HTMLInputElement>('s-locale').value = a.locale ?? '';
   $<HTMLInputElement>('s-errors').checked = a.errors === 'report';
   $<HTMLInputElement>('s-exit').checked = !!a.confirmExit;
+  $('s-sp-rows').replaceChildren();
+  for (const l of settings.sharePoint ?? []) spRow(l);
+  if (!settings.sharePoint?.length) spRow();
+  ($('s-sp') as HTMLDetailsElement).open = !!settings.sharePoint?.length;
+  checkSpRows();
 }
+const SP_INPUTS: [string, string, string][] = [
+  ['source', 'Name in Figma', 'Orders'],
+  ['list', 'SharePoint list', 'Order Requests'],
+  ['site', 'Site address', 'https://contoso.sharepoint.com/sites/Sales'],
+  ['fields', 'Column types', 'Status: Choice, Owner: Person, Due: Date'],
+];
+
+function spRow(l: Partial<SpLink> = {}) {
+  const row = document.createElement('div');
+  row.className = 'sp-row';
+  for (const [key, label, example] of SP_INPUTS) {
+    const wrap = document.createElement('label');
+    if (key === 'site' || key === 'fields') wrap.className = 'wide';
+    wrap.append(label);
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.dataset.sp = key;
+    input.placeholder = example;
+    input.value = key === 'fields' ? formatFieldList(l.fields) : String((l as Record<string, unknown>)[key] ?? '');
+    if (key === 'fields') input.addEventListener('change', checkSpRows);
+    wrap.append(input);
+    row.append(wrap);
+  }
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'link';
+  remove.textContent = 'Remove';
+  remove.addEventListener('click', () => row.remove());
+  row.append(remove);
+  $('s-sp-rows').append(row);
+}
+
+function readSpRows(): { links: SpLink[]; errors: string[] } {
+  const links: SpLink[] = [];
+  const errors: string[] = [];
+  for (const row of document.querySelectorAll<HTMLElement>('#s-sp-rows .sp-row')) {
+    const val = (k: string) => row.querySelector<HTMLInputElement>(`input[data-sp=${k}]`)!.value.trim();
+    const source = val('source').replace(/^\{|\}$/g, '').trim();
+    if (!source) continue;
+    const f = parseFieldList(val('fields'));
+    errors.push(...f.errors.map((e) => `${source}: ${e}`));
+    const site = val('site').replace(/\/+$/, '');
+    if (site && !/^https:\/\/[^/]+\.sharepoint\.(com|us|de|cn)(\/|$)/i.test(site)) errors.push(`${source}: the site address should look like https://contoso.sharepoint.com/sites/Sales.`);
+    links.push({ source, ...(val('list') ? { list: val('list') } : {}), ...(site ? { site } : {}), ...(Object.keys(f.fields).length ? { fields: f.fields } : {}) });
+  }
+  return { links, errors };
+}
+
+function checkSpRows() {
+  const { errors } = readSpRows();
+  const el = $('s-sp-error');
+  el.textContent = errors.join(' ');
+  el.hidden = !errors.length;
+}
+
 function readSettings() {
   const v = (n: string) => document.querySelector<HTMLInputElement>(`input[name=${n}]:checked`)?.value;
   settings = {
@@ -743,6 +803,7 @@ function readSettings() {
       errors: $<HTMLInputElement>('s-errors').checked ? 'report' : 'default',
       confirmExit: $<HTMLInputElement>('s-exit').checked,
     },
+    sharePoint: readSpRows().links,
   };
   saveSettings();
 }
@@ -861,6 +922,7 @@ function wire() {
     }
     readSettings();
   });
+  $('s-sp-add').addEventListener('click', () => spRow());
   $('s-vars').addEventListener('change', async (e) => {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (!f) return;

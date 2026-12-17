@@ -4,7 +4,7 @@
 import { contextIds, buildContext, indexInstances, variantsFromJson, contextAssetRoots, type DesignContext, type IRNode } from '../core';
 import { themeOnStart, fromRest, planAssets, convertFrame, defaultOptions, SNAPSHOT_FORMAT, type Snapshot, emptyAssets, dataUri, screensYaml, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, formulaNamesById, designCheck, groupIssues, dataChecklist, type ConvertOptions, type ScreenResult, type MediaFile, type VariablesMeta } from '../core';
 import { controlYaml } from '../core/yaml';
-import { pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, SIZE_PRESETS, type AppLayout, appSettingsProps, appSettingsSteps, type AppSettings } from '../core';
+import { pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, SIZE_PRESETS, type AppLayout, appSettingsProps, appSettingsSteps, type AppSettings, parseLinkLines, addListSteps } from '../core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
@@ -417,7 +417,8 @@ async function convertSelection(options: Partial<ConvertOptions>, snapshot = fal
     figma.ui.postMessage({ type: 'empty' });
     return;
   }
-  const o: ConvertOptions = { ...defaultOptions, ...options };
+  const spParsed = parseLinkLines(String((options as J).sharePointText ?? ''));
+  const o: ConvertOptions = { ...defaultOptions, ...options, sharePoint: spParsed.links };
   const useVariables = (options as J).useVariables !== false;
   const used = new Set<string>();
   const media = new Map<string, MediaFile>();
@@ -548,9 +549,10 @@ async function convertSelection(options: Partial<ConvertOptions>, snapshot = fal
       console.warn('App file failed', e);
     }
   }
-  const warnings = [...new Set([...layoutNotes, ...results.flatMap((r) => r.warnings)])];
+  const warnings = [...new Set([...spParsed.errors, ...layoutNotes, ...results.flatMap((r) => r.warnings)])];
   const findings = groupIssues(results.flatMap((r) => r.issues));
-  const checklist = dataChecklist(results, appName);
+  const checklist = dataChecklist(results, appName, spParsed.links);
+  const usedLists = spParsed.links.filter((l) => results.some((r) => r.data?.some((d) => d.linked && d.source?.toLowerCase() === l.source.toLowerCase())));
   const stats: Record<string, number> = {};
   for (const r of results) for (const [k, v] of Object.entries(r.stats)) stats[k] = (stats[k] ?? 0) + v;
   figma.ui.postMessage({
@@ -565,7 +567,7 @@ async function convertSelection(options: Partial<ConvertOptions>, snapshot = fal
     formulaNote,
     stats,
     layout,
-    layoutSteps: [...layoutSteps(layout), ...appSettingsSteps(settings)],
+    layoutSteps: [...layoutSteps(layout), ...appSettingsSteps(settings), ...addListSteps(usedLists)],
     frames: results.map((r) => ({ name: r.name, width: Math.round(r.width), height: Math.round(r.height) })),
     fileName: (results.length === 1 ? results[0].name : 'Screens') + '.pa.yaml',
     msapp,
