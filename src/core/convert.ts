@@ -114,6 +114,18 @@ export interface Control {
   children: Control[];
 }
 
+/** A converter warning tied to the layer it is about, for the design check and its select-layer links. */
+export interface Issue {
+  /** Same text as the matching entry in ScreenResult.warnings. */
+  message: string;
+  /** One-line fix the designer can make in Figma. */
+  fix?: string;
+  /** 'warning': the result looks different from Figma. 'info': close enough, worth a look. */
+  severity: 'warning' | 'info';
+  nodeId?: string;
+  nodeName?: string;
+}
+
 export interface ScreenResult {
   kind: 'screen' | 'container';
   name: string;
@@ -122,6 +134,8 @@ export interface ScreenResult {
   screenProps: Record<string, string>;
   controls: Control[];
   warnings: string[];
+  /** The warnings again, one per layer, with the layer id and a fix. */
+  issues: Issue[];
   stats: Record<string, number>;
   media: MediaFile[];
   /** Canvas component definitions the screen uses (shared definitions appear in each screen that uses them). */
@@ -262,6 +276,7 @@ const GENERIC = /^(frame|group|rectangle|ellipse|vector|line|text|container|comp
 export class Converter {
   private names: Set<string>;
   private warnings = new Set<string>();
+  private issues = new Map<string, Issue>();
   private stats: Record<string, number> = {};
   private media = new Map<string, MediaFile>(); // data URI -> media file
   private ctx: DesignContext;
@@ -309,7 +324,7 @@ export class Converter {
       else if (r.kind === 'overlay') {
         const ov = this.ctx.overlays.get(r.targetId);
         if (!ov || this.inDef) {
-          this.warn(`"${n.name}": its prototype opens an overlay${r.targetName ? ` ("${r.targetName}")` : ''} that was not found; add the popup in Power Apps.`);
+          this.warn(`"${n.name}": its prototype opens an overlay${r.targetName ? ` ("${r.targetName}")` : ''} that was not found; add the popup in Power Apps.`, n, 'Include the overlay frame in the file (or the selection) you convert.');
           continue;
         }
         parts.push(`UpdateContext({${OVERLAY_VAR}: ${fxString(this.overlayName(r.targetId))}})`);
@@ -318,12 +333,12 @@ export class Converter {
         parts.push(`UpdateContext({${OVERLAY_VAR}: ""})`);
       } else if (r.kind === 'changeTo') {
         if (!this.changeHandled.has(n.id) && !this.selection.has(n.id))
-          this.warn(`"${n.name}": its click switches the component to another variant; that only converts when the variant is in the converted frames or its component set.`);
-      } else if (r.kind === 'scrollTo') this.warn(`"${n.name}": "scroll to" prototype links are not converted.`);
+          this.warn(`"${n.name}": its click switches the component to another variant; that only converts when the variant is in the converted frames or its component set.`, n, 'Convert the whole file, or include the component set.');
+      } else if (r.kind === 'scrollTo') this.warn(`"${n.name}": "scroll to" prototype links are not converted.`, n, 'Use a gallery or a container with scrolling in Power Apps.', 'info');
       else if (r.kind === 'url') parts.push(`Launch(${fxString(r.url)})`);
       else if (r.kind === 'navigate') {
         if (!r.targetName && !this.o.screenNames?.has(r.targetId)) {
-          this.warn(`"${n.name}": its prototype link points at a frame that was not found; the click does nothing.`);
+          this.warn(`"${n.name}": its prototype link points at a frame that was not found; the click does nothing.`, n, 'Link it to a frame in this file, or remove the interaction.');
           continue;
         }
         const target = this.o.screenNames?.get(r.targetId) ?? screenNameFor(r.targetName ?? '');
@@ -336,8 +351,21 @@ export class Converter {
 
   navTargets = new Set<string>();
 
-  private warn(msg: string) {
+  private warn(msg: string, n?: IRNode, fix?: string, severity: Issue['severity'] = 'warning') {
     this.warnings.add(msg);
+    const key = msg + '\u0000' + (n?.id ?? '');
+    if (!this.issues.has(key)) this.issues.set(key, { message: msg, fix, severity, nodeId: n?.id, nodeName: n?.name });
+  }
+
+  /** Effects and blending that Power Apps cannot draw. */
+  private effectWarnings(n: IRNode, role: Role) {
+    if (n.innerShadow) this.warn(`"${n.name}": inner shadows are not supported and were dropped.`, n, 'Remove the inner shadow, or use a border instead.');
+    if (n.blendMode && !['NORMAL', 'PASS_THROUGH'].includes(n.blendMode))
+      this.warn(`"${n.name}": blend mode ${n.blendMode.toLowerCase().replace(/_/g, ' ')} is not supported; the layer shows with normal blending.`, n, 'Set the blend mode to Normal, or flatten the layer into an image.');
+    if (n.blurred) {
+      if (role === 'vector') this.warn(`"${n.name}": the blur is kept by exporting the layer as a picture, so its contents cannot be edited in Power Apps.`, n, 'Remove the blur to get editable controls.', 'info');
+      else this.warn(`"${n.name}": blur effects are not supported and were dropped.`, n, 'Remove the blur, or flatten the layer into an image.');
+    }
   }
 
   private count(kind: string) {
@@ -345,27 +373,11 @@ export class Converter {
   }
 
   makeName(prefix: string, n: IRNode | null, fallback = ''): string {
-    let base = n?.name ?? fallback;
-    if (n && (GENERIC.test(n.name.trim()) || n.name.trim() === '')) {
-      base = n.type === 'TEXT' && n.text ? n.text.characters.split(/\s+/).slice(0, 3).join(' ') : fallback;
-    }
-    let pascal = base
-      .normalize('NFKD')
-      .replace(/[^A-Za-z0-9 _/-]/g, '')
-      .split(/[\s_/-]+/)
-      .filter(Boolean)
-      .map((w) => w[0].toUpperCase() + w.slice(1))
-      .join('')
-      .slice(0, 32);
-    if (/^[0-9]/.test(pascal)) pascal = '_' + pascal;
-    let name = prefix + (pascal || 'Item');
-    if (this.names.has(name.toLowerCase())) {
-      let i = 2;
-      while (this.names.has(`${name}${i}`.toLowerCase())) i++;
-      name = `${name}${i}`;
-    }
-    this.names.add(name.toLowerCase());
-    return name;
+    const name = controlName(prefix, n, fallback);
+    let out = name;
+    for (let i = 2; this.names.has(out.toLowerCase()); i++) out = `${name}${i}`;
+    this.names.add(out.toLowerCase());
+    return out;
   }
 
   // ----- entry point -----
@@ -412,6 +424,9 @@ export class Converter {
         controls = [w];
       }
     }
+    const missing = [...this.navTargets]
+      .filter((t) => t !== name && ![...(this.o.screenNames?.values() ?? [])].includes(t))
+      .map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`);
     return {
       kind,
       name,
@@ -419,7 +434,8 @@ export class Converter {
       height: root.height,
       screenProps,
       controls,
-      warnings: [...this.warnings, ...[...this.navTargets].filter((t) => t !== name && ![...(this.o.screenNames?.values() ?? [])].includes(t)).map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`)],
+      warnings: [...this.warnings, ...missing],
+      issues: [...this.issues.values(), ...missing.map((m): Issue => ({ message: m, fix: 'Select that frame too and convert them together.', severity: 'warning' }))],
       stats: this.stats,
       media: [...this.media.values()],
       components: [...this.usedDefs].map((k) => (this.ctx.definitions.get(k) as DefEntry).def),
@@ -475,7 +491,7 @@ export class Converter {
         content.props.Height = fullH ? 'Parent.Height' : H;
         content.props.X = fullW || /LEFT$/.test(pos) ? '0' : /RIGHT$/.test(pos) ? `Parent.Width - ${W}` : `(Parent.Width - ${W}) / 2`;
         content.props.Y = fullH || /^TOP/.test(pos) ? '0' : /^BOTTOM/.test(pos) ? `Parent.Height - ${H}` : `(Parent.Height - ${H}) / 2`;
-        if (pos === 'MANUAL') this.warn(`"${ov.name}": overlays placed relative to the clicked layer open centered.`);
+        if (pos === 'MANUAL') this.warn(`"${ov.name}": overlays placed relative to the clicked layer open centered.`, ov, 'Set the overlay position to Center or another fixed spot.', 'info');
         layers.push(content);
       }
       out.push({
@@ -822,12 +838,13 @@ export class Converter {
       if (switchedHeight) w.props.Height = switchedHeight;
       return w;
     }
-    this.warn(`"${n.name}": a click action on this kind of control was not added.`);
+    this.warn(`"${n.name}": a click action on this kind of control was not added.`, n, 'Put the interaction on the frame around this layer instead.');
     return c;
   }
 
   private nodeInner(n: IRNode, place: Placement, op: number, bind: Bindings): Control | null {
     const role: Role = classify(n, this.o);
+    if (role !== 'skip') this.effectWarnings(n, role);
     const eff = op * n.opacity;
     const switches = (n.reactions ?? []).some((r) => r.kind === 'changeTo');
     if ((role === 'container' || (role === 'button' && switches)) && bind.size === 0 && this.qualifies(n)) return this.componentInstance(n, place);
@@ -974,11 +991,11 @@ export class Converter {
     if (bound) return bound;
     const fills = n.fills;
     if (fills.length === 0) return null;
-    if (fills.length > 1) this.warn(`"${n.name}": several fills are stacked; only the top one was kept.`);
+    if (fills.length > 1) this.warn(`"${n.name}": several fills are stacked; only the top one was kept.`, n, 'Merge the fills into one color, or move the extra fill onto its own layer.');
     const top = fills[fills.length - 1];
     if (top.kind === 'solid') return rgba(top.color, op);
     if (top.kind === 'gradient') {
-      this.warn(`"${n.name}": gradient fill on a container was approximated with its first color.`);
+      this.warn(`"${n.name}": gradient fill on a container was approximated with its first color.`, n, 'Use a solid fill, or put the gradient on a rectangle inside the frame (it is exported as a picture).');
       return rgba(top.stops[0]?.color, op);
     }
     return null;
@@ -1012,7 +1029,7 @@ export class Converter {
     }
     const r = n.shadow.radius;
     p.DropShadow = r <= 4 ? 'DropShadow.Light' : r <= 12 ? 'DropShadow.Regular' : 'DropShadow.Bold';
-    this.warn(`"${n.name}": drop shadows map to Power Apps' fixed Light/Regular/Bold presets.`);
+    this.warn(`"${n.name}": drop shadows map to Power Apps' fixed Light/Regular/Bold presets.`, n, 'Nothing to do; check the shadow strength in Studio.', 'info');
   }
 
   private textProps(p: Record<string, string>, s: TextStyle, op: number, n?: IRNode) {
@@ -1022,7 +1039,7 @@ export class Converter {
     else if (KNOWN_FONTS[fam]) p.Font = KNOWN_FONTS[fam];
     else {
       p.Font = fxString(s.fontFamily);
-      this.warn(`Font "${s.fontFamily}" is not built into Power Apps; it shows only where the font is installed.`);
+      this.warn(`Font "${s.fontFamily}" is not built into Power Apps; it shows only where the font is installed.`, n, 'Use a built-in font such as Segoe UI, Open Sans, Lato or Arial.');
     }
     p.FontWeight = fontWeight(s.fontWeight);
     const sizeVar = n && this.v(n, 'fontSize');
@@ -1031,7 +1048,7 @@ export class Converter {
     if (s.italic) p.Italic = 'true';
     if (s.underline) p.Underline = 'true';
     if (s.strike) p.Strikethrough = 'true';
-    if (s.letterSpacing && Math.abs(s.letterSpacing) > 0.2) this.warn('Letter spacing is not supported in Power Apps and was dropped.');
+    if (s.letterSpacing && Math.abs(s.letterSpacing) > 0.2) this.warn('Letter spacing is not supported in Power Apps and was dropped.', n, 'Set letter spacing to 0 to see the real look.');
   }
 
   private zeroPadding(p: Record<string, string>) {
@@ -1087,7 +1104,7 @@ export class Converter {
     const html = `<div style='margin:0 0 -8px 0;height:${num(n.height)}px;overflow:hidden;text-align:${align};${lh}'>${spans}</div>`;
     p.HtmlText = bind.get(n.id) ?? `"${html.replace(/"/g, '""')}"`;
     this.zeroPadding(p);
-    if (t.alignV !== 'TOP') this.warn(`"${n.name}": mixed-style text is top aligned in an HTML text control.`);
+    if (t.alignV !== 'TOP') this.warn(`"${n.name}": mixed-style text is top aligned in an HTML text control.`, n, 'Nothing to do, or split it into one text layer per style to keep the alignment.', 'info');
     return { name: this.makeName('htm', n, 'RichText'), control: CONTROL.html, props: p, children: [] };
   }
 
@@ -1127,7 +1144,7 @@ export class Converter {
     if (src) p.Image = this.img(src, n.name);
     else {
       p.Image = 'SampleImage';
-      this.warn(`"${n.name}": the image could not be exported, so a sample image stands in.`);
+      this.warn(`"${n.name}": the image could not be exported, so a sample image stands in.`, n, 'Check that the image shows in Figma, then convert again.');
     }
     p.ImagePosition = position;
     p.Fill = 'RGBA(0, 0, 0, 0)';
@@ -1140,10 +1157,10 @@ export class Converter {
     this.place(p, n, place);
     const pos = { FILL: 'ImagePosition.Fill', CROP: 'ImagePosition.Fill', FIT: 'ImagePosition.Fit', TILE: 'ImagePosition.Tile', STRETCH: 'ImagePosition.Stretch' }[f.scaleMode];
     this.imageProps(p, n, this.assets.imageFills.get(f.ref), pos);
-    if (f.scaleMode === 'CROP') this.warn(`"${n.name}": cropped image fills are shown as Fill; adjust the crop in Power Apps if needed.`);
+    if (f.scaleMode === 'CROP') this.warn(`"${n.name}": cropped image fills are shown as Fill; adjust the crop in Power Apps if needed.`, n, 'Set the image fill to Fill or Fit, or export the cropped picture as its own image.');
     this.border(p, n, op);
     this.radius(p, n);
-    if (op < 0.99) this.warn(`"${n.name}": image opacity is not supported and was ignored.`);
+    if (op < 0.99) this.warn(`"${n.name}": image opacity is not supported and was ignored.`, n, 'Set the layer to 100% opacity, or bake the fade into the picture.');
     return { name: this.makeName('img', n, 'Image'), control: CONTROL.image, props: p, children: [] };
   }
 
@@ -1174,8 +1191,8 @@ export class Converter {
     const hasAbsolute = kids.some((k) => k.child.absolute);
     const auto = this.o.preserveAutoLayout && n.layout != null && !hasAbsolute ? n.layout : null;
     if (n.layout && hasAbsolute && this.o.preserveAutoLayout)
-      this.warn(`"${n.name}": auto layout with absolutely positioned children was converted to fixed positions.`);
-    if (n.layout?.counter === 'BASELINE') this.warn(`"${n.name}": baseline alignment is not available; items are top aligned.`);
+      this.warn(`"${n.name}": auto layout with absolutely positioned children was converted to fixed positions.`, n, 'Fine if intended; otherwise turn off Absolute position on those children.', 'info');
+    if (n.layout?.counter === 'BASELINE') this.warn(`"${n.name}": baseline alignment is not available; items are top aligned.`, n, 'Align the items to Top or Center.');
 
     const p: Record<string, string> = {};
     this.place(p, n, place);
@@ -1185,7 +1202,7 @@ export class Converter {
     this.radius(p, n);
     this.shadow(p, n);
     if (!n.clips && n.type !== 'GROUP' && kids.some((k) => k.x < 0 || k.y < 0 || k.x + k.width > n.width + 0.5 || k.y + k.height > n.height + 0.5))
-      this.warn(`"${n.name}": content overflows its frame; Power Apps containers always clip.`);
+      this.warn(`"${n.name}": content overflows its frame; Power Apps containers always clip.`, n, 'Turn on Clip content to preview the Power Apps result, or make the frame big enough.');
 
     let variant = 'ManualLayout';
     if (auto) {
@@ -1321,7 +1338,7 @@ export class Converter {
     p.HoverBorderColor = 'Self.BorderColor';
     p.PressedBorderColor = 'Self.BorderColor';
     p.FocusedBorderThickness = p.BorderThickness;
-    if (n.shadow) this.warn(`"${n.name}": buttons cannot have drop shadows in Power Apps; the shadow was dropped.`);
+    if (n.shadow) this.warn(`"${n.name}": buttons cannot have drop shadows in Power Apps; the shadow was dropped.`, n, 'Remove the shadow, or put the button in a frame that has the shadow.');
     return { name: this.makeName('btn', n, 'Button'), control: CONTROL.button, props: p, children: [] };
   }
 
@@ -1692,4 +1709,74 @@ export function guessConstraint(dir: 'h' | 'v', pos: number, size: number, paren
   }
   if (end <= parent * 0.12 && start >= parent * 0.5 && size <= parent * 0.3) return 'MAX';
   return 'MIN';
+}
+
+// ---------- control names ----------
+
+/** Words a layer name may repeat that the role prefix already says (btnPrimaryButton -> btnPrimary). */
+const ROLE_WORDS: Record<string, string[]> = {
+  btn: ['button', 'btn', 'cta'],
+  txt: ['input', 'textinput', 'textfield', 'textbox', 'field', 'txt'],
+  lbl: ['label', 'text', 'lbl'],
+  htm: ['text', 'richtext', 'htm'],
+  gal: ['list', 'gallery', 'gal'],
+  con: ['container', 'frame', 'wrapper', 'con'],
+  grp: ['group', 'grp'],
+  img: ['image', 'img', 'photo', 'picture'],
+  ico: ['icon', 'ico'],
+  vec: ['vector', 'vec'],
+  drp: ['dropdown', 'select', 'combobox', 'drp'],
+  chk: ['checkbox', 'check', 'chk'],
+  tgl: ['toggle', 'switch', 'tgl'],
+  dte: ['datepicker', 'date', 'picker', 'dte'],
+  rec: ['rectangle', 'rect', 'rec'],
+  shp: ['shape', 'shp'],
+  cir: ['circle', 'ellipse', 'cir'],
+  lin: ['line', 'divider', 'separator', 'lin'],
+};
+
+/** Prefixes of controls people wire up; a generic layer name falls back to the control's own text. */
+const TEXT_NAMED = new Set(['btn', 'txt', 'drp', 'chk', 'tgl', 'dte']);
+
+/** Whether a layer name says nothing about the layer (Frame 12, Rectangle 3, Group). */
+export const isGenericName = (name: string) => name.trim() === '' || GENERIC.test(name.trim());
+
+function words(s: string): string[] {
+  return s
+    .normalize('NFKD')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2') // camelCase -> camel Case
+    .replace(/\b\w+\s*=\s*/g, ' ') // variant syntax: "State=Default, Size=Large" -> "Default Large"
+    .replace(/[^A-Za-z0-9]+/g, ' ')
+    .split(' ')
+    .filter(Boolean);
+}
+
+/** First words of the first text inside a layer: what a reader calls the control ("Sign in"). */
+function textHint(n: IRNode): string {
+  const t = n.type === 'TEXT' ? n : textDescendants(n)[0];
+  return t?.text ? t.text.characters.split(/\s+/).slice(0, 3).join(' ') : '';
+}
+
+/**
+ * Predictable control name: role prefix + PascalCase layer name, without the role words the
+ * prefix already says. Generic layer names fall back to the control's text, then to `fallback`.
+ * Not unique on its own: Converter.makeName adds a number when a name is taken.
+ */
+export function controlName(prefix: string, n: IRNode | null, fallback = ''): string {
+  const drop = new Set(ROLE_WORDS[prefix] ?? []);
+  const strip = (x: string) => words(x).filter((w) => !drop.has(w.toLowerCase()));
+  let ws: string[] = [];
+  if (n && !isGenericName(n.name)) ws = strip(n.name);
+  else if (!n) ws = words(fallback);
+  if (!ws.length && n && (n.type === 'TEXT' || TEXT_NAMED.has(prefix))) ws = strip(textHint(n));
+  if (!ws.length) ws = words(fallback);
+  // SHOUTED names read as words (SIGN IN -> SignIn); a short capital word in a normal name stays (OK, ID).
+  const shouted = ws.join('') === ws.join('').toUpperCase();
+  let pascal = ws
+    .map((w) => ((shouted || w.length > 3) && w === w.toUpperCase() ? w[0] + w.slice(1).toLowerCase() : w))
+    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .join('')
+    .slice(0, 32);
+  if (/^[0-9]/.test(pascal)) pascal = '_' + pascal;
+  return prefix + (pascal || 'Item');
 }

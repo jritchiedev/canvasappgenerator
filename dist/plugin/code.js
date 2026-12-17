@@ -463,6 +463,8 @@
       isMask: !!n.isMask,
       shadow: ds ? { radius: (_I = ds.radius) != null ? _I : 0, offsetX: (_K = (_J = ds.offset) == null ? void 0 : _J.x) != null ? _K : 0, offsetY: (_M = (_L = ds.offset) == null ? void 0 : _L.y) != null ? _M : 0, color: col(ds.color) } : null,
       blurred: effects.some((e) => e.type === "LAYER_BLUR" || e.type === "BACKGROUND_BLUR"),
+      innerShadow: effects.some((e) => e.type === "INNER_SHADOW"),
+      blendMode: typeof n.blendMode === "string" ? n.blendMode : void 0,
       layout,
       child: { grow, stretch, absolute: n.layoutPositioning === "ABSOLUTE" },
       constraints: { h: constraintOf((_N = n.constraints) == null ? void 0 : _N.horizontal), v: constraintOf((_O = n.constraints) == null ? void 0 : _O.vertical) },
@@ -802,6 +804,7 @@
       this.o = o;
       this.mediaPool = mediaPool;
       this.warnings = /* @__PURE__ */ new Set();
+      this.issues = /* @__PURE__ */ new Map();
       this.stats = {};
       this.media = /* @__PURE__ */ new Map();
       /** > 0 while drawing a component definition: no nested components, overlays or screen variables there. */
@@ -847,7 +850,7 @@
         else if (r.kind === "overlay") {
           const ov = this.ctx.overlays.get(r.targetId);
           if (!ov || this.inDef) {
-            this.warn(`"${n.name}": its prototype opens an overlay${r.targetName ? ` ("${r.targetName}")` : ""} that was not found; add the popup in Power Apps.`);
+            this.warn(`"${n.name}": its prototype opens an overlay${r.targetName ? ` ("${r.targetName}")` : ""} that was not found; add the popup in Power Apps.`, n, "Include the overlay frame in the file (or the selection) you convert.");
             continue;
           }
           parts.push(`UpdateContext({${OVERLAY_VAR}: ${fxString2(this.overlayName(r.targetId))}})`);
@@ -856,12 +859,12 @@
           parts.push(`UpdateContext({${OVERLAY_VAR}: ""})`);
         } else if (r.kind === "changeTo") {
           if (!this.changeHandled.has(n.id) && !this.selection.has(n.id))
-            this.warn(`"${n.name}": its click switches the component to another variant; that only converts when the variant is in the converted frames or its component set.`);
-        } else if (r.kind === "scrollTo") this.warn(`"${n.name}": "scroll to" prototype links are not converted.`);
+            this.warn(`"${n.name}": its click switches the component to another variant; that only converts when the variant is in the converted frames or its component set.`, n, "Convert the whole file, or include the component set.");
+        } else if (r.kind === "scrollTo") this.warn(`"${n.name}": "scroll to" prototype links are not converted.`, n, "Use a gallery or a container with scrolling in Power Apps.", "info");
         else if (r.kind === "url") parts.push(`Launch(${fxString2(r.url)})`);
         else if (r.kind === "navigate") {
           if (!r.targetName && !((_c = this.o.screenNames) == null ? void 0 : _c.has(r.targetId))) {
-            this.warn(`"${n.name}": its prototype link points at a frame that was not found; the click does nothing.`);
+            this.warn(`"${n.name}": its prototype link points at a frame that was not found; the click does nothing.`, n, "Link it to a frame in this file, or remove the interaction.");
             continue;
           }
           const target = (_f = (_d = this.o.screenNames) == null ? void 0 : _d.get(r.targetId)) != null ? _f : screenNameFor((_e = r.targetName) != null ? _e : "");
@@ -871,29 +874,32 @@
       }
       return parts.length ? parts.join("; ") : null;
     }
-    warn(msg) {
+    warn(msg, n, fix, severity = "warning") {
+      var _a;
       this.warnings.add(msg);
+      const key = msg + "\0" + ((_a = n == null ? void 0 : n.id) != null ? _a : "");
+      if (!this.issues.has(key)) this.issues.set(key, { message: msg, fix, severity, nodeId: n == null ? void 0 : n.id, nodeName: n == null ? void 0 : n.name });
+    }
+    /** Effects and blending that Power Apps cannot draw. */
+    effectWarnings(n, role) {
+      if (n.innerShadow) this.warn(`"${n.name}": inner shadows are not supported and were dropped.`, n, "Remove the inner shadow, or use a border instead.");
+      if (n.blendMode && !["NORMAL", "PASS_THROUGH"].includes(n.blendMode))
+        this.warn(`"${n.name}": blend mode ${n.blendMode.toLowerCase().replace(/_/g, " ")} is not supported; the layer shows with normal blending.`, n, "Set the blend mode to Normal, or flatten the layer into an image.");
+      if (n.blurred) {
+        if (role === "vector") this.warn(`"${n.name}": the blur is kept by exporting the layer as a picture, so its contents cannot be edited in Power Apps.`, n, "Remove the blur to get editable controls.", "info");
+        else this.warn(`"${n.name}": blur effects are not supported and were dropped.`, n, "Remove the blur, or flatten the layer into an image.");
+      }
     }
     count(kind) {
       var _a;
       this.stats[kind] = ((_a = this.stats[kind]) != null ? _a : 0) + 1;
     }
     makeName(prefix, n, fallback = "") {
-      var _a;
-      let base = (_a = n == null ? void 0 : n.name) != null ? _a : fallback;
-      if (n && (GENERIC.test(n.name.trim()) || n.name.trim() === "")) {
-        base = n.type === "TEXT" && n.text ? n.text.characters.split(/\s+/).slice(0, 3).join(" ") : fallback;
-      }
-      let pascal3 = base.normalize("NFKD").replace(/[^A-Za-z0-9 _/-]/g, "").split(/[\s_/-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("").slice(0, 32);
-      if (/^[0-9]/.test(pascal3)) pascal3 = "_" + pascal3;
-      let name = prefix + (pascal3 || "Item");
-      if (this.names.has(name.toLowerCase())) {
-        let i = 2;
-        while (this.names.has(`${name}${i}`.toLowerCase())) i++;
-        name = `${name}${i}`;
-      }
-      this.names.add(name.toLowerCase());
-      return name;
+      const name = controlName(prefix, n, fallback);
+      let out = name;
+      for (let i = 2; this.names.has(out.toLowerCase()); i++) out = `${name}${i}`;
+      this.names.add(out.toLowerCase());
+      return out;
     }
     // ----- entry point -----
     convertFrame(root) {
@@ -936,6 +942,10 @@
           controls = [w];
         }
       }
+      const missing = [...this.navTargets].filter((t) => {
+        var _a2, _b2;
+        return t !== name && ![...(_b2 = (_a2 = this.o.screenNames) == null ? void 0 : _a2.values()) != null ? _b2 : []].includes(t);
+      }).map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`);
       return {
         kind,
         name,
@@ -943,10 +953,8 @@
         height: root.height,
         screenProps,
         controls,
-        warnings: [...this.warnings, ...[...this.navTargets].filter((t) => {
-          var _a2, _b2;
-          return t !== name && ![...(_b2 = (_a2 = this.o.screenNames) == null ? void 0 : _a2.values()) != null ? _b2 : []].includes(t);
-        }).map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`)],
+        warnings: [...this.warnings, ...missing],
+        issues: [...this.issues.values(), ...missing.map((m) => ({ message: m, fix: "Select that frame too and convert them together.", severity: "warning" }))],
         stats: this.stats,
         media: [...this.media.values()],
         components: [...this.usedDefs].map((k) => this.ctx.definitions.get(k).def)
@@ -1011,7 +1019,7 @@
           content.props.Height = fullH ? "Parent.Height" : H;
           content.props.X = fullW || /LEFT$/.test(pos) ? "0" : /RIGHT$/.test(pos) ? `Parent.Width - ${W}` : `(Parent.Width - ${W}) / 2`;
           content.props.Y = fullH || /^TOP/.test(pos) ? "0" : /^BOTTOM/.test(pos) ? `Parent.Height - ${H}` : `(Parent.Height - ${H}) / 2`;
-          if (pos === "MANUAL") this.warn(`"${ov.name}": overlays placed relative to the clicked layer open centered.`);
+          if (pos === "MANUAL") this.warn(`"${ov.name}": overlays placed relative to the clicked layer open centered.`, ov, "Set the overlay position to Center or another fixed spot.", "info");
           layers.push(content);
         }
         out.push({
@@ -1354,12 +1362,13 @@
         if (switchedHeight) w.props.Height = switchedHeight;
         return w;
       }
-      this.warn(`"${n.name}": a click action on this kind of control was not added.`);
+      this.warn(`"${n.name}": a click action on this kind of control was not added.`, n, "Put the interaction on the frame around this layer instead.");
       return c;
     }
     nodeInner(n, place, op, bind) {
       var _a;
       const role = classify(n, this.o);
+      if (role !== "skip") this.effectWarnings(n, role);
       const eff = op * n.opacity;
       const switches = ((_a = n.reactions) != null ? _a : []).some((r) => r.kind === "changeTo");
       if ((role === "container" || role === "button" && switches) && bind.size === 0 && this.qualifies(n)) return this.componentInstance(n, place);
@@ -1498,11 +1507,11 @@
       if (bound) return bound;
       const fills = n.fills;
       if (fills.length === 0) return null;
-      if (fills.length > 1) this.warn(`"${n.name}": several fills are stacked; only the top one was kept.`);
+      if (fills.length > 1) this.warn(`"${n.name}": several fills are stacked; only the top one was kept.`, n, "Merge the fills into one color, or move the extra fill onto its own layer.");
       const top = fills[fills.length - 1];
       if (top.kind === "solid") return rgba(top.color, op);
       if (top.kind === "gradient") {
-        this.warn(`"${n.name}": gradient fill on a container was approximated with its first color.`);
+        this.warn(`"${n.name}": gradient fill on a container was approximated with its first color.`, n, "Use a solid fill, or put the gradient on a rectangle inside the frame (it is exported as a picture).");
         return rgba((_a = top.stops[0]) == null ? void 0 : _a.color, op);
       }
       return null;
@@ -1535,7 +1544,7 @@
       }
       const r = n.shadow.radius;
       p.DropShadow = r <= 4 ? "DropShadow.Light" : r <= 12 ? "DropShadow.Regular" : "DropShadow.Bold";
-      this.warn(`"${n.name}": drop shadows map to Power Apps' fixed Light/Regular/Bold presets.`);
+      this.warn(`"${n.name}": drop shadows map to Power Apps' fixed Light/Regular/Bold presets.`, n, "Nothing to do; check the shadow strength in Studio.", "info");
     }
     textProps(p, s, op, n) {
       var _a;
@@ -1545,7 +1554,7 @@
       else if (KNOWN_FONTS[fam]) p.Font = KNOWN_FONTS[fam];
       else {
         p.Font = fxString2(s.fontFamily);
-        this.warn(`Font "${s.fontFamily}" is not built into Power Apps; it shows only where the font is installed.`);
+        this.warn(`Font "${s.fontFamily}" is not built into Power Apps; it shows only where the font is installed.`, n, "Use a built-in font such as Segoe UI, Open Sans, Lato or Arial.");
       }
       p.FontWeight = fontWeight(s.fontWeight);
       const sizeVar = n && this.v(n, "fontSize");
@@ -1554,7 +1563,7 @@
       if (s.italic) p.Italic = "true";
       if (s.underline) p.Underline = "true";
       if (s.strike) p.Strikethrough = "true";
-      if (s.letterSpacing && Math.abs(s.letterSpacing) > 0.2) this.warn("Letter spacing is not supported in Power Apps and was dropped.");
+      if (s.letterSpacing && Math.abs(s.letterSpacing) > 0.2) this.warn("Letter spacing is not supported in Power Apps and was dropped.", n, "Set letter spacing to 0 to see the real look.");
     }
     zeroPadding(p) {
       p.PaddingTop = "0";
@@ -1599,7 +1608,7 @@
       const html = `<div style='margin:0 0 -8px 0;height:${num(n.height)}px;overflow:hidden;text-align:${align};${lh}'>${spans}</div>`;
       p.HtmlText = (_a = bind.get(n.id)) != null ? _a : `"${html.replace(/"/g, '""')}"`;
       this.zeroPadding(p);
-      if (t.alignV !== "TOP") this.warn(`"${n.name}": mixed-style text is top aligned in an HTML text control.`);
+      if (t.alignV !== "TOP") this.warn(`"${n.name}": mixed-style text is top aligned in an HTML text control.`, n, "Nothing to do, or split it into one text layer per style to keep the alignment.", "info");
       return { name: this.makeName("htm", n, "RichText"), control: CONTROL.html, props: p, children: [] };
     }
     shape(n, place, op, bind) {
@@ -1637,7 +1646,7 @@
       if (src) p.Image = this.img(src, n.name);
       else {
         p.Image = "SampleImage";
-        this.warn(`"${n.name}": the image could not be exported, so a sample image stands in.`);
+        this.warn(`"${n.name}": the image could not be exported, so a sample image stands in.`, n, "Check that the image shows in Figma, then convert again.");
       }
       p.ImagePosition = position;
       p.Fill = "RGBA(0, 0, 0, 0)";
@@ -1649,10 +1658,10 @@
       this.place(p, n, place);
       const pos = { FILL: "ImagePosition.Fill", CROP: "ImagePosition.Fill", FIT: "ImagePosition.Fit", TILE: "ImagePosition.Tile", STRETCH: "ImagePosition.Stretch" }[f.scaleMode];
       this.imageProps(p, n, this.assets.imageFills.get(f.ref), pos);
-      if (f.scaleMode === "CROP") this.warn(`"${n.name}": cropped image fills are shown as Fill; adjust the crop in Power Apps if needed.`);
+      if (f.scaleMode === "CROP") this.warn(`"${n.name}": cropped image fills are shown as Fill; adjust the crop in Power Apps if needed.`, n, "Set the image fill to Fill or Fit, or export the cropped picture as its own image.");
       this.border(p, n, op);
       this.radius(p, n);
-      if (op < 0.99) this.warn(`"${n.name}": image opacity is not supported and was ignored.`);
+      if (op < 0.99) this.warn(`"${n.name}": image opacity is not supported and was ignored.`, n, "Set the layer to 100% opacity, or bake the fade into the picture.");
       return { name: this.makeName("img", n, "Image"), control: CONTROL.image, props: p, children: [] };
     }
     vector(n, place, op, bind) {
@@ -1681,8 +1690,8 @@
       const hasAbsolute = kids.some((k) => k.child.absolute);
       const auto = this.o.preserveAutoLayout && n.layout != null && !hasAbsolute ? n.layout : null;
       if (n.layout && hasAbsolute && this.o.preserveAutoLayout)
-        this.warn(`"${n.name}": auto layout with absolutely positioned children was converted to fixed positions.`);
-      if (((_a = n.layout) == null ? void 0 : _a.counter) === "BASELINE") this.warn(`"${n.name}": baseline alignment is not available; items are top aligned.`);
+        this.warn(`"${n.name}": auto layout with absolutely positioned children was converted to fixed positions.`, n, "Fine if intended; otherwise turn off Absolute position on those children.", "info");
+      if (((_a = n.layout) == null ? void 0 : _a.counter) === "BASELINE") this.warn(`"${n.name}": baseline alignment is not available; items are top aligned.`, n, "Align the items to Top or Center.");
       const p = {};
       this.place(p, n, place);
       const fill = this.solidFill(n, op);
@@ -1691,7 +1700,7 @@
       this.radius(p, n);
       this.shadow(p, n);
       if (!n.clips && n.type !== "GROUP" && kids.some((k) => k.x < 0 || k.y < 0 || k.x + k.width > n.width + 0.5 || k.y + k.height > n.height + 0.5))
-        this.warn(`"${n.name}": content overflows its frame; Power Apps containers always clip.`);
+        this.warn(`"${n.name}": content overflows its frame; Power Apps containers always clip.`, n, "Turn on Clip content to preview the Power Apps result, or make the frame big enough.");
       let variant = "ManualLayout";
       if (auto) {
         variant = "AutoLayout";
@@ -1817,7 +1826,7 @@
       p.HoverBorderColor = "Self.BorderColor";
       p.PressedBorderColor = "Self.BorderColor";
       p.FocusedBorderThickness = p.BorderThickness;
-      if (n.shadow) this.warn(`"${n.name}": buttons cannot have drop shadows in Power Apps; the shadow was dropped.`);
+      if (n.shadow) this.warn(`"${n.name}": buttons cannot have drop shadows in Power Apps; the shadow was dropped.`, n, "Remove the shadow, or put the button in a frame that has the shadow.");
       return { name: this.makeName("btn", n, "Button"), control: CONTROL.button, props: p, children: [] };
     }
     /** Position of a descendant relative to an ancestor. */
@@ -2169,6 +2178,49 @@ ${rows.map((r) => "  " + r).join(",\n")}
     }
     if (end <= parent * 0.12 && start >= parent * 0.5 && size <= parent * 0.3) return "MAX";
     return "MIN";
+  }
+  var ROLE_WORDS = {
+    btn: ["button", "btn", "cta"],
+    txt: ["input", "textinput", "textfield", "textbox", "field", "txt"],
+    lbl: ["label", "text", "lbl"],
+    htm: ["text", "richtext", "htm"],
+    gal: ["list", "gallery", "gal"],
+    con: ["container", "frame", "wrapper", "con"],
+    grp: ["group", "grp"],
+    img: ["image", "img", "photo", "picture"],
+    ico: ["icon", "ico"],
+    vec: ["vector", "vec"],
+    drp: ["dropdown", "select", "combobox", "drp"],
+    chk: ["checkbox", "check", "chk"],
+    tgl: ["toggle", "switch", "tgl"],
+    dte: ["datepicker", "date", "picker", "dte"],
+    rec: ["rectangle", "rect", "rec"],
+    shp: ["shape", "shp"],
+    cir: ["circle", "ellipse", "cir"],
+    lin: ["line", "divider", "separator", "lin"]
+  };
+  var TEXT_NAMED = /* @__PURE__ */ new Set(["btn", "txt", "drp", "chk", "tgl", "dte"]);
+  var isGenericName = (name) => name.trim() === "" || GENERIC.test(name.trim());
+  function words(s) {
+    return s.normalize("NFKD").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/\b\w+\s*=\s*/g, " ").replace(/[^A-Za-z0-9]+/g, " ").split(" ").filter(Boolean);
+  }
+  function textHint(n) {
+    const t = n.type === "TEXT" ? n : textDescendants(n)[0];
+    return (t == null ? void 0 : t.text) ? t.text.characters.split(/\s+/).slice(0, 3).join(" ") : "";
+  }
+  function controlName(prefix, n, fallback = "") {
+    var _a;
+    const drop = new Set((_a = ROLE_WORDS[prefix]) != null ? _a : []);
+    const strip = (x) => words(x).filter((w) => !drop.has(w.toLowerCase()));
+    let ws = [];
+    if (n && !isGenericName(n.name)) ws = strip(n.name);
+    else if (!n) ws = words(fallback);
+    if (!ws.length && n && (n.type === "TEXT" || TEXT_NAMED.has(prefix))) ws = strip(textHint(n));
+    if (!ws.length) ws = words(fallback);
+    const shouted = ws.join("") === ws.join("").toUpperCase();
+    let pascal3 = ws.map((w) => (shouted || w.length > 3) && w === w.toUpperCase() ? w[0] + w.slice(1).toLowerCase() : w).map((w) => w[0].toUpperCase() + w.slice(1)).join("").slice(0, 32);
+    if (/^[0-9]/.test(pascal3)) pascal3 = "_" + pascal3;
+    return prefix + (pascal3 || "Item");
   }
 
   // src/core/yaml.ts
@@ -2550,6 +2602,7 @@ ${body}
     const base = name.replace(/Screen$/, "");
     const controls = [];
     const warnings = /* @__PURE__ */ new Set();
+    const issues = [];
     const stats = {};
     let media = [];
     let screenProps = {};
@@ -2561,6 +2614,7 @@ ${body}
       const r = new Converter(assets, __spreadProps(__spreadValues({}, o), { context, output: "screen", name: void 0, screenNames, responsive: o.responsive === "off" ? "smart" : o.responsive }), usedNames, mediaPool).convertFrame(root);
       if (i === sorted.length - 1 || !Object.keys(screenProps).length) screenProps = r.screenProps;
       r.warnings.forEach((w) => warnings.add(w));
+      issues.push(...r.issues);
       for (const [k, v] of Object.entries(r.stats)) stats[k] = ((_a2 = stats[k]) != null ? _a2 : 0) + v;
       media = r.media;
       for (const d of (_b2 = r.components) != null ? _b2 : []) components.set(d.name, d);
@@ -2602,6 +2656,7 @@ ${body}
         `${name} holds ${sorted.length} layouts (${sorted.map((r) => Math.round(r.width)).join(", ")} px wide) and switches at ${cuts.join(", ")} px. Set App layout to Responsive (Settings > Display; older Studio: turn off Scale to fit) so the app follows the device width.`,
         ...warnings
       ],
+      issues,
       stats,
       media,
       components: [...components.values()]
@@ -7781,6 +7836,284 @@ ${body}
     return out;
   }
 
+  // src/core/designcheck.ts
+  var HUGE_IMAGE_PX = 3e3;
+  var INTERACTIVE = ["button", "input", "dropdown", "toggle", "checkbox", "datepicker"];
+  var ROLE_NAME = {
+    button: "button",
+    input: "text input",
+    dropdown: "dropdown",
+    toggle: "toggle",
+    checkbox: "check box",
+    datepicker: "date picker"
+  };
+  function ruleOf(message) {
+    var _a, _b;
+    const rules = [
+      [/^Font "/, "font"],
+      [/prototype link points/, "broken-link"],
+      [/overlays are not converted/, "overlay"],
+      [/click action on this kind/, "click-target"],
+      [/several fills/, "stacked-fills"],
+      [/gradient fill/, "gradient"],
+      [/drop shadows map/, "shadow-preset"],
+      [/buttons cannot have drop shadows/, "button-shadow"],
+      [/inner shadows/, "inner-shadow"],
+      [/blend mode/, "blend-mode"],
+      [/blur/, "blur"],
+      [/Letter spacing/, "letter-spacing"],
+      [/mixed-style text/, "mixed-text"],
+      [/could not be exported/, "image-export"],
+      [/cropped image/, "image-crop"],
+      [/image opacity/, "image-opacity"],
+      [/absolutely positioned/, "absolute-children"],
+      [/baseline alignment/, "baseline"],
+      [/overflows its frame/, "overflow"],
+      [/^Clicks navigate to/, "missing-screen"],
+      [/holds \d+ layouts/, "breakpoints"]
+    ];
+    return (_b = (_a = rules.find(([re]) => re.test(message))) == null ? void 0 : _a[1]) != null ? _b : "other";
+  }
+  function designCheck(input) {
+    const o = __spreadValues(__spreadProps(__spreadValues({}, defaultOptions), { output: "screen" }), input.options);
+    const issues = [];
+    for (const root of input.roots) {
+      const assets = emptyAssets();
+      const plan = planAssets(root, o);
+      for (const id of plan.svgNodes) assets.nodes.set(id, "data:image/svg+xml;base64,");
+      for (const ref of plan.imageRefs) assets.imageFills.set(ref, "data:image/png;base64,");
+      issues.push(...new Converter(assets, o, /* @__PURE__ */ new Set()).convertFrame(root).issues);
+    }
+    for (const root of input.roots) issues.push(...designerChecks(root, o, input.imageSizes));
+    return groupIssues(issues);
+  }
+  function groupIssues(issues) {
+    var _a, _b, _c;
+    const byKey = /* @__PURE__ */ new Map();
+    for (const i of issues) {
+      const generic = sentence(i.message.replace(/^"[^"]*": /, ""));
+      const key = ((_a = i.rule) != null ? _a : "") + "|" + generic;
+      let f = byKey.get(key);
+      if (!f) byKey.set(key, f = { rule: (_b = i.rule) != null ? _b : ruleOf(i.message), severity: i.severity, message: i.message, fix: i.fix, layers: [], generic });
+      if (i.nodeId && !f.layers.some((l) => l.id === i.nodeId)) f.layers.push({ id: i.nodeId, name: (_c = i.nodeName) != null ? _c : "" });
+    }
+    const order = (f) => f.severity === "warning" ? 0 : 1;
+    return [...byKey.values()].map((_d) => {
+      var _e = _d, { generic } = _e, f = __objRest(_e, ["generic"]);
+      return f.layers.length > 1 ? __spreadProps(__spreadValues({}, f), { message: generic }) : f;
+    }).sort((a, b) => order(a) - order(b));
+  }
+  var sentence = (s) => s[0].toUpperCase() + s.slice(1);
+  function designerChecks(root, o, imageSizes2) {
+    var _a, _b, _c, _d;
+    const out = [];
+    const add = (rule, n, message, fix, severity = "warning") => out.push({ rule, message, fix, severity, nodeId: n.id, nodeName: n.name });
+    const namesByRole = /* @__PURE__ */ new Map();
+    const responsive = ((_a = o.responsive) != null ? _a : "smart") !== "off";
+    const walk2 = (n, parent) => {
+      var _a2, _b2, _c2, _d2;
+      if (!o.includeHidden && !n.visible) return;
+      const role = classify(n, o);
+      if (isContainer(n) && !n.layout && n.children.length >= 3 && o.detectGalleries) {
+        const fake = __spreadProps(__spreadValues({}, n), { layout: { mode: "VERTICAL", gap: 0, padding: { top: 0, right: 0, bottom: 0, left: 0 }, primary: "MIN", counter: "MIN", wrap: false } });
+        const run = findRepeatRun(fake, o);
+        if (run) {
+          add(
+            "list-without-auto-layout",
+            n,
+            `"${n.name}": ${run.end - run.start} repeated items are not in auto layout, so they stay separate controls instead of one gallery.`,
+            "Select the items and press Shift+A to wrap them in auto layout."
+          );
+        }
+      }
+      if (responsive && n.type === "TEXT" && n.text && parent && !parent.layout) {
+        const fixedWidth = n.text.autoResize === "NONE" || n.text.autoResize === "HEIGHT" || n.text.autoResize === "TRUNCATE";
+        const smart = ((_a2 = o.responsive) != null ? _a2 : "smart") === "smart";
+        const stays = n.constraints.h === "MIN" && (!smart || guessConstraint("h", n.x, n.width, parent.width) === "MIN");
+        if (fixedWidth && stays && n.width >= parent.width * 0.4 && n.width >= 120) {
+          add(
+            "text-constraints",
+            n,
+            `"${n.name}": this text keeps its ${Math.round(n.width)} px width on every device, so it will not reflow on wider or narrower screens.`,
+            "Set its horizontal constraint to Left & right, or put it in auto layout with Fill width."
+          );
+        }
+      }
+      for (const p of n.fills) {
+        if (p.kind !== "image") continue;
+        const size = imageSizes2 == null ? void 0 : imageSizes2.get(p.ref);
+        if (size && Math.max(size.width, size.height) > HUGE_IMAGE_PX) {
+          add(
+            "huge-image",
+            n,
+            `"${n.name}": the picture is ${size.width} \xD7 ${size.height} px; it is shrunk when embedded, but very large pictures slow the app down.`,
+            `Replace it with a picture under ${HUGE_IMAGE_PX} px on its longest side.`,
+            "info"
+          );
+        }
+      }
+      if (INTERACTIVE.includes(role)) {
+        const text = (_d2 = (_c2 = (_b2 = textDescendants(n)[0]) == null ? void 0 : _b2.text) == null ? void 0 : _c2.characters.trim()) != null ? _d2 : "";
+        if (isGenericName(n.name) && !text) {
+          add(
+            "unnamed-control",
+            n,
+            `"${n.name}": this ${ROLE_NAME[role]} has no name or text, so its control gets a numbered name.`,
+            'Rename the layer after what it does, such as "Submit" or "Search".',
+            "info"
+          );
+        }
+        const key = `${role}:${(isGenericName(n.name) ? text : n.name).toLowerCase()}`;
+        if (!namesByRole.has(key)) namesByRole.set(key, []);
+        namesByRole.get(key).push(n);
+      }
+      if (role === "container" || role === "skip") {
+        const kids = n.children;
+        const run = n.layout && o.detectGalleries ? findRepeatRun(n, o) : null;
+        kids.forEach((k, i) => {
+          if (run && i > run.start && i < run.end) return;
+          walk2(k, n);
+        });
+      }
+    };
+    walk2(root, null);
+    for (const [key, nodes] of namesByRole) {
+      if (nodes.length < 2 || key.endsWith(":")) continue;
+      const sig = new Set(nodes.map(signature));
+      if (sig.size === 1) continue;
+      const first = nodes[0];
+      const label2 = isGenericName(first.name) ? (_d = (_c = (_b = textDescendants(first)[0]) == null ? void 0 : _b.text) == null ? void 0 : _c.characters.trim()) != null ? _d : "" : first.name;
+      for (const n of nodes)
+        add(
+          "duplicate-name",
+          n,
+          `${nodes.length} different ${ROLE_NAME[key.split(":")[0]]}s are called "${label2}", so their controls get numbered names.`,
+          "Give each one its own name in Figma.",
+          "info"
+        );
+    }
+    return out;
+  }
+
+  // src/core/checklist.ts
+  var KIND = {
+    [CONTROL.gallery]: "Gallery",
+    [CONTROL.input]: "Text input",
+    [CONTROL.dropdown]: "Dropdown",
+    [CONTROL.datepicker]: "Date picker",
+    [CONTROL.checkbox]: "Check box",
+    [CONTROL.toggle]: "Toggle",
+    [CONTROL.button]: "Button",
+    [CONTROL.label]: "Label"
+  };
+  var SAMPLE = [
+    /^[-+]?[$€£¥]\s?\d[\d,.]*(\s?[kKmM])?$/,
+    // $1,240.00
+    /^[-+]?\d[\d,.]*\s?(%|[kKmM]|USD|EUR|GBP)?$/,
+    // 1,240 / 12% / 3.4k
+    /^\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}$/,
+    // 12/31/2026
+    /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(, \d{4})?$/i,
+    // Dec 17, 2026
+    /^\d{1,2}:\d{2}(\s?[ap]m)?$/i,
+    // 9:30 AM
+    /lorem ipsum/i
+  ];
+  function literal2(fx) {
+    if (!fx) return null;
+    const m = fx.match(/^"((?:[^"]|"")*)"$/);
+    return m ? m[1].replace(/""/g, '"').trim() : null;
+  }
+  function navTarget(onSelect) {
+    const m = onSelect.match(/^Navigate\((\w+)/);
+    if (m) return `goes to ${m[1]}`;
+    if (/^Back\(\)/.test(onSelect)) return "goes back";
+    if (/^Launch\(/.test(onSelect)) return "opens a link";
+    return null;
+  }
+  function checklistItems(results) {
+    const items = [];
+    for (const r of results) {
+      const screen = r.name;
+      const visit = (c, gallery, parent) => {
+        var _a;
+        const add = (property, todo, done = false) => {
+          var _a2;
+          return items.push(__spreadValues({ screen, control: c.name, kind: (_a2 = KIND[c.control]) != null ? _a2 : c.control, property, todo, done }, gallery ? { inGallery: gallery } : {}));
+        };
+        const p = c.props;
+        switch (c.control) {
+          case CONTROL.gallery: {
+            const cols = /* @__PURE__ */ new Set();
+            const walk2 = (x) => {
+              for (const v of Object.values(x.props)) for (const m of v.matchAll(/ThisItem\.(\w+)/g)) cols.add(m[1]);
+              x.children.forEach(walk2);
+            };
+            c.children.forEach(walk2);
+            const list = [...cols];
+            add(
+              "Items",
+              list.length ? `Replace the sample Table with your data source. The rows read the columns ${list.join(", ")}: rename them in the labels (ThisItem.\u2026) to match your columns.` : "Replace the sample Table with your data source, then point the row controls at its columns with ThisItem."
+            );
+            break;
+          }
+          case CONTROL.input:
+            add("Default", `Show the current value (for an edit screen, the record's field); read what was typed as ${c.name}.Text when you save.`);
+            break;
+          case CONTROL.dropdown:
+            add("Items", "Replace the sample choices with your list, e.g. Choices(Source.Column) or a column of a table.");
+            break;
+          case CONTROL.datepicker:
+            add("DefaultDate", `Show the current date value (Today() or the record's field); read it as ${c.name}.SelectedDate when you save.`);
+            break;
+          case CONTROL.checkbox:
+          case CONTROL.toggle:
+            add("Default", `Show the current yes/no value; read it as ${c.name}.Value when you save.`);
+            break;
+          case CONTROL.button: {
+            const on = p.OnSelect;
+            const nav = on ? navTarget(on) : null;
+            const over = p.Text === '""' && parent ? (_a = parent.children.find((s) => s !== c)) == null ? void 0 : _a.name : null;
+            const what = over ? ` (the click area over ${over})` : "";
+            if (!on) add("OnSelect", `Say what the click does${what}: Patch or SubmitForm to save, Navigate to move, or Set/UpdateContext for state.`);
+            else if (nav) add("OnSelect", `Already ${nav}${what}; add any save or data step before it.`, true);
+            else add("OnSelect", `Already set from the design${what}; check it does what you want.`, true);
+            break;
+          }
+          case CONTROL.label: {
+            const t = literal2(p.Text);
+            if (t && SAMPLE.some((re) => re.test(t)))
+              add("Text", `Shows the sample value "${t}" from the design; replace it with a formula on your data${gallery ? " (ThisItem.\u2026)" : ""}.`);
+            break;
+          }
+        }
+        const inner = c.control === CONTROL.gallery ? c.name : gallery;
+        c.children.forEach((k) => visit(k, inner, c));
+      };
+      r.controls.forEach((c) => visit(c, void 0, null));
+    }
+    return items;
+  }
+  function dataChecklist(results, appName = "the app") {
+    const items = checklistItems(results);
+    const open = items.filter((i) => !i.done).length;
+    const lines = [
+      `# Data checklist for ${appName}`,
+      "",
+      open ? `${open} control${open === 1 ? "" : "s"} still need${open === 1 ? "s" : ""} a data formula. Add your data sources first (Data > Add data), then work down the list. Ticked items already work from the Figma design.` : "Nothing left to wire up: no galleries, inputs or buttons need a data formula."
+    ];
+    for (const r of results) {
+      const mine = items.filter((i) => i.screen === r.name);
+      if (!mine.length) continue;
+      lines.push("", `## ${r.name}`, "");
+      for (const i of mine) {
+        const where = i.inGallery ? `, in ${i.inGallery} (runs for each row)` : "";
+        lines.push(`- [${i.done ? "x" : " "}] **${i.control}** (${i.kind}${where}) \xB7 ${i.property}: ${i.todo}`);
+      }
+    }
+    return lines.join("\n") + "\n";
+  }
+
   // src/core/index.ts
   function convertFrame(root, assets, options = {}, usedNames, mediaPool) {
     const o = __spreadValues(__spreadValues({}, defaultOptions), options);
@@ -7865,7 +8198,8 @@ ${body}
       relativeTransform: n.relativeTransform,
       opacity: (_b = a.opacity) != null ? _b : 1,
       isMask: !!a.isMask,
-      clipsContent: a.clipsContent
+      clipsContent: a.clipsContent,
+      blendMode: a.blendMode
     };
     if ("fills" in n && n.type !== "TEXT" && !mixed(a.fills)) o.fills = paints2(a.fills);
     if ("strokes" in n) {
@@ -8052,6 +8386,59 @@ ${body}
     figma.currentPage.selection = hits;
     return hits.length;
   }
+  async function imageSizes(irs) {
+    const refs = /* @__PURE__ */ new Set();
+    const walk2 = (n) => {
+      for (const p of n.fills) if (p.kind === "image") refs.add(p.ref);
+      n.children.forEach(walk2);
+    };
+    irs.forEach(walk2);
+    const out = /* @__PURE__ */ new Map();
+    for (const ref of refs) {
+      try {
+        const img = figma.getImageByHash(ref);
+        if (img) out.set(ref, await img.getSizeAsync());
+      } catch (e) {
+        console.warn("Image size failed", ref, e);
+      }
+    }
+    return out;
+  }
+  async function checkSelection(options) {
+    const sel = figma.currentPage.selection.filter((n) => FRAMEISH.has(n.type));
+    if (sel.length === 0) {
+      figma.ui.postMessage({ type: "empty" });
+      return;
+    }
+    const o = __spreadValues(__spreadValues({}, defaultOptions), options);
+    const irs = [];
+    for (const [i, node] of sel.entries()) {
+      figma.ui.postMessage({ type: "progress", text: `Checking "${node.name}" (${i + 1}/${sel.length})\u2026` });
+      irs.push(fromRest(await serialize(node)));
+    }
+    const findings = designCheck({ roots: irs, options: o, imageSizes: await imageSizes(irs) });
+    figma.ui.postMessage({ type: "check", findings, frames: sel.map((n) => n.name) });
+  }
+  async function selectLayers(ids) {
+    const nodes = [];
+    for (const id of ids) {
+      const n = await figma.getNodeByIdAsync(id);
+      if (n && "visible" in n) nodes.push(n);
+    }
+    if (!nodes.length) {
+      figma.notify("That layer is gone; run the check again.");
+      return;
+    }
+    let page = nodes[0];
+    while (page && page.type !== "PAGE") page = page.parent;
+    if (page && page !== figma.currentPage) await figma.setCurrentPageAsync(page);
+    figma.currentPage.selection = nodes.filter((n) => {
+      let p = n;
+      while (p && p.type !== "PAGE") p = p.parent;
+      return p === figma.currentPage;
+    });
+    figma.viewport.scrollAndZoomIntoView(figma.currentPage.selection);
+  }
   async function convertSelection(options) {
     var _a, _b;
     const sel = figma.currentPage.selection.filter((n) => FRAMEISH.has(n.type));
@@ -8148,6 +8535,8 @@ ${body}
       }
     }
     const warnings = [...new Set(results.flatMap((r) => r.warnings))];
+    const findings = groupIssues(results.flatMap((r) => r.issues));
+    const checklist = dataChecklist(results, appName);
     const stats = {};
     for (const r of results) for (const [k, v] of Object.entries(r.stats)) stats[k] = ((_b = stats[k]) != null ? _b : 0) + v;
     figma.ui.postMessage({
@@ -8157,6 +8546,8 @@ ${body}
       appYaml: formulas ? appYaml(formulas) : "",
       media: [...media.values()],
       warnings,
+      findings,
+      checklist,
       formulaNote,
       stats,
       frames: results.map((r) => ({ name: r.name, width: Math.round(r.width), height: Math.round(r.height) })),
@@ -8166,7 +8557,7 @@ ${body}
     });
   }
   figma.ui.onmessage = async (msg) => {
-    var _a, _c, _d;
+    var _a, _c, _d, _e, _f;
     if (msg.type === "convert") {
       const _b = (_a = msg.options) != null ? _a : {}, { existingFormulas: _ignored } = _b, keep = __objRest(_b, ["existingFormulas"]);
       await figma.clientStorage.setAsync("options", keep);
@@ -8175,7 +8566,14 @@ ${body}
       } catch (e) {
         figma.ui.postMessage({ type: "error", text: String((_c = e == null ? void 0 : e.message) != null ? _c : e) });
       }
-    } else if (msg.type === "notify") figma.notify(msg.text);
+    } else if (msg.type === "check") {
+      try {
+        await checkSelection(msg.options);
+      } catch (e) {
+        figma.ui.postMessage({ type: "error", text: String((_d = e == null ? void 0 : e.message) != null ? _d : e) });
+      }
+    } else if (msg.type === "select") await selectLayers((_e = msg.ids) != null ? _e : []);
+    else if (msg.type === "notify") figma.notify(msg.text);
     else if (msg.type === "selectSimilar") {
       const n = selectSimilar();
       figma.notify(n ? `Selected ${n} frames of the same size.` : "Select one screen frame first.");
@@ -8183,7 +8581,7 @@ ${body}
       await figma.clientStorage.deleteAsync(formulasKey());
       figma.notify("Forgot the App.Formulas from earlier conversions of this file.");
     } else if (msg.type === "ready") {
-      figma.ui.postMessage({ type: "options", options: (_d = await figma.clientStorage.getAsync("options")) != null ? _d : {} });
+      figma.ui.postMessage({ type: "options", options: (_f = await figma.clientStorage.getAsync("options")) != null ? _f : {} });
       figma.ui.postMessage({ type: "selection", count: figma.currentPage.selection.length });
     }
   };

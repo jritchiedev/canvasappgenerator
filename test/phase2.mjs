@@ -104,7 +104,7 @@ test('button states: hover, pressed and disabled colors from the State variants'
   assert.match(yaml, /PressedColor: =RGBA\(224, 231, 255, 1\)/);
   assert.match(yaml, /DisabledFill: =RGBA\(229, 231, 235, 1\)/);
   // The disabled instance rests on the Default look and is disabled.
-  const archive = yaml.slice(yaml.indexOf('- btnButton2:'));
+  const archive = yaml.slice(yaml.indexOf('- btnArchive:'));
   assert.match(archive, /DisplayMode: =DisplayMode\.Disabled/);
   assert.match(archive.slice(0, 1500), /\n\s+Fill: =RGBA\(37, 99, 235, 1\)/);
 });
@@ -125,9 +125,9 @@ test('overlay: the click opens a centered modal with a backdrop that closes it',
 
 test('accordion: the click switches variants and the height follows', () => {
   assert.ok(doc.ComponentDefinitions.cmpAccordion);
-  assert.match(yaml, /Variant: =Coalesce\(locFAQVariant, "Collapsed"\)/);
-  assert.match(yaml, /Switch\(Coalesce\(locFAQVariant, "Collapsed"\), "Collapsed", "Expanded", "Expanded", "Collapsed", Coalesce\(locFAQVariant, "Collapsed"\)\)/);
-  assert.match(yaml, /Height: =Switch\(Coalesce\(locFAQVariant, "Collapsed"\), "Collapsed", 48, "Expanded", 160, 48\)/);
+  assert.match(yaml, /Variant: =Coalesce\(locFaqVariant, "Collapsed"\)/);
+  assert.match(yaml, /Switch\(Coalesce\(locFaqVariant, "Collapsed"\), "Collapsed", "Expanded", "Expanded", "Collapsed", Coalesce\(locFaqVariant, "Collapsed"\)\)/);
+  assert.match(yaml, /Height: =Switch\(Coalesce\(locFaqVariant, "Collapsed"\), "Collapsed", 48, "Expanded", 160, 48\)/);
   assert.match(yaml, /Text: ="Refunds go back to the card used, within 5 days."/);
 });
 

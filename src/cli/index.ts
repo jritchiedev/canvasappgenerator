@@ -2,7 +2,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta, contextFromRest, contextAssetRoots } from '../core';
+import { fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, designCheck, dataChecklist, type Finding, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta, contextFromRest, contextAssetRoots } from '../core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
@@ -43,6 +43,8 @@ Options
                        output and embedded images, <name>.msapp is written: in Power Apps, Apps >
                        Import app > From file opens the whole app.
   --no-app             Do not write the .msapp app file
+  --check              Design check only: list what will not convert the way it looks in Figma,
+                       per layer with a fix, and write <out>/design-check.md
   --list               List frames and exit
 `;
 
@@ -166,6 +168,14 @@ async function main() {
   o.screenNames = planGroupScreenNames(groups);
 
   mkdirSync(out, { recursive: true });
+  if (a.check) {
+    const roots = frames.map((f) => fromRest(f.node, file));
+    const findings = designCheck({ roots, options: o });
+    const md = designCheckReport(findings, frames.map((f) => f.name));
+    writeFileSync(join(out, 'design-check.md'), md);
+    console.log(md);
+    return;
+  }
   const used = new Set<string>();
   const media = new Map<string, MediaFile>();
   let fillUrls: Record<string, string> | null = null;
@@ -254,6 +264,23 @@ async function main() {
       ? '4. Open AllScreens.pa.yaml, copy it, right-click in the Tree view and Paste: every screen arrives at once.'
       : '4. Paste each screen file: open it, copy, right-click in the Tree view, Paste.', '');
   writeFileSync(join(out, 'conversion-report.md'), report.join('\n'));
+  if (o.output === 'screen') {
+    writeFileSync(join(out, 'DataChecklist.md'), dataChecklist(results, String(a['app-name'] || file.name || 'the app')));
+    console.error(`✓ what is left to wire up -> ${join(out, 'DataChecklist.md')}`);
+  }
+}
+
+function designCheckReport(findings: Finding[], frames: string[]): string {
+  const lines = [`# Design check: ${frames.join(', ')}`, ''];
+  if (!findings.length) return lines.concat('Nothing to fix. Ready to convert.', '').join('\n');
+  const warn = findings.filter((f) => f.severity === 'warning').length;
+  lines.push(`${warn} to fix, ${findings.length - warn} to look at.`, '');
+  for (const f of findings) {
+    lines.push(`- ${f.severity === 'warning' ? '**Fix**' : 'Look'}: ${f.message}`);
+    if (f.fix) lines.push(`  - ${f.fix}`);
+    if (f.layers.length) lines.push(`  - Layers: ${f.layers.map((l) => `${l.name} (${l.id})`).join(', ')}`);
+  }
+  return lines.join('\n') + '\n';
 }
 
 main().catch((e) => {

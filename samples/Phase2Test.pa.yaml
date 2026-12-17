@@ -36,7 +36,7 @@ ComponentDefinitions:
             X: =0
             Y: =0
           Children:
-            - lblLabel:
+            - lblOverview:
                 Control: Label@2.5.1
                 Properties:
                   Align: =Align.Left
@@ -84,7 +84,7 @@ ComponentDefinitions:
             X: =0
             Y: =0
           Children:
-            - lblLabel2:
+            - lblDetails:
                 Control: Label@2.5.1
                 Properties:
                   Align: =Align.Left
@@ -189,7 +189,7 @@ ComponentDefinitions:
                   Wrap: =false
                   X: =16
                   Y: =48
-            - icoStatusIcon:
+            - icoStatus:
                 Control: Image@2.2.3
                 Properties:
                   BorderThickness: =0
@@ -219,7 +219,7 @@ ComponentDefinitions:
       Height: =48
       Width: =400
     Children:
-      - conFAQ:
+      - conFaq:
           Control: GroupContainer@1.5.0
           Variant: ManualLayout
           Properties:
@@ -257,7 +257,7 @@ ComponentDefinitions:
                   Wrap: =false
                   X: =16
                   Y: =14
-      - conStateExpanded:
+      - conExpanded:
           Control: GroupContainer@1.5.0
           Variant: ManualLayout
           Properties:
@@ -520,7 +520,7 @@ Screens:
             Width: =280
             X: =640
             Y: =300
-      - btnButton:
+      - btnDelete:
           Control: Classic/Button@2.2.0
           Properties:
             Align: =Align.Center
@@ -556,7 +556,7 @@ Screens:
             Width: =160
             X: =40
             Y: =460
-      - btnButton2:
+      - btnArchive:
           Control: Classic/Button@2.2.0
           Properties:
             Align: =Align.Center
@@ -591,7 +591,7 @@ Screens:
             Width: =160
             X: =220
             Y: =460
-      - grpFAQ:
+      - grpFaq:
           Control: GroupContainer@1.5.0
           Variant: ManualLayout
           Properties:
@@ -599,7 +599,7 @@ Screens:
             BorderThickness: =0
             DropShadow: =DropShadow.None
             Fill: =RGBA(0, 0, 0, 0)
-            Height: =Switch(Coalesce(locFAQVariant, "Collapsed"), "Collapsed", 48, "Expanded", 160, 48)
+            Height: =Switch(Coalesce(locFaqVariant, "Collapsed"), "Collapsed", 48, "Expanded", 160, 48)
             RadiusBottomLeft: =0
             RadiusBottomRight: =0
             RadiusTopLeft: =0
@@ -613,11 +613,11 @@ Screens:
                 ComponentName: cmpAccordion
                 Properties:
                   Height: =Parent.Height
-                  Variant: =Coalesce(locFAQVariant, "Collapsed")
+                  Variant: =Coalesce(locFaqVariant, "Collapsed")
                   Width: =Parent.Width
                   X: =0
                   Y: =0
-            - btnFAQ:
+            - btnFaq:
                 Control: Classic/Button@2.2.0
                 Properties:
                   BorderStyle: =BorderStyle.None
@@ -627,7 +627,7 @@ Screens:
                   Height: =Parent.Height
                   HoverFill: =RGBA(0, 0, 0, 0.04)
                   OnSelect: |-
-                    =UpdateContext({locFAQVariant: Switch(Coalesce(locFAQVariant, "Collapsed"), "Collapsed", "Expanded", "Expanded", "Collapsed", Coalesce(locFAQVariant, "Collapsed"))})
+                    =UpdateContext({locFaqVariant: Switch(Coalesce(locFaqVariant, "Collapsed"), "Collapsed", "Expanded", "Expanded", "Collapsed", Coalesce(locFaqVariant, "Collapsed"))})
                   PressedFill: =RGBA(0, 0, 0, 0.08)
                   Text: =""
                   Width: =Parent.Width
@@ -708,7 +708,7 @@ Screens:
                         Wrap: =false
                         X: =24
                         Y: =24
-                  - btnCancelButton:
+                  - btnCancel:
                       Control: Classic/Button@2.2.0
                       Properties:
                         Align: =Align.Center
