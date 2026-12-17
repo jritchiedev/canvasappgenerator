@@ -1,0 +1,129 @@
+# Figma to Power Apps
+
+Turns Figma frames into Power Apps canvas app YAML that you paste straight into Power Apps Studio, keeping the layout, colours, fonts, corner radii, borders and auto layout of the design.
+
+What sets it apart:
+
+- **Figma variables become `App.Formulas`.** Every local variable (and any library variable the design uses) becomes a named formula such as `ColorPrimary = RGBA(37, 99, 235, 1);`. Collections with several modes (Light/Dark) get a `ThemeMode` switch, aliases stay linked, and every control property bound to a variable in Figma (fills, text colour, borders, radii, gaps, padding, font size and family, text, visibility) references the formula instead of a hard-coded value.
+- **Pictures come along.** Either embedded in the YAML so they show the moment you paste, or exported as files named exactly as the YAML references them, ready for Media > Upload.
+- **Prototype links work.** Figma "On click > Navigate to" becomes `Navigate(TargetScreen)`, "Back" becomes `Back()`, and "Open link" becomes `Launch(url)`.
+
+**Try it in your browser: https://jritchiedev.github.io/canvasappgenerator/**
+
+It has three front ends that share one converter:
+
+- **Web page** (GitHub Pages): paste a Figma link and a personal access token, pick frames, copy the YAML. Runs entirely in your browser.
+- **Figma plugin**: select frames in Figma, click Convert, copy, paste into Studio. No token needed.
+- **Command line (`figma2pa`)**: converts a whole Figma file (or one node from a link) through the Figma REST API and writes `.pa.yaml` files.
+
+## Quick start: Figma plugin
+
+1. Open the **Figma desktop app** (development plugins need it).
+2. Menu > Plugins > Development > **Import plugin from manifest…** and pick `manifest.json` in this folder.
+3. Select one or more frames, run **Plugins > Development > Figma to Power Apps**, click **Convert**.
+4. In Power Apps Studio, in this order:
+   1. Once per app: Settings > Display > **App layout: Responsive** (older Studio: turn off **Scale to fit**) so screens follow the device size. With Sizing set to Fixed pixels, set the screen size to the frame size instead.
+   2. **App.Formulas tab**: copy, select **App** in the Tree view, paste into the **Formulas** property.
+   3. **Images tab** (only with Images = Media files): download the zip and upload every file under **Media > Upload**, keeping the names.
+   4. **Screen YAML tab**: copy, then
+      - **Container** output (default): select a screen and press **Ctrl+V**.
+      - **Screen** output: right-click in the Tree view and **Paste**.
+
+   For click-throughs between screens, name your Studio screens as the plugin does (frame name + `Screen`, for example `DashboardScreen`); the warnings list the names it expects.
+
+## Quick start: command line
+
+Needs Node 18 or later and a Figma personal access token (Figma > Settings > Security > Personal access tokens, with file read scope).
+
+```bash
+export FIGMA_TOKEN=figd_...
+node dist/cli/figma2pa.mjs "https://www.figma.com/design/KEY/Name?node-id=12-34" --out ./powerapps
+node dist/cli/figma2pa.mjs KEY --list                    # list frames
+node dist/cli/figma2pa.mjs KEY --frames "Login,Home"     # chosen frames
+node dist/cli/figma2pa.mjs KEY --output container        # pasteable containers
+```
+
+Each frame becomes `<Name>Screen.pa.yaml`, plus `conversion-report.md` listing anything that could not be matched exactly.
+
+Options: `--page`, `--font-scale` (default 0.75), `--images inline|media`, `--no-autolayout`, `--no-components`, `--no-galleries`, `--include-hidden`, `--no-variables`, `--variables file.json`, `--input file.json` (offline, from a saved API response).
+
+The output folder also gets `App.Formulas.txt` (paste into App > Formulas), `App.pa.yaml` (the same for source control) and, with `--images media`, a `media/` folder to upload.
+
+Note: Figma's REST API only exposes variables on Enterprise plans. On other plans the CLI warns and writes bound values as literals; use the plugin (works on every plan) or `--variables` with an exported file to get App.Formulas.
+
+## Several screens or a whole design at once
+
+1. In Figma, select every screen frame you want. **Select all frames this size** (under *Several screens and App.Formulas*) selects every frame on the page that matches the size of the one you picked, which is handy when screens sit inside boards.
+2. Choose **Screen** and **Convert**. The Screen YAML holds every screen. In Studio, right-click in the Tree view and **Paste**: they all arrive at once. Studio accepts several screens in one paste (tested).
+3. Screens get unique names. When two frames share a name (a Light and a Dark board both holding "Home"), the board's name goes in front: `LightHomeScreen`, `DarkHomeScreen`. Prototype links between the screens point at the right one.
+4. **App.Formulas** is one set for all of them. It is merged, so it never has to be pieced together by hand:
+   - Each run of the plugin on a file merges with the formulas from earlier runs of that file, so a screen that adds a new color adds one formula and changes nothing else. *Forget earlier conversions* starts over.
+   - To merge with what is really in your app, copy App > Formulas in Studio (select all in the formula bar) and paste it into the box. Your own formulas are kept, formulas with the same name get the new value, new ones are added at the end under `// Added from Figma`.
+   - Every generated formula ends with `// fig:<variable id>`. That marker keeps a variable's name the same across runs, even if you renamed it in the app, so screens pasted earlier keep working.
+   - Paste the result over all of App.Formulas (select all, paste).
+
+The command line does the same: it writes `AllScreens.pa.yaml` (one paste for all screens) and merges `App.Formulas.txt` with the one already in `--out`, or with `--formulas <file>` copied from your app.
+
+## Phone, tablet and desktop
+
+Screens follow the device size once the app's layout is Responsive (see the steps above). The **Sizing** option decides how:
+
+- **Fit any device (smart, default)**: Figma constraints become formulas (`Left & right` becomes `Width = Parent.Width - 32`, `Right` becomes `X = Parent.Width - 72`, `Center` stays centered, `Scale` keeps proportions). Layers left at Figma's default left/top constraint get sensible guesses: full-width or wide bars and cards stretch, centered items stay centered, small items near the right or bottom edge stay there. Auto layout children that fill their parent stretch, rows of equal cards share the width, and a long auto layout screen scrolls.
+- **Figma constraints only**: only what is set in Figma.
+- **Fixed pixels**: exact positions and sizes, as in v0.1.
+
+Single-line text cuts off with "…" rather than wrapping when a layout narrows.
+
+**Different layouts per device.** Select the Mobile, Tablet and Desktop frames of a screen together ("Orders – Mobile" and "Orders – Desktop", or frames named the same on boards called Mobile and Desktop). With **Merge phone/tablet/desktop** on, they become one screen that holds each layout in its own container and shows the right one for the width. It switches halfway between the design widths (390 and 1366 switch at 878). Links to any of those frames go to the one screen. The command line does the same, unless you pass `--no-breakpoints`; `--responsive smart|constraints|off` sets the sizing.
+
+![The same pasted screen at three widths](docs/images/responsive-sizes.png)
+
+## How it maps
+
+| Figma | Power Apps |
+| --- | --- |
+| Frame with auto layout | `GroupContainer` AutoLayout: direction, gap, padding, justify (incl. space between), align, wrap; children keep fixed or fill sizing (`FillPortions`, `AlignInContainer.Stretch`) |
+| Frame / group without auto layout | `GroupContainer` ManualLayout with exact X/Y |
+| Text | `Label` (font, weight, size px→pt, colour, alignment, line height, italic/underline/strike, upper/lower case) |
+| Text with mixed styles | `HtmlViewer` with styled spans |
+| Rectangle | `Rectangle`, or a rounded empty container when it has corner radii or a shadow |
+| Circle | Container with full radius |
+| Line | Thin `Rectangle` |
+| Image fill | `Image` with the picture embedded as a data URI, fill/fit/tile/stretch kept |
+| Vector, icon, logo, boolean shape, gradient shape, rotated or blurred layers | Exported from Figma as SVG and shown in an `Image` (pixel exact) |
+| Layer named/instance of Button, single text | `Classic/Button` with hover and pressed states |
+| Button with icon + text | The design drawn exactly, with a transparent button on top |
+| Input / Text field / Search / Password | `Classic/TextInput` with hint text from the placeholder; icons drawn over the field; password mode |
+| Toggle / Switch, Checkbox, Dropdown / Select, Date picker | `Classic/Toggle`, `Classic/CheckBox`, `Classic/DropDown`, `Classic/DatePicker` |
+| 3+ identical siblings in an auto layout list | `Gallery` with an `Items` table holding the texts, icons and fills that differ per row |
+| Drop shadow | `DropShadow.Light/Regular/Bold` (closest preset) |
+
+Detection uses layer names, component names and structure. Naming layers clearly in Figma (for example "Button/Primary", "Email input", "Nav item") gives the best results.
+
+## Known limits
+
+- Power Apps has no letter spacing, inner shadows, blend modes or per-side borders; these are dropped and listed as warnings.
+- Fonts outside Power Apps' built-in list (for example Inter, Roboto) are set by name and only show where the font is installed. Choose a built-in font such as Segoe UI or Open Sans in Figma for exact results everywhere.
+- Containers always clip their content in Power Apps.
+- Gradient fills on containers use their first colour; gradient shapes are exported as SVG and stay exact.
+- Embedded images make large formulas. The plugin re-exports photos over 150 KB as JPEG at up to 2x their size on the canvas, but a full-bleed photo can still add a few hundred KB. For several big photos, switch Images to Media files.
+- Text that hugs its width inside a space-between row is set to fill the free space, so a fallback font in Power Apps doesn't cut it off.
+- Letter spacing isn't supported in Power Apps and is dropped. Fonts that Power Apps doesn't have (Inter, Montserrat and so on) fall back to the browser's font.
+- With Sizing set to Fixed pixels, a Screen paste keeps the frame's size. If the frame is taller than the app's screen, change the app's size in Settings > Display or use the default sizing.
+- Named formulas are fixed values: to switch Light/Dark at runtime, change `ThemeMode = "Light";` to read a variable, for example `ThemeMode = Coalesce(gblThemeMode, "Light");`.
+- Prototype overlays, swaps and scroll-to actions are not converted (they are listed as warnings).
+- Galleries are filled with static rows from the design. Point `Items` at your data source and the `ThisItem.*` fields at its columns.
+
+## Development
+
+The web page lives in `src/web/`. `npm run site` builds it into `site/` (serve that folder to try it); `.github/workflows/pages.yml` builds and deploys it to GitHub Pages on every push to `main`.
+
+```bash
+npm install
+npm run build      # type check, bundle plugin + CLI
+npm test           # converts a sample design, validates it against Microsoft's pa.yaml v3 schema, runs the plugin against a mock Figma API
+PLAYWRIGHT_PATH=... node test/ui-check.mjs ui.png   # renders the plugin window and checks the images zip
+node test/preview.mjs test/out/screen.pa.yaml preview.png   # rough HTML render of generated YAML
+```
+
+Layout: `src/core` (IR, classification, conversion, YAML), `src/plugin` (Figma plugin), `src/cli` (command line), `test`.

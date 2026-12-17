@@ -1,0 +1,17 @@
+// Design tokens generated from Figma variables by figma-to-powerapps.
+
+// Primitives
+Blue600 = RGBA(37, 99, 235, 1);
+
+// Theme
+// Modes: Light, Dark. Change ThemeMode to switch every value below.
+ThemeMode = "Light";
+ColorPrimary = Switch(ThemeMode, "Dark", RGBA(59, 130, 246, 1), Blue600);
+ColorSurface = Switch(ThemeMode, "Dark", RGBA(17, 24, 39, 1), RGBA(255, 255, 255, 1));
+ColorText = Switch(ThemeMode, "Dark", RGBA(249, 250, 251, 1), RGBA(31, 41, 55, 1));
+
+// Sizes
+SpaceMd = 16;
+RadiusLg = 16;
+CopyWelcomeTitle = "Welcome back";
+WidthToken = 1366;

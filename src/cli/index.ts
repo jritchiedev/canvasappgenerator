@@ -1,0 +1,243 @@
+// Command line converter: Figma file (REST API) -> Power Apps .pa.yaml files.
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta } from '../core';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type J = any;
+
+const HELP = `figma2pa: convert Figma frames into Power Apps canvas YAML
+
+Usage
+  figma2pa <figma file URL or key> [options]
+  figma2pa --input file.json [options]        (offline, from a saved GET /v1/files response)
+
+Options
+  --token <t>          Figma personal access token (or set FIGMA_TOKEN)
+  --frames "A,B"       Only these top-level frames (by name). Default: all, or the node in the URL
+  --page "Name"        Only frames on this page
+  --out <dir>          Output folder (default ./powerapps)
+  --output screen|container
+                       screen (default): Screens: files for the Tree view / source control
+                       container: one container per frame to paste on any screen
+  --font-scale <n>     px to pt factor for font sizes (default 0.75)
+  --no-autolayout      Use fixed X/Y everywhere instead of AutoLayout containers
+  --no-components      Do not detect buttons, inputs, toggles, dropdowns
+  --no-galleries       Do not turn repeated items into galleries
+  --include-hidden     Include hidden layers
+  --images inline|media
+                       inline (default): pictures embedded in the YAML, work straight after paste
+                       media: pictures written to <out>/media; upload them in Studio (Media > Upload)
+  --variables <file>   Figma variables JSON (GET /v1/files/:key/variables/local response) when the
+                       API endpoint is not available on your plan
+  --no-variables       Do not generate App.Formulas
+  --formulas <file>    Your app's current App.Formulas (copied from Studio) to merge with. Without it,
+                       an App.Formulas.txt already in --out is merged with, so runs add up.
+  --responsive smart|constraints|off
+                       How layouts follow the device size (default smart: Figma constraints plus
+                       sensible guesses; constraints: only what Figma sets; off: fixed pixels)
+  --no-breakpoints     Keep Mobile/Tablet/Desktop versions of a screen as separate screens instead
+                       of one screen that switches layout by width
+  --list               List frames and exit
+`;
+
+function args(argv: string[]) {
+  const a: Record<string, string | boolean> = {};
+  const pos: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const v = argv[i];
+    if (v.startsWith('--')) {
+      const k = v.slice(2);
+      const next = argv[i + 1];
+      if (['token', 'frames', 'page', 'out', 'output', 'font-scale', 'input', 'images', 'variables', 'formulas'].includes(k) && next !== undefined) {
+        a[k] = next;
+        i++;
+      } else a[k] = true;
+    } else pos.push(v);
+  }
+  return { a, pos };
+}
+
+export function parseFigmaUrl(s: string): { key: string; nodeId: string | null } {
+  const m = s.match(/figma\.com\/(?:file|design|proto|board)\/([A-Za-z0-9]+)/);
+  const key = m ? m[1] : s;
+  const n = s.match(/[?&]node-id=([^&]+)/);
+  return { key, nodeId: n ? decodeURIComponent(n[1]).replace('-', ':') : null };
+}
+
+async function api(path: string, token: string): Promise<J> {
+  const res = await fetch(`https://api.figma.com${path}`, { headers: { 'X-Figma-Token': token } });
+  if (!res.ok) throw new Error(`Figma API ${res.status} on ${path}: ${(await res.text()).slice(0, 300)}`);
+  return res.json();
+}
+
+async function download(url: string): Promise<Uint8Array> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Download failed ${res.status}`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+async function main() {
+  const { a, pos } = args(process.argv.slice(2));
+  if (a.help || (!pos[0] && !a.input)) {
+    console.log(HELP);
+    process.exit(a.help ? 0 : 1);
+  }
+  const token = (a.token as string) || process.env.FIGMA_TOKEN || '';
+  const offline = typeof a.input === 'string';
+  if (!offline && !token) throw new Error('Set FIGMA_TOKEN or pass --token (Figma > Settings > Security > Personal access tokens).');
+
+  const { key, nodeId } = offline ? { key: '', nodeId: null } : parseFigmaUrl(pos[0]);
+  let file: J;
+  if (offline) file = JSON.parse(readFileSync(a.input as string, 'utf8'));
+  else if (nodeId) {
+    console.error(`Fetching node ${nodeId}…`);
+    const r = await api(`/v1/files/${key}/nodes?ids=${encodeURIComponent(nodeId)}&geometry=paths`, token);
+    const entry = r.nodes[nodeId];
+    if (!entry) throw new Error(`Node ${nodeId} not found`);
+    file = { document: { children: [{ name: 'Selection', children: [entry.document] }] }, components: entry.components, componentSets: entry.componentSets };
+    // Prototype links point at other frames; fetch the page list for their names.
+    try {
+      const shallow = await api(`/v1/files/${key}?depth=2`, token);
+      file.frameNames = frameNameMap(shallow);
+    } catch {
+      /* names stay unknown; links get a warning */
+    }
+  } else {
+    console.error('Fetching file…');
+    file = await api(`/v1/files/${key}?geometry=paths`, token);
+  }
+
+  file.frameNames ??= frameNameMap(file);
+
+  // Figma variables -> App.Formulas
+  let variablesMeta: VariablesMeta | null = null;
+  if (!a['no-variables']) {
+    if (typeof a.variables === 'string') {
+      const raw = JSON.parse(readFileSync(a.variables, 'utf8'));
+      variablesMeta = raw.meta ?? raw;
+    } else if (offline) variablesMeta = file.variables ?? null;
+    else {
+      try {
+        variablesMeta = (await api(`/v1/files/${key}/variables/local`, token)).meta;
+      } catch (e) {
+        console.error(`! Variables not read (${(e as Error).message.slice(0, 80)}). The Figma variables API needs an Enterprise plan;`);
+        console.error('  use the Figma plugin for App.Formulas, or pass --variables with an exported file. Bound values are written as literals.');
+      }
+    }
+  }
+  const out = (a.out as string) || 'powerapps';
+  const formulasPath = typeof a.formulas === 'string' ? a.formulas : join(out, 'App.Formulas.txt');
+  const existingFormulas = existsSync(formulasPath) ? readFileSync(formulasPath, 'utf8') : '';
+  const variables = buildVariables(variablesMeta, formulaNamesById(existingFormulas));
+
+  let frames = topFrames(file);
+  if (a.page) frames = frames.filter((f) => f.page === a.page);
+  if (typeof a.frames === 'string') {
+    const want = new Set(a.frames.split(',').map((s) => s.trim().toLowerCase()));
+    frames = frames.filter((f) => want.has(f.name.toLowerCase()));
+  }
+  if (a.list) {
+    for (const f of frames) console.log(`${f.page} / ${f.name}  (${f.id})`);
+    return;
+  }
+  if (!frames.length) throw new Error('No matching frames.');
+
+  const o: ConvertOptions = {
+    ...defaultOptions,
+    output: a.output === 'container' ? 'container' : 'screen',
+    fontScale: a['font-scale'] ? parseFloat(a['font-scale'] as string) : 0.75,
+    preserveAutoLayout: !a['no-autolayout'],
+    detectComponents: !a['no-components'],
+    detectGalleries: !a['no-galleries'],
+    includeHidden: !!a['include-hidden'],
+    imageMode: a.images === 'media' ? 'media' : 'inline',
+    variables: variables.count ? variables : null,
+    responsive: a.responsive === 'off' || a.responsive === 'constraints' ? a.responsive : 'smart',
+    mergeBreakpoints: !a['no-breakpoints'],
+  };
+  const refs = frames.map((f, i) => ({ id: f.id, name: f.name, width: f.node.absoluteBoundingBox?.width ?? 0, context: f.page, i }));
+  const groups = o.output === 'screen' && o.mergeBreakpoints ? groupBreakpoints(refs) : refs.map((r) => [r]);
+  o.screenNames = planGroupScreenNames(groups);
+
+  mkdirSync(out, { recursive: true });
+  const used = new Set<string>();
+  const media = new Map<string, MediaFile>();
+  let fillUrls: Record<string, string> | null = null;
+  const report: string[] = ['# Figma to Power Apps conversion report', ''];
+  const results: ScreenResult[] = [];
+
+  for (const g of groups) {
+   const irs = g.map((r) => fromRest(frames[r.i].node, file));
+   const assets: Assets = emptyAssets();
+   for (const ir of irs) {
+    const plan = planAssets(ir, o);
+    if (!offline) {
+      for (let i = 0; i < plan.svgNodes.length; i += 50) {
+        const ids = plan.svgNodes.slice(i, i + 50);
+        const r = await api(`/v1/images/${key}?ids=${encodeURIComponent(ids.join(','))}&format=svg&svg_outline_text=true&svg_include_id=false`, token);
+        await Promise.all(
+          Object.entries(r.images as Record<string, string | null>).map(async ([id, url]) => {
+            if (url) assets.nodes.set(id, dataUri(await download(url), 'image/svg+xml'));
+          }),
+        );
+      }
+      if (plan.imageRefs.length) {
+        fillUrls ??= (await api(`/v1/files/${key}/images`, token)).meta.images;
+        await Promise.all(
+          plan.imageRefs.map(async (ref) => {
+            const url = fillUrls![ref];
+            if (url) assets.imageFills.set(ref, dataUri(await download(url)));
+          }),
+        );
+      }
+    }
+   }
+    const result = g.length > 1 ? convertBreakpointScreen(irs, assets, o, used, media) : convertFrame(irs[0], assets, o, used, media).result;
+    const yaml = toYaml(result);
+    results.push(result);
+    const path = join(out, `${result.name}.pa.yaml`);
+    writeFileSync(path, yaml);
+    const label = g.map((r) => frames[r.i].name).join(' + ');
+    console.error(`✓ ${label} -> ${path} (${Math.round(yaml.length / 1024)} KB)`);
+    report.push(`## ${label} -> ${result.name}`, '', `Size ${Math.round(result.width)} x ${Math.round(result.height)}. ` +
+      Object.entries(result.stats).map(([k, v]) => `${v} ${k}`).join(', '), '');
+    for (const w of result.warnings) report.push(`- ${w}`);
+    report.push('');
+  }
+  if (o.output === 'screen' && results.length > 1) {
+    const all = join(out, 'AllScreens.pa.yaml');
+    writeFileSync(all, screensYaml(results));
+    console.error(`✓ all ${results.length} screens -> ${all} (one paste in the Tree view)`);
+  }
+  let formulas = '';
+  if (variables.count || existingFormulas) {
+    const merged = mergeFormulas(existingFormulas, variables.count ? variables.formulas : '');
+    formulas = merged.text;
+    writeFileSync(join(out, 'App.pa.yaml'), appYaml(formulas));
+    writeFileSync(join(out, 'App.Formulas.txt'), formulas);
+    const how = existingFormulas ? ` (merged with ${formulasPath}: ${merged.added.length} added, ${merged.updated.length} updated)` : '';
+    console.error(`✓ ${variables.count} variables -> ${join(out, 'App.Formulas.txt')}${how} (paste into App > Formulas, replacing what is there)`);
+  }
+  if (media.size) {
+    mkdirSync(join(out, 'media'), { recursive: true });
+    for (const m of media.values()) writeFileSync(join(out, 'media', m.fileName), Buffer.from(m.dataUri.split(',')[1], 'base64'));
+    console.error(`✓ ${media.size} images -> ${join(out, 'media')} (upload in Studio: Media > Upload)`);
+  }
+  report.splice(2, 0, 'Steps in Power Apps Studio:', '',
+    o.responsive === 'off'
+      ? '1. Set the screen size to the design size (Settings > Display > Size).'
+      : '1. Once per app: set App layout to Responsive (Settings > Display; older Studio: turn off Scale to fit) so screens follow the device size.',
+    formulas ? '2. Select App in the Tree view and replace its Formulas property with App.Formulas.txt.' : '2. (No Figma variables were found.)',
+    media.size ? '3. Upload every file in media/ (Media > Upload), keeping the file names.' : '3. Pictures are embedded in the YAML; nothing to upload.',
+    results.length > 1 && o.output === 'screen'
+      ? '4. Open AllScreens.pa.yaml, copy it, right-click in the Tree view and Paste: every screen arrives at once.'
+      : '4. Paste each screen file: open it, copy, right-click in the Tree view, Paste.', '');
+  writeFileSync(join(out, 'conversion-report.md'), report.join('\n'));
+}
+
+main().catch((e) => {
+  console.error('Error:', e.message);
+  process.exit(1);
+});

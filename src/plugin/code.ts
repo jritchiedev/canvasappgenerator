@@ -1,0 +1,382 @@
+// Figma plugin main thread: serialises the selection into the REST shape, exports icons and
+// images, runs the shared converter and sends the Power Apps YAML to the UI.
+
+import { fromRest, planAssets, convertFrame, defaultOptions, emptyAssets, dataUri, screensYaml, buildVariables, appYaml, planScreenNames, mergeFormulas, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, formulaNamesById, type ConvertOptions, type ScreenResult, type MediaFile, type VariablesMeta } from '../core';
+import { controlYaml } from '../core/yaml';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type J = any;
+
+figma.showUI(__html__, { width: 460, height: 760, themeColors: true });
+
+const mixed = (v: unknown) => v === figma.mixed;
+
+// Variable ids seen while serialising (bindings), so library variables can be fetched too.
+const seenVarIds = new Set<string>();
+function noteAliases(x: J) {
+  if (!x || typeof x !== 'object') return;
+  if (Array.isArray(x)) return x.forEach(noteAliases);
+  if (x.type === 'VARIABLE_ALIAS' && typeof x.id === 'string') seenVarIds.add(x.id);
+  else Object.values(x).forEach(noteAliases);
+}
+
+function paint(p: Paint): J {
+  const bv = (p as J).boundVariables;
+  if (bv) noteAliases(bv);
+  const base = { type: p.type, visible: p.visible !== false, opacity: p.opacity ?? 1, boundVariables: bv };
+  if (p.type === 'SOLID') return { ...base, color: { ...p.color, a: 1 } };
+  if (p.type === 'IMAGE') return { ...base, imageRef: p.imageHash, scaleMode: p.scaleMode };
+  if (p.type.startsWith('GRADIENT')) return { ...base, gradientStops: (p as GradientPaint).gradientStops };
+  return { ...base, type: 'OTHER' };
+}
+
+const paints = (v: J) => (Array.isArray(v) ? (v as Paint[]).map(paint) : []);
+
+function lineHeightPx(lh: LineHeight, size: number): { lineHeightPx?: number; lineHeightUnit: string } {
+  if (lh.unit === 'PIXELS') return { lineHeightPx: lh.value, lineHeightUnit: 'PIXELS' };
+  if (lh.unit === 'PERCENT') return { lineHeightPx: (lh.value / 100) * size, lineHeightUnit: 'PIXELS' };
+  return { lineHeightUnit: 'AUTO' };
+}
+
+function textFields(n: TextNode): J {
+  const segs = n.getStyledTextSegments(['fontName', 'fontSize', 'fontWeight', 'fills', 'textDecoration', 'textCase', 'lineHeight', 'letterSpacing']);
+  const styleOf = (s: (typeof segs)[number]) => ({
+    fontFamily: s.fontName.family,
+    fontWeight: s.fontWeight,
+    fontSize: s.fontSize,
+    italic: /italic|oblique/i.test(s.fontName.style),
+    textDecoration: s.textDecoration,
+    textCase: s.textCase,
+    letterSpacing: s.letterSpacing.unit === 'PERCENT' ? (s.letterSpacing.value / 100) * s.fontSize : s.letterSpacing.value,
+    ...lineHeightPx(s.lineHeight, s.fontSize),
+    fills: paints(s.fills),
+  });
+  const longest = segs.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a), segs[0]);
+  const base = styleOf(longest);
+  const baseKey = JSON.stringify(base);
+  const overrides: number[] = [];
+  const table: Record<string, J> = {};
+  segs.forEach((s, i) => {
+    const st = styleOf(s);
+    const id = JSON.stringify(st) === baseKey ? 0 : i + 1;
+    if (id) table[String(id)] = st;
+    for (let k = s.start; k < s.end; k++) overrides[k] = id;
+  });
+  const { fills, ...style } = base;
+  return {
+    characters: n.characters,
+    fills,
+    style: {
+      ...style,
+      textAlignHorizontal: n.textAlignHorizontal,
+      textAlignVertical: n.textAlignVertical,
+      textAutoResize: n.textAutoResize,
+    },
+    characterStyleOverrides: Object.keys(table).length ? overrides : [],
+    styleOverrideTable: table,
+  };
+}
+
+async function serialize(n: SceneNode): Promise<J> {
+  const a: J = n;
+  const bb = n.absoluteBoundingBox ?? { x: n.absoluteTransform[0][2], y: n.absoluteTransform[1][2], width: n.width, height: n.height };
+  const o: J = {
+    id: n.id,
+    name: n.name,
+    type: n.type,
+    visible: n.visible,
+    absoluteBoundingBox: bb,
+    size: { x: n.width, y: n.height },
+    relativeTransform: n.relativeTransform,
+    opacity: a.opacity ?? 1,
+    isMask: !!a.isMask,
+    clipsContent: a.clipsContent,
+  };
+  if ('fills' in n && n.type !== 'TEXT' && !mixed(a.fills)) o.fills = paints(a.fills);
+  if ('strokes' in n) {
+    o.strokes = paints(a.strokes);
+    o.strokeWeight = mixed(a.strokeWeight) ? a.strokeTopWeight ?? 1 : a.strokeWeight;
+    o.strokeDashes = a.dashPattern ?? [];
+  }
+  if ('cornerRadius' in n) {
+    o.rectangleCornerRadii = mixed(a.cornerRadius) || 'topLeftRadius' in a
+      ? [a.topLeftRadius ?? 0, a.topRightRadius ?? 0, a.bottomRightRadius ?? 0, a.bottomLeftRadius ?? 0]
+      : [a.cornerRadius, a.cornerRadius, a.cornerRadius, a.cornerRadius];
+  }
+  if ('effects' in n) {
+    o.effects = (a.effects as Effect[]).map((e) =>
+      e.type === 'DROP_SHADOW' || e.type === 'INNER_SHADOW'
+        ? { type: e.type, visible: e.visible, radius: e.radius, offset: e.offset, color: e.color }
+        : { type: e.type, visible: e.visible },
+    );
+  }
+  if ('layoutMode' in n) {
+    Object.assign(o, {
+      layoutMode: a.layoutMode,
+      itemSpacing: a.itemSpacing,
+      paddingTop: a.paddingTop,
+      paddingRight: a.paddingRight,
+      paddingBottom: a.paddingBottom,
+      paddingLeft: a.paddingLeft,
+      primaryAxisAlignItems: a.primaryAxisAlignItems,
+      counterAxisAlignItems: a.counterAxisAlignItems,
+      layoutWrap: a.layoutWrap,
+    });
+  }
+  if ('constraints' in n && a.constraints) {
+    const H: J = { MIN: 'LEFT', MAX: 'RIGHT', CENTER: 'CENTER', STRETCH: 'LEFT_RIGHT', SCALE: 'SCALE' };
+    const V: J = { MIN: 'TOP', MAX: 'BOTTOM', CENTER: 'CENTER', STRETCH: 'TOP_BOTTOM', SCALE: 'SCALE' };
+    o.constraints = { horizontal: H[a.constraints.horizontal] ?? 'LEFT', vertical: V[a.constraints.vertical] ?? 'TOP' };
+  }
+  if ('layoutGrow' in n) {
+    Object.assign(o, {
+      layoutGrow: a.layoutGrow,
+      layoutAlign: a.layoutAlign,
+      layoutPositioning: a.layoutPositioning,
+      layoutSizingHorizontal: a.layoutSizingHorizontal,
+      layoutSizingVertical: a.layoutSizingVertical,
+    });
+  }
+  if (n.type === 'TEXT') Object.assign(o, textFields(n));
+  if (a.boundVariables && Object.keys(a.boundVariables).length) {
+    o.boundVariables = a.boundVariables;
+    noteAliases(a.boundVariables);
+  }
+  if (Array.isArray(a.reactions) && a.reactions.length) {
+    o.reactions = [];
+    for (const r of a.reactions as J[]) {
+      const actions: J[] = r.actions ?? (r.action ? [r.action] : []);
+      const out: J[] = [];
+      for (const act of actions) {
+        if (act?.type === 'NODE' && act.destinationId) {
+          const dest = await figma.getNodeByIdAsync(act.destinationId);
+          out.push({ ...act, destinationName: dest?.name ?? null });
+        } else if (act) out.push(act);
+      }
+      o.reactions.push({ trigger: r.trigger, actions: out });
+    }
+  }
+  if (n.type === 'INSTANCE') {
+    const main = await n.getMainComponentAsync();
+    if (main) o.componentName = main.parent?.type === 'COMPONENT_SET' ? main.parent.name : main.name;
+  }
+  if ('children' in n) o.children = await Promise.all((n.children as SceneNode[]).map(serialize));
+  return o;
+}
+
+const FRAMEISH = new Set(['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE', 'GROUP', 'SECTION']);
+
+/** Local variables plus any library variables the selection uses, in the REST "meta" shape. */
+async function readVariables(): Promise<VariablesMeta> {
+  const meta: VariablesMeta = { variables: {}, variableCollections: {} };
+  const addCollection = (c: VariableCollection) => {
+    meta.variableCollections[c.id] = { id: c.id, name: c.name, modes: c.modes.map((m) => ({ modeId: m.modeId, name: m.name })), defaultModeId: c.defaultModeId };
+  };
+  const addVariable = (v: Variable) => {
+    meta.variables[v.id] = { id: v.id, name: v.name, variableCollectionId: v.variableCollectionId, resolvedType: v.resolvedType as J, valuesByMode: v.valuesByMode as J, remote: v.remote };
+    noteAliases(v.valuesByMode);
+  };
+  for (const c of await figma.variables.getLocalVariableCollectionsAsync()) addCollection(c);
+  for (const v of await figma.variables.getLocalVariablesAsync()) addVariable(v);
+  // Library variables: follow bindings and aliases until nothing new turns up.
+  let pending = [...seenVarIds].filter((id) => !meta.variables[id]);
+  while (pending.length) {
+    for (const id of pending) {
+      const v = await figma.variables.getVariableByIdAsync(id);
+      if (!v) {
+        seenVarIds.delete(id); // not available (e.g. library not enabled); bound values stay literal
+        continue;
+      }
+      addVariable(v);
+      if (!meta.variableCollections[v.variableCollectionId]) {
+        const c = await figma.variables.getVariableCollectionByIdAsync(v.variableCollectionId);
+        if (c) addCollection(c);
+      }
+    }
+    pending = [...seenVarIds].filter((id) => !meta.variables[id]);
+  }
+  return meta;
+}
+
+const MAX_INLINE_IMAGE = 150 * 1024;
+
+/** Re-exports the first leaf layer filled with image `ref` as a JPEG at up to 2x its on-canvas size. */
+async function downscale(root: SceneNode, ref: string): Promise<Uint8Array | null> {
+  const stack: SceneNode[] = [root];
+  while (stack.length) {
+    const n = stack.pop()!;
+    const fills = 'fills' in n && Array.isArray(n.fills) ? (n.fills as readonly Paint[]) : [];
+    const hasRef = fills.some((f) => f.type === 'IMAGE' && f.visible !== false && f.imageHash === ref);
+    if (hasRef && !('children' in n && n.children.length)) {
+      // Figma's JPEG export is high quality, so step down from 2x until it fits.
+      let best: Uint8Array | null = null;
+      for (const s of [2, 1.5, 1]) {
+        const scale = Math.min(s, 2400 / Math.max(n.width, n.height, 1));
+        const out = await n.exportAsync({ format: 'JPG', constraint: { type: 'SCALE', value: scale } });
+        if (!best || out.length < best.length) best = out;
+        if (out.length <= MAX_INLINE_IMAGE) break;
+      }
+      return best;
+    }
+    if ('children' in n) stack.push(...(n.children as SceneNode[]));
+  }
+  return null;
+}
+
+/** The top-level frame or section a frame sits in, if it is nested (a board of screens). */
+function boardOf(n: BaseNode): BaseNode | null {
+  let p = n.parent;
+  let top: BaseNode | null = null;
+  while (p && p.type !== 'PAGE' && p.type !== 'DOCUMENT') {
+    top = p;
+    p = p.parent;
+  }
+  return top;
+}
+
+const formulasKey = () => 'formulas:' + figma.root.name;
+
+/** Selects every frame on the page with the same size as the selected one (all the screens of a design). */
+function selectSimilar() {
+  const ref = figma.currentPage.selection.find((n) => FRAMEISH.has(n.type) && n.type !== 'SECTION' && n.type !== 'GROUP');
+  if (!ref) return 0;
+  const w = Math.round(ref.width), h = Math.round(ref.height);
+  const hits: SceneNode[] = [];
+  const walk = (n: BaseNode & ChildrenMixin) => {
+    for (const c of n.children) {
+      if (!c.visible) continue;
+      if ((c.type === 'FRAME' || c.type === 'COMPONENT' || c.type === 'INSTANCE') && Math.abs(c.width - w) <= 1 && Math.abs(c.height - h) <= 1) {
+        hits.push(c);
+        continue; // not inside a match
+      }
+      if ('children' in c && c.type !== 'INSTANCE') walk(c as BaseNode & ChildrenMixin);
+    }
+  };
+  walk(figma.currentPage);
+  figma.currentPage.selection = hits;
+  return hits.length;
+}
+
+async function convertSelection(options: Partial<ConvertOptions>) {
+  const sel = figma.currentPage.selection.filter((n) => FRAMEISH.has(n.type));
+  if (sel.length === 0) {
+    figma.ui.postMessage({ type: 'empty' });
+    return;
+  }
+  const o: ConvertOptions = { ...defaultOptions, ...options };
+  const useVariables = (options as J).useVariables !== false;
+  const used = new Set<string>();
+  const media = new Map<string, MediaFile>();
+  const results: ScreenResult[] = [];
+  seenVarIds.clear();
+  const jsons: J[] = [];
+  for (const [i, node] of sel.entries()) {
+    figma.ui.postMessage({ type: 'progress', text: `Reading "${node.name}" (${i + 1}/${sel.length})…` });
+    jsons.push(await serialize(node));
+  }
+  const refs = sel.map((n, i) => ({ id: n.id, name: n.name, width: (n as FrameNode).width, context: boardOf(n)?.name ?? null, i }));
+  const groups = o.output === 'screen' && o.mergeBreakpoints !== false ? groupBreakpoints(refs) : refs.map((r) => [r]);
+  o.screenNames = planGroupScreenNames(groups);
+  let formulas = '';
+  let formulaNote = '';
+  if (useVariables) {
+    figma.ui.postMessage({ type: 'progress', text: 'Reading variables…' });
+    // Formulas the app already has: pasted in the plugin, else what earlier conversions of this file produced.
+    const pasted = String((options as J).existingFormulas ?? '').trim();
+    const existing = pasted || ((await figma.clientStorage.getAsync(formulasKey())) as string | undefined) || '';
+    const table = buildVariables(await readVariables(), formulaNamesById(existing));
+    if (table.count || existing) {
+      o.variables = table.count ? table : null;
+      const merged = mergeFormulas(existing, table.count ? table.formulas : '');
+      formulas = merged.text;
+      if (existing) {
+        formulaNote = merged.added.length || merged.updated.length
+          ? `App.Formulas merged with ${pasted ? 'the formulas you pasted' : 'earlier conversions'}: ${merged.added.length} added, ${merged.updated.length} updated. Replace all of App.Formulas with it.`
+          : `App.Formulas: nothing new since ${pasted ? 'the formulas you pasted' : 'earlier conversions'}.`;
+      }
+      await figma.clientStorage.setAsync(formulasKey(), formulas);
+    }
+  }
+  const assets = emptyAssets();
+  const irs: ReturnType<typeof fromRest>[] = [];
+  for (const [i, node] of sel.entries()) {
+    const json = jsons[i];
+    const ir = fromRest(json);
+    irs.push(ir);
+    const plan = planAssets(ir, o);
+    figma.ui.postMessage({ type: 'progress', text: `Exporting ${plan.svgNodes.length} graphics and ${plan.imageRefs.length} images…` });
+    for (const id of plan.svgNodes) {
+      const target = (await figma.getNodeByIdAsync(id)) as SceneNode | null;
+      if (!target || !('exportAsync' in target)) continue;
+      try {
+        const bytes = await target.exportAsync({ format: 'SVG', svgOutlineText: true, svgIdAttribute: false });
+        assets.nodes.set(id, dataUri(bytes, 'image/svg+xml'));
+      } catch (e) {
+        console.warn('SVG export failed', id, e);
+      }
+    }
+    for (const ref of plan.imageRefs) {
+      const img = figma.getImageByHash(ref);
+      if (!img) continue;
+      try {
+        let bytes = await img.getBytesAsync();
+        // Large photos would make the pasted YAML huge: re-export them at 2x their size on the canvas.
+        if (bytes.length > MAX_INLINE_IMAGE) {
+          const small = await downscale(node, ref);
+          if (small && small.length < bytes.length) bytes = small;
+        }
+        assets.imageFills.set(ref, dataUri(bytes));
+      } catch (e) {
+        console.warn('Image read failed', ref, e);
+      }
+    }
+  }
+  for (const g of groups) {
+    if (g.length > 1) results.push(convertBreakpointScreen(g.map((r) => irs[r.i]), assets, o, used, media));
+    else results.push(convertFrame(irs[g[0].i], assets, o, used, media).result);
+  }
+
+  let yaml: string;
+  if (o.output === 'screen') yaml = screensYaml(results);
+  else yaml = results.map((r) => r.controls.map((c) => controlYaml(c, 0)).join('')).join('');
+  const warnings = [...new Set(results.flatMap((r) => r.warnings))];
+  const stats: Record<string, number> = {};
+  for (const r of results) for (const [k, v] of Object.entries(r.stats)) stats[k] = (stats[k] ?? 0) + v;
+  figma.ui.postMessage({
+    type: 'result',
+    yaml,
+    formulas,
+    appYaml: formulas ? appYaml(formulas) : '',
+    media: [...media.values()],
+    warnings,
+    formulaNote,
+    stats,
+    frames: results.map((r) => ({ name: r.name, width: Math.round(r.width), height: Math.round(r.height) })),
+    fileName: (results.length === 1 ? results[0].name : 'Screens') + '.pa.yaml',
+  });
+}
+
+figma.ui.onmessage = async (msg: J) => {
+  if (msg.type === 'convert') {
+    const { existingFormulas: _ignored, ...keep } = msg.options ?? {};
+    await figma.clientStorage.setAsync('options', keep);
+    try {
+      await convertSelection(msg.options);
+    } catch (e) {
+      figma.ui.postMessage({ type: 'error', text: String((e as Error)?.message ?? e) });
+    }
+  } else if (msg.type === 'notify') figma.notify(msg.text);
+  else if (msg.type === 'selectSimilar') {
+    const n = selectSimilar();
+    figma.notify(n ? `Selected ${n} frames of the same size.` : 'Select one screen frame first.');
+  } else if (msg.type === 'resetFormulas') {
+    await figma.clientStorage.deleteAsync(formulasKey());
+    figma.notify('Forgot the App.Formulas from earlier conversions of this file.');
+  }
+  else if (msg.type === 'ready') {
+    figma.ui.postMessage({ type: 'options', options: (await figma.clientStorage.getAsync('options')) ?? {} });
+    figma.ui.postMessage({ type: 'selection', count: figma.currentPage.selection.length });
+  }
+};
+
+figma.on('selectionchange', () => figma.ui.postMessage({ type: 'selection', count: figma.currentPage.selection.length }));

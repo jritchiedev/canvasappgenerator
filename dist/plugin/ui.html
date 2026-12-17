@@ -1,0 +1,270 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  :root {
+    --bg: var(--figma-color-bg, #fff);
+    --bg2: var(--figma-color-bg-secondary, #f5f5f5);
+    --fg: var(--figma-color-text, #1e1e1e);
+    --fg2: var(--figma-color-text-secondary, #6b6b6b);
+    --border: var(--figma-color-border, #e6e6e6);
+    --accent: var(--figma-color-bg-brand, #0d99ff);
+    --accent-fg: var(--figma-color-text-onbrand, #fff);
+    --warn: var(--figma-color-text-warning, #b86200);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 12px/1.4 Inter, system-ui, sans-serif; color: var(--fg); background: var(--bg); display: flex; flex-direction: column; height: 100vh; }
+  header { padding: 12px 14px 8px; border-bottom: 1px solid var(--border); }
+  h1 { font-size: 13px; margin: 0 0 2px; font-weight: 600; }
+  .sub { color: var(--fg2); }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .opts label { display: flex; align-items: center; gap: 6px; }
+  .seg { grid-column: 1 / -1; display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .seg button { flex: 1; border: 0; background: transparent; color: var(--fg); padding: 6px; cursor: pointer; font: inherit; }
+  .seg button.on { background: var(--bg2); font-weight: 600; }
+  .row { display: flex; gap: 8px; padding: 10px 14px; align-items: center; }
+  .btn { border: 0; border-radius: 6px; padding: 7px 12px; font: inherit; font-weight: 600; cursor: pointer; background: var(--bg2); color: var(--fg); }
+  .btn.primary { background: var(--accent); color: var(--accent-fg); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn { white-space: nowrap; }
+  #status { color: var(--fg2); flex: 1; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  textarea { flex: 1; min-height: 110px; margin: 0 14px; border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: 11px/1.45 ui-monospace, Menlo, Consolas, monospace; resize: none; background: var(--bg2); color: var(--fg); white-space: pre; }
+  #meta { padding: 8px 14px 12px; max-height: 150px; overflow: auto; }
+  #warnings li { color: var(--warn); margin-bottom: 2px; }
+  #warnings { padding-left: 16px; margin: 4px 0 0; }
+  .num { width: 54px; }
+  details.merge { padding: 0 14px 8px; }
+  details.merge summary { cursor: pointer; color: var(--fg2); }
+  details.merge textarea { flex: none; min-height: 0; width: 100%; height: 60px; margin: 6px 0 2px; box-sizing: border-box; font: 11px ui-monospace, Menlo, monospace; }
+  button.link { border: 0; background: none; color: var(--accent, #2563eb); padding: 0; font: inherit; cursor: pointer; text-decoration: underline; }
+  .tabs { display: flex; gap: 4px; padding: 0 14px 6px; }
+  .tabs button { border: 0; background: transparent; color: var(--fg2); padding: 4px 8px; border-radius: 6px; font: inherit; cursor: pointer; }
+  .tabs button.on { background: var(--bg2); color: var(--fg); font-weight: 600; }
+  .tabs button:disabled { opacity: .4; cursor: default; }
+  .steps { margin: 0; padding-left: 18px; color: var(--fg2); }
+  .steps li { margin-bottom: 2px; }
+  select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Figma to Power Apps</h1>
+  <div class="sub">Select one or more frames, convert, then paste into Power Apps Studio.</div>
+</header>
+<div class="opts">
+  <div class="seg" id="output">
+    <button data-v="container" class="on" title="One container you paste onto any screen (Ctrl+V on the canvas)">Container</button>
+    <button data-v="screen" title="Whole screens you paste in the Tree view">Screen</button>
+  </div>
+  <label><input type="checkbox" id="preserveAutoLayout" checked /> Keep auto layout</label>
+  <label><input type="checkbox" id="detectComponents" checked /> Detect buttons and inputs</label>
+  <label><input type="checkbox" id="detectGalleries" checked /> Turn repeated items into galleries</label>
+  <label><input type="checkbox" id="includeHidden" /> Include hidden layers</label>
+  <label><input type="checkbox" id="useVariables" checked /> Variables to App.Formulas</label>
+  <label title="Power Apps sizes fonts in points. 0.75 maps 16px to 12pt.">Font scale <input class="num" type="number" step="0.05" id="fontScale" value="0.75" /></label>
+  <label title="Embedded: pictures live inside the YAML and show as soon as you paste. Media files: download the pictures, upload them to Media in Studio, then paste.">Images
+    <select id="imageMode"><option value="inline">Embedded in YAML</option><option value="media">Media files</option></select></label>
+  <label title="Smart: Figma constraints and auto layout, plus sensible guesses (full-width bars stretch, centered items stay centered, rows of cards share the width). Constraints: only what Figma sets. Fixed: exact pixel positions.">Sizing
+    <select id="responsive"><option value="smart">Fit any device (smart)</option><option value="constraints">Figma constraints only</option><option value="off">Fixed pixels</option></select></label>
+  <label title="Select the Mobile, Tablet and Desktop frames of a screen together: they become one screen that shows the right layout for the device width."><input type="checkbox" id="mergeBreakpoints" checked /> Merge phone/tablet/desktop</label>
+</div>
+<details class="merge">
+  <summary>Several screens and App.Formulas</summary>
+  <div class="sub">Select every screen you want and convert once: you get one paste for all screens and one App.Formulas. <button class="link" id="similar">Select all frames this size</button></div>
+  <div class="sub">Formulas from earlier conversions of this file are merged in automatically. To merge with what is in your app, copy App &gt; Formulas from Studio and paste it here.</div>
+  <textarea id="existingFormulas" spellcheck="false" placeholder="Optional: paste your app's current App.Formulas"></textarea>
+  <button class="link" id="resetFormulas">Forget earlier conversions</button>
+</details>
+<div class="row">
+  <button class="btn primary" id="convert">Convert</button>
+  <button class="btn" id="copy" disabled>Copy</button>
+  <button class="btn" id="download" disabled>Download</button>
+  <span id="status">Select a frame</span>
+</div>
+<div class="tabs">
+  <button data-t="yaml" class="on">Screen YAML</button>
+  <button data-t="formulas" disabled>App.Formulas</button>
+  <button data-t="media" disabled>Images</button>
+</div>
+<textarea id="yaml" spellcheck="false" readonly placeholder="Power Apps YAML appears here"></textarea>
+<div id="meta"></div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let output = 'container';
+  let fileName = 'Screen.pa.yaml';
+  let last = null;
+  let tab = 'yaml';
+  const post = (msg) => parent.postMessage({ pluginMessage: msg }, '*');
+
+  for (const b of document.querySelectorAll('#output button')) {
+    b.onclick = () => {
+      output = b.dataset.v;
+      document.querySelectorAll('#output button').forEach((x) => x.classList.toggle('on', x === b));
+    };
+  }
+  const options = () => ({
+    output,
+    preserveAutoLayout: $('preserveAutoLayout').checked,
+    detectComponents: $('detectComponents').checked,
+    detectGalleries: $('detectGalleries').checked,
+    includeHidden: $('includeHidden').checked,
+    useVariables: $('useVariables').checked,
+    imageMode: $('imageMode').value,
+    responsive: $('responsive').value,
+    mergeBreakpoints: $('mergeBreakpoints').checked,
+    fontScale: parseFloat($('fontScale').value) || 0.75,
+    existingFormulas: $('existingFormulas').value,
+  });
+
+  // ---- tabs
+  const tabText = () => {
+    if (!last) return '';
+    if (tab === 'formulas') return last.formulas;
+    if (tab === 'media') return last.media.map((m) => `${m.fileName}  (${Math.max(1, Math.round((m.dataUri.length * 3) / 4 / 1024))} KB)`).join('\n');
+    return last.yaml;
+  };
+  function showTab(t) {
+    tab = t;
+    document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
+    $('yaml').value = tabText();
+    $('copy').textContent = t === 'media' ? 'Copy names' : 'Copy';
+    $('download').textContent = t === 'media' ? 'Download .zip' : 'Download';
+  }
+  document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => !b.disabled && showTab(b.dataset.t)));
+
+  // ---- minimal ZIP writer (stored, no compression) for the Media files
+  const crcTable = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = (b) => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = crcTable[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  function zip(files) {
+    const enc = new TextEncoder();
+    const parts = [], central = [];
+    let offset = 0;
+    for (const f of files) {
+      const name = enc.encode(f.name), data = f.data, crc = crc32(data);
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint32(14, crc, true);
+      h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+      parts.push(new Uint8Array(h.buffer), name, data);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint32(16, crc, true);
+      c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, offset, true);
+      central.push(new Uint8Array(c.buffer), name);
+      offset += 30 + name.length + data.length;
+    }
+    const size = central.reduce((s, p) => s + p.length, 0);
+    const e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+    e.setUint32(12, size, true); e.setUint32(16, offset, true);
+    return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type: 'application/zip' });
+  }
+  const bytesOf = (uri) => { const b = atob(uri.split(',')[1]); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
+  function save(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+  }
+  $('similar').onclick = () => post({ type: 'selectSimilar' });
+  $('resetFormulas').onclick = () => post({ type: 'resetFormulas' });
+  $('convert').onclick = () => {
+    $('status').textContent = 'Converting…';
+    $('convert').disabled = true;
+    post({ type: 'convert', options: options() });
+  };
+  $('copy').onclick = () => {
+    const ta = $('yaml');
+    ta.removeAttribute('readonly');
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.setAttribute('readonly', '');
+    ta.setSelectionRange(0, 0);
+    const hint = tab === 'formulas' ? 'Paste into App > Formulas in Studio.' : tab === 'media' ? 'Copied the file names.' : 'In Power Apps Studio, select a screen and press Ctrl+V.';
+    post({ type: 'notify', text: ok ? 'Copied. ' + hint : 'Copy failed: select the text and copy it manually.' });
+  };
+  $('download').onclick = () => {
+    if (!last) return;
+    if (tab === 'media') save(zip(last.media.map((m) => ({ name: m.fileName, data: bytesOf(m.dataUri) }))), 'powerapps-images.zip');
+    else if (tab === 'formulas') save(new Blob([last.appYaml], { type: 'text/yaml' }), 'App.pa.yaml');
+    else save(new Blob([last.yaml], { type: 'text/yaml' }), fileName);
+  };
+
+  function renderMeta(msg) {
+    const meta = $('meta');
+    meta.textContent = '';
+    const s = document.createElement('div');
+    s.className = 'sub';
+    const frames = msg.frames.map((f) => `${f.name} (${f.width}×${f.height})`).join(', ');
+    const parts = Object.entries(msg.stats).map(([k, v]) => `${v} ${k}`).join(' · ');
+    s.textContent = `${frames}: ${parts}.`;
+    meta.appendChild(s);
+    if (msg.formulaNote) {
+      const f = document.createElement('div');
+      f.className = 'sub';
+      f.textContent = msg.formulaNote;
+      meta.appendChild(f);
+    }
+    const steps = document.createElement('ol');
+    steps.className = 'steps';
+    const add = (t) => { const li = document.createElement('li'); li.textContent = t; steps.appendChild(li); };
+    add($('responsive').value === 'off'
+      ? `Set the app's screen size to ${msg.frames[0].width} × ${msg.frames[0].height} (Settings > Display > Size).`
+      : 'Once per app: set App layout to Responsive (Settings > Display; older Studio: turn off Scale to fit) so screens follow the device size.');
+    if (msg.formulas) add('App.Formulas tab: copy, then in Studio select App in the Tree view, click its Formulas property, select all and paste (replace what is there).');
+    if (msg.media.length) add(`Images tab: download the zip and upload all ${msg.media.length} files in Studio under Media > Upload. Keep the file names.`);
+    const many = msg.frames.length > 1;
+    add(output === 'screen'
+      ? `Screen YAML: copy, then right-click in the Tree view and Paste${many ? ` (all ${msg.frames.length} screens arrive at once)` : ''}.`
+      : 'Screen YAML: copy, then select a screen in Studio and press Ctrl+V.');
+    meta.appendChild(steps);
+    if (msg.warnings.length) {
+      const ul = document.createElement('ul');
+      ul.id = 'warnings';
+      for (const w of msg.warnings) {
+        const li = document.createElement('li');
+        li.textContent = w;
+        ul.appendChild(li);
+      }
+      meta.appendChild(ul);
+    }
+  }
+
+  window.onmessage = (e) => {
+    const msg = e.data.pluginMessage;
+    if (!msg) return;
+    if (msg.type === 'selection') $('status').textContent = msg.count ? `${msg.count} selected` : 'Select a frame';
+    if (msg.type === 'progress') $('status').textContent = msg.text;
+    if (msg.type === 'options') {
+      const o = msg.options;
+      for (const k of ['preserveAutoLayout', 'detectComponents', 'detectGalleries', 'includeHidden', 'mergeBreakpoints']) if (k in o) $(k).checked = !!o[k];
+      if (o.fontScale) $('fontScale').value = o.fontScale;
+      if ('useVariables' in o) $('useVariables').checked = !!o.useVariables;
+      if (o.imageMode) $('imageMode').value = o.imageMode;
+      if (o.responsive) $('responsive').value = o.responsive;
+      if (o.output) document.querySelector(`#output button[data-v="${o.output}"]`)?.click();
+    }
+    if (msg.type === 'empty') {
+      $('convert').disabled = false;
+      $('status').textContent = 'Select a frame first';
+    }
+    if (msg.type === 'error') {
+      $('convert').disabled = false;
+      $('status').textContent = 'Error: ' + msg.text;
+    }
+    if (msg.type === 'result') {
+      $('convert').disabled = false;
+      last = msg;
+      fileName = msg.fileName;
+      $('copy').disabled = $('download').disabled = false;
+      document.querySelector('.tabs [data-t=formulas]').disabled = !msg.formulas;
+      document.querySelector('.tabs [data-t=media]').disabled = !msg.media.length;
+      showTab(tab === 'formulas' && !msg.formulas ? 'yaml' : tab === 'media' && !msg.media.length ? 'yaml' : tab);
+      const kb = Math.round(msg.yaml.length / 1024);
+      $('status').textContent = `Done · ${Math.max(1, kb)} KB`;
+      renderMeta(msg);
+    }
+  };
+  post({ type: 'ready' });
+</script>
+</body>
+</html>

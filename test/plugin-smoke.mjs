@@ -1,0 +1,78 @@
+// Runs the built plugin bundle against a mocked Figma plugin API and checks it posts YAML.
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import YAML from 'yaml';
+
+const mixed = Symbol('mixed');
+const T = (x, y) => [[1, 0, x], [0, 1, y]];
+let nextId = 0;
+const base = (type, name, x, y, w, h, extra = {}) => ({
+  id: `2:${++nextId}`, type, name, visible: true, width: w, height: h, opacity: 1,
+  absoluteBoundingBox: { x, y, width: w, height: h }, absoluteTransform: T(x, y), relativeTransform: T(0, 0),
+  fills: [], strokes: [], strokeWeight: 1, effects: [], isMask: false, ...extra,
+  async exportAsync() { return new Uint8Array([60, 115, 118, 103, 47, 62]); },
+});
+const solid = (r, g, b) => ({ type: 'SOLID', visible: true, opacity: 1, color: { r, g, b } });
+const text = (name, chars, x, y, w, h, size, weight, color) => ({
+  ...base('TEXT', name, x, y, w, h), characters: chars, textAlignHorizontal: 'CENTER', textAlignVertical: 'CENTER', textAutoResize: 'WIDTH_AND_HEIGHT',
+  layoutGrow: 0, layoutAlign: 'INHERIT', layoutPositioning: 'AUTO', layoutSizingHorizontal: 'HUG', layoutSizingVertical: 'HUG',
+  getStyledTextSegments: () => [{ characters: chars, start: 0, end: chars.length, fontName: { family: 'Roboto', style: 'Medium' }, fontSize: size, fontWeight: weight,
+    fills: [solid(...color)], textDecoration: 'NONE', textCase: 'ORIGINAL', lineHeight: { unit: 'AUTO' }, letterSpacing: { unit: 'PERCENT', value: 0 } }],
+});
+const frameProps = { clipsContent: true, cornerRadius: 0, topLeftRadius: 0, topRightRadius: 0, bottomLeftRadius: 0, bottomRightRadius: 0, dashPattern: [],
+  layoutMode: 'NONE', itemSpacing: 0, paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0, primaryAxisAlignItems: 'MIN', counterAxisAlignItems: 'MIN', layoutWrap: 'NO_WRAP',
+  layoutGrow: 0, layoutAlign: 'INHERIT', layoutPositioning: 'AUTO', layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED' };
+
+const vec = base('VECTOR', 'Vector', 22, 22, 16, 16, { fills: [solid(1, 1, 1)] });
+const iconFrame = { ...base('FRAME', 'Icon/Plus', 20, 20, 20, 20, frameProps), ...frameProps, children: [vec] };
+const btn = {
+  ...base('INSTANCE', 'Button', 20, 80, 160, 40, { ...frameProps, layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'CENTER', counterAxisAlignItems: 'CENTER', cornerRadius: 6, topLeftRadius: 6, topRightRadius: 6, bottomLeftRadius: 6, bottomRightRadius: 6 }),
+  fills: [{ ...solid(0.1, 0.4, 0.9), boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'VariableID:lib/1' } } }],
+  boundVariables: { paddingLeft: { type: 'VARIABLE_ALIAS', id: 'VariableID:1' } },
+  reactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId: '9:9', navigation: 'NAVIGATE' }] }],
+  children: [text('Label', 'Save', 80, 90, 40, 20, 16, 500, [1, 1, 1])],
+  async getMainComponentAsync() { return { name: 'Primary', parent: { type: 'COMPONENT_SET', name: 'Button' } }; },
+};
+const root = { ...base('FRAME', 'Home', 0, 0, 400, 300, frameProps), ...frameProps, fills: [solid(1, 1, 1)], children: [iconFrame, btn] };
+const all = new Map();
+const index = (n) => { all.set(n.id, n); (n.children ?? []).forEach(index); };
+index(root);
+
+const posted = [];
+let onmessage;
+const figma = {
+  mixed,
+  showUI() {},
+  ui: { postMessage: (m) => posted.push(m), set onmessage(f) { onmessage = f; }, get onmessage() { return onmessage; } },
+  currentPage: { selection: [root] },
+  getNodeByIdAsync: async (id) => (id === '9:9' ? { name: 'Order details' } : all.get(id) ?? null),
+  variables: {
+    getLocalVariableCollectionsAsync: async () => [{ id: 'C1', name: 'Tokens', modes: [{ modeId: 'm', name: 'Default' }], defaultModeId: 'm' }],
+    getLocalVariablesAsync: async () => [{ id: 'VariableID:1', name: 'space/sm', variableCollectionId: 'C1', resolvedType: 'FLOAT', valuesByMode: { m: 8 }, remote: false }],
+    getVariableByIdAsync: async (id) => id === 'VariableID:lib/1'
+      ? { id, name: 'brand/primary', variableCollectionId: 'C2', resolvedType: 'COLOR', valuesByMode: { x: { r: 0.1, g: 0.4, b: 0.9, a: 1 } }, remote: true } : null,
+    getVariableCollectionByIdAsync: async () => ({ id: 'C2', name: 'Brand library', modes: [{ modeId: 'x', name: 'Mode 1' }], defaultModeId: 'x' }),
+  },
+  getImageByHash: () => null,
+  root: { name: 'Smoke file' },
+  clientStorage: (() => { const m = new Map(); return { async setAsync(k, v) { m.set(k, v); }, async getAsync(k) { return m.get(k); }, async deleteAsync(k) { m.delete(k); } }; })(),
+  notify() {},
+  on() {},
+};
+const ctx = vm.createContext({ figma, __html__: '', console, Promise, Symbol, Uint8Array, JSON, Math, Object, Array, Set, Map, String, Number, RegExp, Error });
+vm.runInContext(readFileSync(new URL('../dist/plugin/code.js', import.meta.url), 'utf8'), ctx);
+
+for (const [output, imageMode] of [['container', 'inline'], ['screen', 'media']]) {
+  posted.length = 0;
+  await onmessage({ type: 'convert', options: { output, imageMode } });
+  const res = posted.find((m) => m.type === 'result');
+  if (!res) { console.log('FAIL', output, posted); process.exit(1); }
+  YAML.parse(res.yaml);
+  const checks = [/Control: Classic\/Button@2.2.0/, /Text: ="Save"/, /Font: ="Roboto"/, /FontWeight: =FontWeight.Normal|FontWeight: =FontWeight.Semibold/,
+    /Fill: =BrandPrimary/, /OnSelect: =Navigate\(OrderDetailsScreen, ScreenTransition.None\)/,
+    imageMode === 'inline' ? /Image: \|-\n\s+="data:image\/svg\+xml;base64,PHN2Zy8\+"/ : /Image: =assetIconPlus/];
+  if (!/^BrandPrimary = RGBA\(26, 102, 230, 1\); \/\/ fig:/m.test(res.formulas) || !/^SpaceSm = 8; \/\/ fig:/m.test(res.formulas)) { console.log('FAIL formulas\n' + res.formulas); process.exit(1); }
+  if (imageMode === 'media' && res.media.length !== 1) { console.log('FAIL media', res.media); process.exit(1); }
+  for (const re of checks) if (!re.test(res.yaml)) { console.log('FAIL', output, re, '\n' + res.yaml); process.exit(1); }
+  console.log('ok    plugin', output, JSON.stringify(res.stats));
+}

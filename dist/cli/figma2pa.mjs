@@ -1,0 +1,1910 @@
+#!/usr/bin/env node
+
+// src/cli/index.ts
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+// src/core/ir.ts
+var emptyAssets = () => ({ nodes: /* @__PURE__ */ new Map(), imageFills: /* @__PURE__ */ new Map() });
+
+// src/core/classify.ts
+var CONTAINER_TYPES = /* @__PURE__ */ new Set(["FRAME", "GROUP", "COMPONENT", "INSTANCE", "SECTION"]);
+var VECTORISH = /* @__PURE__ */ new Set(["VECTOR", "ELLIPSE", "LINE", "RECTANGLE", "OTHER"]);
+var isContainer = (n) => CONTAINER_TYPES.has(n.type);
+var label = (n) => `${n.name} ${n.componentName ?? ""}`.toLowerCase();
+var visibleChildren = (n, o) => n.children.filter((c) => o.includeHidden || c.visible);
+function descendants(n) {
+  const out = [];
+  const walk = (x) => x.children.forEach((c) => {
+    if (c.visible) {
+      out.push(c);
+      walk(c);
+    }
+  });
+  walk(n);
+  return out;
+}
+var textDescendants = (n) => descendants(n).filter((d) => d.type === "TEXT");
+var hasPaint = (n, kind) => n.fills.some((p) => p.kind === kind);
+var hasVisibleBox = (n) => n.fills.some((p) => p.kind !== "solid" || p.color.a > 0) || n.strokes.length > 0 && n.strokeWeight > 0;
+function isIconLike(n) {
+  if (!isContainer(n)) return false;
+  const ds = descendants(n);
+  if (ds.length === 0) return false;
+  if (ds.some((d) => d.type === "TEXT")) return false;
+  const leaves = ds.filter((d) => d.children.length === 0);
+  if (!leaves.every((l) => VECTORISH.has(l.type) && !hasPaint(l, "image"))) return false;
+  const named = /(^|[\s/_-])(icon|ic|logo|glyph|symbol|avatar-placeholder)([\s/_-]|$)|icon/i.test(label(n));
+  const hasVector = leaves.some((l) => l.type === "VECTOR");
+  return named || hasVector && Math.max(n.width, n.height) <= 64;
+}
+function matches(n, re) {
+  return re.test(n.name) || n.componentName != null && re.test(n.componentName);
+}
+function looksLikeButton(n) {
+  const texts = textDescendants(n);
+  if (texts.length !== 1) return false;
+  if (n.height > 88 || n.height < 16) return false;
+  if (matches(n, /\b(button|btn|cta)\b|button/i)) return true;
+  const onlyText = visibleChildren(n, { detectComponents: true, includeHidden: false }).every((c) => c.type === "TEXT");
+  return onlyText && n.layout != null && hasVisibleBox(n) && Math.max(...n.radii) > 0 && texts[0].text.characters.length <= 30 && !texts[0].text.characters.includes("\n");
+}
+function classify(n, o) {
+  if (!o.includeHidden && !n.visible) return "skip";
+  if (n.width <= 0 && n.height <= 0) return "skip";
+  if (n.type === "TEXT") {
+    const t = n.text;
+    const distinct = new Set(t.segments.map((s) => styleKey(s.style)));
+    return distinct.size > 1 ? "richtext" : "label";
+  }
+  const rotated = Math.abs(n.rotation) > 0.5 && Math.abs(Math.abs(n.rotation) - 180) > 0.5;
+  if (n.type === "VECTOR" || n.type === "OTHER") return "vector";
+  if (n.type === "LINE") return rotated && Math.abs(Math.abs(n.rotation) - 90) > 0.5 ? "vector" : "line";
+  if (n.type === "ELLIPSE") {
+    const circle = Math.abs(n.width - n.height) < 0.5;
+    const plain = n.fills.every((p) => p.kind === "solid");
+    return circle && plain && !n.strokeDashed ? "shape" : "vector";
+  }
+  if (n.type === "RECTANGLE") {
+    if (rotated) return "vector";
+    if (hasPaint(n, "image")) return "image";
+    if (hasPaint(n, "gradient")) return "vector";
+    return "shape";
+  }
+  if (rotated || n.blurred || n.children.some((c) => c.isMask)) return "vector";
+  if (isIconLike(n)) return "vector";
+  if (o.detectComponents) {
+    const texts = textDescendants(n);
+    if (matches(n, /date ?picker|datepicker|calendar input/i) && n.height <= 72) return "datepicker";
+    if (matches(n, /dropdown|drop-down|select(or)?\b|combo ?box/i) && n.height <= 72 && texts.length <= 2) return "dropdown";
+    if (matches(n, /toggle|switch/i) && n.height <= 48 && n.width <= 300) return "toggle";
+    if (matches(n, /check ?box/i) && n.height <= 48) return "checkbox";
+    if (matches(n, /input|text ?field|textbox|text box|search ?(bar|box|field)|email field|password/i) && n.height <= 72 && texts.length <= 2)
+      return "input";
+    if (looksLikeButton(n)) return "button";
+  }
+  if (hasPaint(n, "image") && n.children.length === 0) return "image";
+  return "container";
+}
+function styleKey(s) {
+  return JSON.stringify([s.fontFamily, s.fontWeight, s.fontSize, s.italic, s.underline, s.strike, s.color]);
+}
+function signature(n) {
+  const kids = n.children.filter((c) => c.visible).map(signature).join(",");
+  return `${n.type}:${n.componentName ?? ""}:${Math.round(n.width)}x${Math.round(n.height)}[${kids}]`;
+}
+function findRepeatRun(n, o) {
+  if (!n.layout || n.layout.wrap) return null;
+  const kids = visibleChildren(n, o);
+  if (kids.length < 3 || kids.some((k) => k.child.absolute)) return null;
+  let best = null;
+  let i = 0;
+  while (i < kids.length) {
+    const sig = signature(kids[i]);
+    let j = i + 1;
+    while (j < kids.length && signature(kids[j]) === sig) j++;
+    const len = j - i;
+    const interesting = isContainer(kids[i]) && textDescendants(kids[i]).length > 0;
+    if (len >= 3 && interesting && (!best || len > best.end - best.start)) best = { start: i, end: j };
+    i = j;
+  }
+  return best;
+}
+
+// src/core/assets.ts
+function planAssets(root, o) {
+  const svg = /* @__PURE__ */ new Set();
+  const refs = /* @__PURE__ */ new Set();
+  const walk = (n, isRoot) => {
+    const role = isRoot ? "container" : classify(n, o);
+    if (role === "skip") return;
+    if (role === "vector") {
+      svg.add(n.id);
+      return;
+    }
+    for (const p of n.fills) if (p.kind === "image") refs.add(p.ref);
+    n.children.forEach((c) => walk(c, false));
+  };
+  walk(root, true);
+  return { svgNodes: [...svg], imageRefs: [...refs] };
+}
+function toBase64(bytes) {
+  const B = globalThis.Buffer;
+  if (B) return B.from(bytes).toString("base64");
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  let out = "";
+  let i = 0;
+  for (; i + 2 < bytes.length; i += 3) {
+    const n = bytes[i] << 16 | bytes[i + 1] << 8 | bytes[i + 2];
+    out += chars[n >> 18 & 63] + chars[n >> 12 & 63] + chars[n >> 6 & 63] + chars[n & 63];
+  }
+  const rem = bytes.length - i;
+  if (rem === 1) {
+    const n = bytes[i] << 16;
+    out += chars[n >> 18 & 63] + chars[n >> 12 & 63] + "==";
+  } else if (rem === 2) {
+    const n = bytes[i] << 16 | bytes[i + 1] << 8;
+    out += chars[n >> 18 & 63] + chars[n >> 12 & 63] + chars[n >> 6 & 63] + "=";
+  }
+  return out;
+}
+function sniffMime(bytes) {
+  if (bytes[0] === 137 && bytes[1] === 80) return "image/png";
+  if (bytes[0] === 255 && bytes[1] === 216) return "image/jpeg";
+  if (bytes[0] === 71 && bytes[1] === 73) return "image/gif";
+  if (bytes[0] === 82 && bytes[1] === 73) return "image/webp";
+  if (bytes[0] === 60) return "image/svg+xml";
+  return "image/png";
+}
+var dataUri = (bytes, mime = sniffMime(bytes)) => `data:${mime};base64,${toBase64(bytes)}`;
+
+// src/core/convert.ts
+var defaultOptions = {
+  output: "container",
+  fontScale: 0.75,
+  detectComponents: true,
+  detectGalleries: true,
+  preserveAutoLayout: true,
+  includeHidden: false,
+  imageMode: "inline",
+  responsive: "smart",
+  mergeBreakpoints: true
+};
+function screenNameFor(frameName) {
+  let n = frameName.normalize("NFKD").replace(/[^A-Za-z0-9 _/-]/g, "").split(/[\s_/-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("").slice(0, 40);
+  if (!n) n = "Untitled";
+  if (/^[0-9]/.test(n)) n = "S" + n;
+  return /screen$/i.test(n) ? n : n + "Screen";
+}
+function planScreenNames(frames, taken = /* @__PURE__ */ new Set()) {
+  const out = /* @__PURE__ */ new Map();
+  const counts = /* @__PURE__ */ new Map();
+  for (const f of frames) {
+    const k = screenNameFor(f.name).toLowerCase();
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  const used = new Set(taken);
+  for (const f of frames) {
+    let n = screenNameFor(f.name);
+    if ((counts.get(n.toLowerCase()) ?? 0) > 1 || used.has(n.toLowerCase())) {
+      if (f.context) n = screenNameFor(`${f.context} ${f.name}`);
+    }
+    let u = n;
+    for (let i = 2; used.has(u.toLowerCase()); i++) u = n.replace(/Screen$/, "") + i + "Screen";
+    used.add(u.toLowerCase());
+    out.set(f.id, u);
+  }
+  return out;
+}
+var CONTROL = {
+  container: "GroupContainer@1.5.0",
+  label: "Label@2.5.1",
+  html: "HtmlViewer@2.1.0",
+  button: "Classic/Button@2.2.0",
+  input: "Classic/TextInput@2.3.2",
+  rect: "Rectangle@2.3.0",
+  image: "Image@2.2.3",
+  gallery: "Gallery@2.15.0",
+  dropdown: "Classic/DropDown@2.3.1",
+  toggle: "Classic/Toggle@2.1.0",
+  checkbox: "Classic/CheckBox@2.1.0",
+  datepicker: "Classic/DatePicker@2.5.0"
+};
+var num = (v) => {
+  const r = Math.round(v * 100) / 100;
+  return Object.is(r, -0) ? "0" : String(r);
+};
+function rgba(c, opacity = 1) {
+  if (!c) return "RGBA(0, 0, 0, 0)";
+  const a = Math.round(c.a * opacity * 1e3) / 1e3;
+  return `RGBA(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)}, ${a})`;
+}
+var fxString = (s) => {
+  const parts = s.split("\n").map((p) => `"${p.replace(/"/g, '""')}"`);
+  return parts.join(" & Char(10) & ");
+};
+var KNOWN_FONTS = {
+  "open sans": "Font.'Open Sans'",
+  "segoe ui": "Font.'Segoe UI'",
+  arial: "Font.Arial",
+  georgia: "Font.Georgia",
+  verdana: "Font.Verdana",
+  lato: "Font.Lato",
+  "courier new": "Font.'Courier New'",
+  "dancing script": "Font.'Dancing Script'",
+  "gill sans mt": "Font.'Gill Sans MT'",
+  "lucida console": "Font.'Lucida Console'",
+  "lucida sans unicode": "Font.'Lucida Sans Unicode'",
+  "trebuchet ms": "Font.'Trebuchet MS'",
+  "times new roman": "Font.'Times New Roman'"
+};
+function fontWeight(w) {
+  if (w >= 700) return "FontWeight.Bold";
+  if (w >= 600) return "FontWeight.Semibold";
+  if (w <= 300) return "FontWeight.Lighter";
+  return "FontWeight.Normal";
+}
+function applyCase(s, c) {
+  if (c === "UPPER") return s.toUpperCase();
+  if (c === "LOWER") return s.toLowerCase();
+  if (c === "TITLE") return s.replace(/\b\w/g, (m) => m.toUpperCase());
+  return s;
+}
+var escHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/'/g, "&#39;").replace(/"/g, "&quot;");
+var cssColor = (c, op) => c ? `rgba(${Math.round(c.r)},${Math.round(c.g)},${Math.round(c.b)},${Math.round(c.a * op * 1e3) / 1e3})` : "inherit";
+var GENERIC = /^(frame|group|rectangle|ellipse|vector|line|text|container|component|instance|union|subtract|intersect|exclude|polygon|star|image|auto layout|section)\s*\d*$/i;
+var Converter = class {
+  // data URI -> media file
+  constructor(assets, o, usedNames, mediaPool) {
+    this.assets = assets;
+    this.o = o;
+    this.mediaPool = mediaPool;
+    this.warnings = /* @__PURE__ */ new Set();
+    this.stats = {};
+    this.media = /* @__PURE__ */ new Map();
+    this.navTargets = /* @__PURE__ */ new Set();
+    this.names = usedNames ?? /* @__PURE__ */ new Set();
+    if (mediaPool) this.media = mediaPool;
+  }
+  /** Name of the App.Formulas entry bound to a node property, if any. */
+  v(n, slot) {
+    const id = n.vars?.[slot];
+    if (!id) return void 0;
+    return this.o.variables?.byId.get(id)?.name;
+  }
+  /** Power Fx for a picture: a data URI string, or a media name when exporting files for Media. */
+  img(src, label2) {
+    if (this.o.imageMode !== "media") return `"${src}"`;
+    let m = this.media.get(src);
+    if (!m) {
+      const name = this.makeName("asset", null, label2);
+      const ext = src.startsWith("data:image/svg") ? "svg" : src.startsWith("data:image/jpeg") ? "jpg" : src.startsWith("data:image/gif") ? "gif" : "png";
+      m = { name, fileName: `${name}.${ext}`, dataUri: src };
+      this.media.set(src, m);
+    }
+    return m.name;
+  }
+  onSelect(n) {
+    const parts = [];
+    for (const r of n.reactions ?? []) {
+      if (r.kind === "back") parts.push("Back()");
+      else if (r.kind === "url") parts.push(`Launch(${fxString(r.url)})`);
+      else if (r.kind === "navigate") {
+        if (!r.targetName && !this.o.screenNames?.has(r.targetId)) {
+          this.warn(`"${n.name}": its prototype link points at a frame that was not found; the click does nothing.`);
+          continue;
+        }
+        const target = this.o.screenNames?.get(r.targetId) ?? screenNameFor(r.targetName ?? "");
+        parts.push(`Navigate(${target}, ScreenTransition.None)`);
+        this.navTargets.add(target);
+      } else this.warn(`"${n.name}": prototype overlays are not converted; add the popup logic in Power Apps.`);
+    }
+    return parts.length ? parts.join("; ") : null;
+  }
+  warn(msg) {
+    this.warnings.add(msg);
+  }
+  count(kind) {
+    this.stats[kind] = (this.stats[kind] ?? 0) + 1;
+  }
+  makeName(prefix, n, fallback = "") {
+    let base = n?.name ?? fallback;
+    if (n && (GENERIC.test(n.name.trim()) || n.name.trim() === "")) {
+      base = n.type === "TEXT" && n.text ? n.text.characters.split(/\s+/).slice(0, 3).join(" ") : fallback;
+    }
+    let pascal2 = base.normalize("NFKD").replace(/[^A-Za-z0-9 _/-]/g, "").split(/[\s_/-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("").slice(0, 32);
+    if (/^[0-9]/.test(pascal2)) pascal2 = "_" + pascal2;
+    let name = prefix + (pascal2 || "Item");
+    if (this.names.has(name.toLowerCase())) {
+      let i = 2;
+      while (this.names.has(`${name}${i}`.toLowerCase())) i++;
+      name = `${name}${i}`;
+    }
+    this.names.add(name.toLowerCase());
+    return name;
+  }
+  // ----- entry point -----
+  convertFrame(root) {
+    const kind = this.o.output;
+    const op = root.opacity;
+    let name;
+    let controls;
+    const screenProps = {};
+    if (kind === "screen") {
+      name = this.o.name ? screenNameFor(this.o.name) : this.o.screenNames?.get(root.id) ?? screenNameFor(root.name);
+      this.names.add(name.toLowerCase());
+      const fill = this.solidFill(root, op);
+      screenProps.Fill = fill ?? "RGBA(255, 255, 255, 1)";
+      if (root.layout && this.o.preserveAutoLayout) {
+        const c = this.container(root, { kind: "root" }, op, /* @__PURE__ */ new Map());
+        c.props.Width = "Parent.Width";
+        c.props.Height = "Parent.Height";
+        controls = [c];
+      } else {
+        controls = this.children(root, null, op, /* @__PURE__ */ new Map());
+        const bg = this.backgroundImage(root, op);
+        if (bg) controls.unshift(bg);
+      }
+    } else {
+      const c = this.container(root, { kind: "root" }, op, /* @__PURE__ */ new Map(), this.o.name);
+      name = c.name;
+      controls = [c];
+    }
+    return {
+      kind,
+      name,
+      width: root.width,
+      height: root.height,
+      screenProps,
+      controls,
+      warnings: [...this.warnings, ...[...this.navTargets].filter((t) => t !== name && ![...this.o.screenNames?.values() ?? []].includes(t)).map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`)],
+      stats: this.stats,
+      media: [...this.media.values()]
+    };
+  }
+  // ----- generic node dispatch -----
+  node(n, place, op, bind) {
+    const c = this.nodeInner(n, place, op, bind);
+    if (!c) return c;
+    const vis = this.v(n, "visible");
+    if (vis) c.props.Visible = vis;
+    const action = this.onSelect(n);
+    if (!action) return c;
+    const SELECTABLE = [CONTROL.button, CONTROL.label, CONTROL.image, CONTROL.rect];
+    if (SELECTABLE.includes(c.control)) {
+      c.props.OnSelect = action;
+      return c;
+    }
+    const last = c.children[c.children.length - 1];
+    if (c.control === CONTROL.container && last?.control === CONTROL.button && last.props.Text === '""') {
+      last.props.OnSelect = action;
+      return c;
+    }
+    if (c.control !== CONTROL.input) {
+      const overlay = this.overlayButton(n, c);
+      overlay.props.OnSelect = action;
+      const vis2 = c.props.Visible;
+      const w = this.wrap(n, place, [this.reposition(c), overlay]);
+      if (vis2) w.props.Visible = vis2;
+      return w;
+    }
+    this.warn(`"${n.name}": a click action on this kind of control was not added.`);
+    return c;
+  }
+  nodeInner(n, place, op, bind) {
+    const role = classify(n, this.o);
+    const eff = op * n.opacity;
+    switch (role) {
+      case "skip":
+        return null;
+      case "label":
+        return this.label(n, place, eff, bind);
+      case "richtext":
+        return this.richText(n, place, eff, bind);
+      case "shape":
+        return this.shape(n, place, eff, bind);
+      case "line":
+        return this.line(n, place, eff);
+      case "image":
+        return this.imageFill(n, place, eff);
+      case "vector":
+        return this.vector(n, place, eff, bind);
+      case "button":
+        return this.button(n, place, eff, bind);
+      case "input":
+        return this.input(n, place, eff, bind);
+      case "dropdown":
+      case "toggle":
+      case "checkbox":
+      case "datepicker":
+        return this.formControl(role, n, place, eff, bind);
+      default:
+        return this.container(n, place, eff, bind);
+    }
+  }
+  children(n, layout, op, bind) {
+    const kids = n.children.filter((c) => this.o.includeHidden || c.visible);
+    const out = [];
+    const run = layout && this.o.detectGalleries && bind.size === 0 ? findRepeatRun(n, this.o) : null;
+    for (let i = 0; i < kids.length; i++) {
+      if (run && i === run.start) {
+        out.push(this.gallery(n, kids.slice(run.start, run.end), op));
+        i = run.end - 1;
+        continue;
+      }
+      const k = slackForHugText(kids, i, layout);
+      const k2 = layout ? this.smartAutoChild(n, kids, k, layout) : k;
+      const place = layout ? { kind: "auto", parent: layout } : { kind: "manual", x: k.x, y: k.y, pw: n.width, ph: n.height };
+      const c = this.node(k2, place, op, bind);
+      if (c) out.push(c);
+    }
+    return out;
+  }
+  // ----- placement and shared styling -----
+  place(p, n, place) {
+    p.Width = num(n.width);
+    p.Height = num(n.height);
+    if (place.kind === "manual") {
+      [p.X, p.Width] = this.axis(n, "h", place.x, n.width, place.pw);
+      [p.Y, p.Height] = this.axis(n, "v", place.y, n.height, place.ph);
+    } else if (place.kind === "root") {
+      p.X = "0";
+      p.Y = "0";
+      if (this.responsive && isScreenLike(n)) {
+        p.Width = "Parent.Width";
+        p.Height = "Parent.Height";
+      }
+    } else {
+      p.LayoutMinWidth = "0";
+      p.LayoutMinHeight = "0";
+      p.FillPortions = n.child.grow > 0 ? num(n.child.grow) : "0";
+      p.AlignInContainer = n.child.stretch ? "AlignInContainer.Stretch" : "AlignInContainer.SetByContainer";
+    }
+  }
+  get responsive() {
+    return (this.o.responsive ?? "smart") !== "off";
+  }
+  /** Position and size along one axis as Power Fx, following the layer's constraint. */
+  axis(n, dir, pos, size, parent) {
+    if (!this.responsive || parent == null) return [num(pos), num(size)];
+    let c = dir === "h" ? n.constraints?.h ?? "MIN" : n.constraints?.v ?? "MIN";
+    if (c === "MIN" && (this.o.responsive ?? "smart") === "smart") c = guessConstraint(dir, pos, size, parent);
+    const P = dir === "h" ? "Parent.Width" : "Parent.Height";
+    const minus = (v) => Math.abs(v) < 0.5 ? P : v < 0 ? `${P} + ${num(-v)}` : `${P} - ${num(v)}`;
+    switch (c) {
+      case "MAX":
+        return [minus(parent - pos), num(size)];
+      case "CENTER": {
+        const d = pos - (parent - size) / 2;
+        const off = Math.abs(d) < 0.5 ? "" : d < 0 ? ` - ${num(-d)}` : ` + ${num(d)}`;
+        return [`(${P} - ${num(size)}) / 2${off}`, num(size)];
+      }
+      case "STRETCH":
+        return [num(pos), minus(parent - size)];
+      case "SCALE": {
+        const r = (v) => String(Math.round(v / parent * 1e4) / 1e4);
+        return [pos ? `${P} * ${r(pos)}` : "0", `${P} * ${r(size)}`];
+      }
+      default:
+        return [num(pos), num(size)];
+    }
+  }
+  /** In 'smart' mode, makes auto layout children that fill the parent's width in the design fill it on any device. */
+  smartAutoChild(parent, kids, k, layout) {
+    if ((this.o.responsive ?? "smart") !== "smart" || k.child.absolute) return k;
+    const pad2 = layout.padding;
+    const innerW = parent.width - pad2.left - pad2.right;
+    const innerH = parent.height - pad2.top - pad2.bottom;
+    const hug = !!k.text && k.text.autoResize === "WIDTH_AND_HEIGHT";
+    let child = k.child;
+    if (layout.mode === "VERTICAL" && !child.stretch && !hug && Math.abs(k.width - innerW) <= 1) child = { ...child, stretch: true };
+    if (layout.mode === "HORIZONTAL" && !layout.wrap && child.grow === 0 && layout.primary !== "SPACE_BETWEEN") {
+      const flow = kids.filter((c) => !c.child.absolute);
+      const total = flow.reduce((s, c) => s + c.width, 0) + layout.gap * (flow.length - 1);
+      const equal = flow.length > 1 && flow.every((c) => Math.abs(c.width - flow[0].width) <= 1 && !c.text && c.child.grow === 0);
+      if (equal && Math.abs(total - innerW) <= 2) child = { ...child, grow: 1 };
+    }
+    return child === k.child ? k : { ...k, child };
+  }
+  /** The frame's solid fill as Power Fx, if it has one. */
+  solidFillOf(n) {
+    return this.solidFill(n, n.opacity);
+  }
+  solidFill(n, op) {
+    const bound = this.v(n, "fill");
+    if (bound) return bound;
+    const fills = n.fills;
+    if (fills.length === 0) return null;
+    if (fills.length > 1) this.warn(`"${n.name}": several fills are stacked; only the top one was kept.`);
+    const top = fills[fills.length - 1];
+    if (top.kind === "solid") return rgba(top.color, op);
+    if (top.kind === "gradient") {
+      this.warn(`"${n.name}": gradient fill on a container was approximated with its first color.`);
+      return rgba(top.stops[0]?.color, op);
+    }
+    return null;
+  }
+  border(p, n, op) {
+    const s = n.strokes.find((x) => x.kind === "solid");
+    if (s && n.strokeWeight > 0) {
+      p.BorderColor = this.v(n, "stroke") ?? rgba(s.color, op);
+      p.BorderThickness = this.v(n, "strokeWeight") ?? num(n.strokeWeight);
+      p.BorderStyle = n.strokeDashed ? "BorderStyle.Dashed" : "BorderStyle.Solid";
+    } else {
+      p.BorderThickness = "0";
+      p.BorderStyle = "BorderStyle.None";
+    }
+  }
+  radius(p, n) {
+    const max = Math.min(n.width, n.height) / 2;
+    const [tl, tr, br, bl] = n.radii.map((r) => Math.min(r, max));
+    p.RadiusTopLeft = this.v(n, "radiusTL") ?? num(tl);
+    p.RadiusTopRight = this.v(n, "radiusTR") ?? num(tr);
+    p.RadiusBottomRight = this.v(n, "radiusBR") ?? num(br);
+    p.RadiusBottomLeft = this.v(n, "radiusBL") ?? num(bl);
+  }
+  shadow(p, n) {
+    if (!n.shadow) {
+      p.DropShadow = "DropShadow.None";
+      return;
+    }
+    const r = n.shadow.radius;
+    p.DropShadow = r <= 4 ? "DropShadow.Light" : r <= 12 ? "DropShadow.Regular" : "DropShadow.Bold";
+    this.warn(`"${n.name}": drop shadows map to Power Apps' fixed Light/Regular/Bold presets.`);
+  }
+  textProps(p, s, op, n) {
+    const fam = s.fontFamily.toLowerCase();
+    const famVar = n && this.v(n, "fontFamily");
+    if (famVar) p.Font = famVar;
+    else if (KNOWN_FONTS[fam]) p.Font = KNOWN_FONTS[fam];
+    else {
+      p.Font = fxString(s.fontFamily);
+      this.warn(`Font "${s.fontFamily}" is not built into Power Apps; it shows only where the font is installed.`);
+    }
+    p.FontWeight = fontWeight(s.fontWeight);
+    const sizeVar = n && this.v(n, "fontSize");
+    p.Size = sizeVar ? `${sizeVar} * ${this.o.fontScale}` : num(s.fontSize * this.o.fontScale);
+    p.Color = (n && this.v(n, "textColor")) ?? rgba(s.color, op);
+    if (s.italic) p.Italic = "true";
+    if (s.underline) p.Underline = "true";
+    if (s.strike) p.Strikethrough = "true";
+    if (s.letterSpacing && Math.abs(s.letterSpacing) > 0.2) this.warn("Letter spacing is not supported in Power Apps and was dropped.");
+  }
+  zeroPadding(p) {
+    p.PaddingTop = "0";
+    p.PaddingBottom = "0";
+    p.PaddingLeft = "0";
+    p.PaddingRight = "0";
+  }
+  // ----- controls -----
+  label(n, place, op, bind) {
+    this.count("label");
+    const t = n.text;
+    const p = {};
+    this.place(p, n, place);
+    p.Text = bind.get(n.id) ?? this.v(n, "characters") ?? fxString(applyCase(t.characters, t.style.textCase));
+    this.textProps(p, t.style, op, n);
+    p.Align = { LEFT: "Align.Left", CENTER: "Align.Center", RIGHT: "Align.Right", JUSTIFIED: "Align.Justify" }[t.alignH];
+    p.VerticalAlign = { TOP: "VerticalAlign.Top", CENTER: "VerticalAlign.Middle", BOTTOM: "VerticalAlign.Bottom" }[t.alignV];
+    if (t.style.lineHeightPx) p.LineHeight = num(t.style.lineHeightPx / t.style.fontSize);
+    if (t.autoResize === "WIDTH_AND_HEIGHT" || t.autoResize === "TRUNCATE") p.Wrap = "false";
+    const line = t.style.lineHeightPx || t.style.fontSize * 1.25;
+    if (this.o.responsive !== "off" && n.height < line * 1.6 && !t.characters.includes("\n")) p.Wrap = "false";
+    this.zeroPadding(p);
+    return { name: this.makeName("lbl", n, "Text"), control: CONTROL.label, props: p, children: [] };
+  }
+  richText(n, place, op, bind) {
+    this.count("richtext");
+    const t = n.text;
+    const p = {};
+    this.place(p, n, place);
+    const lh = t.style.lineHeightPx ? `line-height:${num(t.style.lineHeightPx)}px;` : "";
+    const spans = t.segments.map((s) => {
+      const st = s.style;
+      const deco = [st.underline && "underline", st.strike && "line-through"].filter(Boolean).join(" ");
+      const css = `font-family:${cssFontStack(st.fontFamily)};font-size:${num(st.fontSize)}px;font-weight:${st.fontWeight};color:${cssColor(st.color, op)};` + (st.italic ? "font-style:italic;" : "") + (deco ? `text-decoration:${deco};` : "") + (st.lineHeightPx ? `line-height:${num(st.lineHeightPx)}px;` : "");
+      return `<span style='${css}'>${escHtml(applyCase(s.characters, st.textCase)).replace(/\n/g, "<br>")}</span>`;
+    }).join("");
+    const align = { LEFT: "left", CENTER: "center", RIGHT: "right", JUSTIFIED: "justify" }[t.alignH];
+    const html = `<div style='margin:0 0 -8px 0;height:${num(n.height)}px;overflow:hidden;text-align:${align};${lh}'>${spans}</div>`;
+    p.HtmlText = bind.get(n.id) ?? `"${html.replace(/"/g, '""')}"`;
+    this.zeroPadding(p);
+    if (t.alignV !== "TOP") this.warn(`"${n.name}": mixed-style text is top aligned in an HTML text control.`);
+    return { name: this.makeName("htm", n, "RichText"), control: CONTROL.html, props: p, children: [] };
+  }
+  shape(n, place, op, bind) {
+    const fill = bind.get(n.id + "#fill") ?? this.solidFill(n, op) ?? "RGBA(0, 0, 0, 0)";
+    const rounded = n.type === "ELLIPSE" || n.radii.some((r) => r > 0);
+    const p = {};
+    this.place(p, n, place);
+    p.Fill = fill;
+    this.border(p, n, op);
+    if (!rounded && !n.shadow) {
+      this.count("rectangle");
+      return { name: this.makeName("rec", n, "Shape"), control: CONTROL.rect, props: p, children: [] };
+    }
+    this.count("shape");
+    if (n.type === "ELLIPSE") n = { ...n, radii: [n.width, n.width, n.width, n.width] };
+    this.radius(p, n);
+    this.shadow(p, n);
+    return { name: this.makeName(n.type === "ELLIPSE" ? "cir" : "shp", n, "Shape"), control: CONTROL.container, variant: "ManualLayout", props: p, children: [] };
+  }
+  line(n, place, op) {
+    this.count("line");
+    const s = n.strokes.find((x) => x.kind === "solid");
+    const w = Math.max(n.strokeWeight, 1);
+    const vertical = Math.abs(Math.abs(n.rotation) - 90) < 0.5 || n.width < 0.5 && n.height > 0;
+    const ln = vertical ? { ...n, width: w, height: Math.max(n.height, n.width) } : { ...n, width: Math.max(n.width, n.height), height: w };
+    const p = {};
+    this.place(p, ln, place);
+    p.Fill = rgba(s?.color ?? null, op);
+    p.BorderThickness = "0";
+    return { name: this.makeName("lin", n, "Divider"), control: CONTROL.rect, props: p, children: [] };
+  }
+  imageProps(p, n, src, position) {
+    if (src) p.Image = this.img(src, n.name);
+    else {
+      p.Image = "SampleImage";
+      this.warn(`"${n.name}": the image could not be exported, so a sample image stands in.`);
+    }
+    p.ImagePosition = position;
+    p.Fill = "RGBA(0, 0, 0, 0)";
+  }
+  imageFill(n, place, op) {
+    this.count("image");
+    const f = n.fills.find((x) => x.kind === "image");
+    const p = {};
+    this.place(p, n, place);
+    const pos = { FILL: "ImagePosition.Fill", CROP: "ImagePosition.Fill", FIT: "ImagePosition.Fit", TILE: "ImagePosition.Tile", STRETCH: "ImagePosition.Stretch" }[f.scaleMode];
+    this.imageProps(p, n, this.assets.imageFills.get(f.ref), pos);
+    if (f.scaleMode === "CROP") this.warn(`"${n.name}": cropped image fills are shown as Fill; adjust the crop in Power Apps if needed.`);
+    this.border(p, n, op);
+    this.radius(p, n);
+    if (op < 0.99) this.warn(`"${n.name}": image opacity is not supported and was ignored.`);
+    return { name: this.makeName("img", n, "Image"), control: CONTROL.image, props: p, children: [] };
+  }
+  vector(n, place, op, bind) {
+    this.count("vector");
+    const p = {};
+    this.place(p, n, place);
+    const bound = bind.get(n.id);
+    if (bound) {
+      p.Image = bound;
+      p.ImagePosition = "ImagePosition.Fit";
+      p.Fill = "RGBA(0, 0, 0, 0)";
+    } else this.imageProps(p, n, this.assets.nodes.get(n.id), "ImagePosition.Fit");
+    p.BorderThickness = "0";
+    this.zeroPadding(p);
+    return { name: this.makeName(isContainer(n) ? "ico" : "vec", n, "Graphic"), control: CONTROL.image, props: p, children: [] };
+  }
+  backgroundImage(n, op) {
+    const f = n.fills.find((x) => x.kind === "image");
+    if (!f) return null;
+    return this.imageFill({ ...n, name: n.name + " background", x: 0, y: 0, strokes: [], fills: [f], radii: n.radii }, { kind: "manual", x: 0, y: 0 }, op);
+  }
+  container(n, place, op, bind, forcedName) {
+    this.count("container");
+    const kids = n.children.filter((c) => this.o.includeHidden || c.visible);
+    const hasAbsolute = kids.some((k) => k.child.absolute);
+    const auto = this.o.preserveAutoLayout && n.layout != null && !hasAbsolute ? n.layout : null;
+    if (n.layout && hasAbsolute && this.o.preserveAutoLayout)
+      this.warn(`"${n.name}": auto layout with absolutely positioned children was converted to fixed positions.`);
+    if (n.layout?.counter === "BASELINE") this.warn(`"${n.name}": baseline alignment is not available; items are top aligned.`);
+    const p = {};
+    this.place(p, n, place);
+    const fill = this.solidFill(n, op);
+    p.Fill = bind.get(n.id + "#fill") ?? fill ?? "RGBA(0, 0, 0, 0)";
+    this.border(p, n, op);
+    this.radius(p, n);
+    this.shadow(p, n);
+    if (!n.clips && n.type !== "GROUP" && kids.some((k) => k.x < 0 || k.y < 0 || k.x + k.width > n.width + 0.5 || k.y + k.height > n.height + 0.5))
+      this.warn(`"${n.name}": content overflows its frame; Power Apps containers always clip.`);
+    let variant = "ManualLayout";
+    if (auto) {
+      variant = "AutoLayout";
+      p.LayoutDirection = auto.mode === "HORIZONTAL" ? "LayoutDirection.Horizontal" : "LayoutDirection.Vertical";
+      p.LayoutGap = auto.primary === "SPACE_BETWEEN" ? "0" : this.v(n, "gap") ?? num(auto.gap);
+      p.PaddingTop = this.v(n, "paddingTop") ?? num(auto.padding.top);
+      p.PaddingRight = this.v(n, "paddingRight") ?? num(auto.padding.right);
+      p.PaddingBottom = this.v(n, "paddingBottom") ?? num(auto.padding.bottom);
+      p.PaddingLeft = this.v(n, "paddingLeft") ?? num(auto.padding.left);
+      p.LayoutJustifyContent = {
+        MIN: "LayoutJustifyContent.Start",
+        CENTER: "LayoutJustifyContent.Center",
+        MAX: "LayoutJustifyContent.End",
+        SPACE_BETWEEN: "LayoutJustifyContent.SpaceBetween"
+      }[auto.primary];
+      p.LayoutAlignItems = {
+        MIN: "LayoutAlignItems.Start",
+        CENTER: "LayoutAlignItems.Center",
+        MAX: "LayoutAlignItems.End",
+        BASELINE: "LayoutAlignItems.Start"
+      }[auto.counter];
+      if (auto.wrap) p.LayoutWrap = "true";
+      if (place.kind === "root" && auto.mode === "VERTICAL" && this.responsive && isScreenLike(n)) p.LayoutOverflowY = "LayoutOverflow.Scroll";
+    }
+    const children = this.children(n, auto, op, bind);
+    const self = {
+      name: forcedName ? this.makeName("", null, forcedName) : this.makeName("con", n, "Container"),
+      control: CONTROL.container,
+      variant,
+      props: p,
+      children
+    };
+    const bgFill = n.fills.find((x) => x.kind === "image");
+    if (bgFill && !auto) self.children.unshift(this.backgroundImage(n, op));
+    if (bgFill && auto) {
+      return this.wrap(n, place, [this.backgroundImage(n, op), this.reposition(self)]);
+    }
+    return self;
+  }
+  /** A ManualLayout container with the node's box that stacks several full-size layers. */
+  wrap(n, place, layers) {
+    const p = {};
+    this.place(p, n, place);
+    p.Fill = "RGBA(0, 0, 0, 0)";
+    p.BorderThickness = "0";
+    p.BorderStyle = "BorderStyle.None";
+    p.DropShadow = "DropShadow.None";
+    p.RadiusTopLeft = p.RadiusTopRight = p.RadiusBottomLeft = p.RadiusBottomRight = "0";
+    return { name: this.makeName("grp", n, "Group"), control: CONTROL.container, variant: "ManualLayout", props: p, children: layers };
+  }
+  /** Moves a control to 0,0 of a wrapper, dropping auto layout child properties. */
+  reposition(c) {
+    for (const k of ["LayoutMinWidth", "LayoutMinHeight", "FillPortions", "AlignInContainer"]) delete c.props[k];
+    c.props.X = "0";
+    c.props.Y = "0";
+    c.props.Width = "Parent.Width";
+    c.props.Height = "Parent.Height";
+    return c;
+  }
+  overlayButton(n, radiusFrom) {
+    const p = {
+      X: "0",
+      Y: "0",
+      Width: "Parent.Width",
+      Height: "Parent.Height",
+      Text: '""',
+      Fill: "RGBA(0, 0, 0, 0)",
+      HoverFill: "RGBA(0, 0, 0, 0.04)",
+      PressedFill: "RGBA(0, 0, 0, 0.08)",
+      BorderStyle: "BorderStyle.None",
+      BorderThickness: "0",
+      FocusedBorderThickness: "0"
+    };
+    for (const k of ["RadiusTopLeft", "RadiusTopRight", "RadiusBottomLeft", "RadiusBottomRight"])
+      if (radiusFrom.props[k]) p[k] = radiusFrom.props[k];
+    return { name: this.makeName("btn", n, "Button"), control: CONTROL.button, props: p, children: [] };
+  }
+  button(n, place, op, bind) {
+    const t = textDescendants(n)[0];
+    const others = descendants(n).filter((d) => d !== t && d.children.length === 0 && d.type !== "TEXT" && classify(d, this.o) !== "skip");
+    const hasExtras = others.some((d) => !(d.type === "RECTANGLE" && d.width >= n.width - 1 && d.height >= n.height - 1));
+    if (hasExtras) {
+      this.count("button");
+      const visual = this.container(n, { kind: "manual", x: 0, y: 0 }, op, bind);
+      this.reposition(visual);
+      return this.wrap(n, place, [visual, this.overlayButton(n, visual)]);
+    }
+    this.count("button");
+    const s = t.text.style;
+    const p = {};
+    this.place(p, n, place);
+    p.Text = bind.get(t.id) ?? this.v(t, "characters") ?? fxString(applyCase(t.text.characters, s.textCase));
+    this.textProps(p, s, op, t);
+    const bgRect = descendants(n).find((d) => d.type === "RECTANGLE" && d.width >= n.width - 1 && d.height >= n.height - 1);
+    const bgNode = n.fills.length || !bgRect ? n : { ...n, fills: bgRect.fills, strokes: bgRect.strokes, strokeWeight: bgRect.strokeWeight, radii: bgRect.radii };
+    p.Fill = this.solidFill(bgNode, op) ?? "RGBA(0, 0, 0, 0)";
+    this.border(p, bgNode, op);
+    this.radius(p, bgNode);
+    const tx = this.offsetIn(n, t);
+    const textCenter = tx.x + t.width / 2;
+    const centered = Math.abs(textCenter - n.width / 2) <= 3 || t.text.alignH === "CENTER" && Math.abs(t.width - n.width) < 2;
+    if (centered) {
+      p.Align = "Align.Center";
+      p.PaddingLeft = "0";
+      p.PaddingRight = "0";
+    } else if (tx.x + t.width / 2 < n.width / 2) {
+      p.Align = "Align.Left";
+      p.PaddingLeft = num(tx.x);
+      p.PaddingRight = "0";
+    } else {
+      p.Align = "Align.Right";
+      p.PaddingLeft = "0";
+      p.PaddingRight = num(n.width - tx.x - t.width);
+    }
+    p.PaddingTop = "0";
+    p.PaddingBottom = "0";
+    p.VerticalAlign = "VerticalAlign.Middle";
+    p.HoverFill = "ColorFade(Self.Fill, -10%)";
+    p.PressedFill = "ColorFade(Self.Fill, -20%)";
+    p.HoverColor = "Self.Color";
+    p.PressedColor = "Self.Color";
+    p.HoverBorderColor = "Self.BorderColor";
+    p.PressedBorderColor = "Self.BorderColor";
+    p.FocusedBorderThickness = p.BorderThickness;
+    if (n.shadow) this.warn(`"${n.name}": buttons cannot have drop shadows in Power Apps; the shadow was dropped.`);
+    return { name: this.makeName("btn", n, "Button"), control: CONTROL.button, props: p, children: [] };
+  }
+  /** Position of a descendant relative to an ancestor. */
+  offsetIn(ancestor, target) {
+    const path = [];
+    const find = (n) => {
+      if (n === target) return true;
+      for (const c of n.children) if (find(c)) {
+        path.push(c);
+        return true;
+      }
+      return false;
+    };
+    find(ancestor);
+    return path.reduce((acc, n) => ({ x: acc.x + n.x, y: acc.y + n.y }), { x: 0, y: 0 });
+  }
+  input(n, place, op, bind) {
+    this.count("input");
+    const texts = textDescendants(n);
+    const t = texts[0];
+    const p = {};
+    this.place(p, n, place);
+    const bgRect = descendants(n).find((d) => d.type === "RECTANGLE" && d.width >= n.width - 1 && d.height >= n.height - 1);
+    const bgNode = n.fills.length || n.strokes.length || !bgRect ? n : { ...n, fills: bgRect.fills, strokes: bgRect.strokes, strokeWeight: bgRect.strokeWeight, radii: bgRect.radii };
+    p.Fill = this.solidFill(bgNode, op) ?? "RGBA(255, 255, 255, 1)";
+    this.border(p, bgNode, op);
+    this.radius(p, bgNode);
+    p.FocusedBorderColor = "Self.BorderColor";
+    p.FocusedBorderThickness = "Self.BorderThickness";
+    p.HoverBorderColor = "Self.BorderColor";
+    p.Default = '""';
+    if (t) {
+      p.HintText = bind.get(t.id) ?? this.v(t, "characters") ?? fxString(t.text.characters);
+      this.textProps(p, t.text.style, op, t);
+      p.Color = `ColorFade(${rgba(t.text.style.color, op)}, -55%)`;
+      p.PaddingLeft = num(this.offsetIn(n, t).x);
+    } else p.PaddingLeft = "12";
+    p.PaddingRight = "8";
+    p.PaddingTop = "0";
+    p.PaddingBottom = "0";
+    if (/password/i.test(n.name)) p.Mode = "TextMode.Password";
+    const input = { name: this.makeName("txt", n, "Input"), control: CONTROL.input, props: p, children: [] };
+    const icons = descendants(n).filter((d) => classify(d, this.o) === "vector" && !descendants(n).some((a) => a !== d && classify(a, this.o) === "vector" && descendants(a).includes(d)));
+    if (icons.length === 0) return input;
+    const layers = [this.reposition(input)];
+    for (const ic of icons) {
+      const off = this.offsetIn(n, ic);
+      layers.push(this.vector(ic, { kind: "manual", x: off.x, y: off.y }, op * ic.opacity, bind));
+    }
+    return this.wrap(n, place, layers);
+  }
+  formControl(role, n, place, op, bind) {
+    this.count(role);
+    const t = textDescendants(n)[0];
+    const p = {};
+    this.place(p, n, place);
+    if (t && role !== "toggle") this.textProps(p, t.text.style, op, t);
+    const fill = this.solidFill(n, op);
+    if (role === "dropdown") {
+      const txt = t ? t.text.characters : "Option 1";
+      p.Items = `[${fxString(txt)}]`;
+      if (fill) p.Fill = fill;
+      this.border(p, n, op);
+      return { name: this.makeName("drp", n, "Dropdown"), control: CONTROL.dropdown, props: p, children: [] };
+    }
+    if (role === "datepicker") {
+      if (fill) p.Fill = fill;
+      this.border(p, n, op);
+      return { name: this.makeName("dte", n, "DatePicker"), control: CONTROL.datepicker, props: p, children: [] };
+    }
+    if (role === "checkbox") {
+      p.Text = t ? bind.get(t.id) ?? fxString(t.text.characters) : '""';
+      this.zeroPadding(p);
+      return { name: this.makeName("chk", n, "Checkbox"), control: CONTROL.checkbox, props: p, children: [] };
+    }
+    const track = [n, ...descendants(n)].find((d) => d.fills.some((f) => f.kind === "solid") && d.radii.some((r) => r >= d.height / 2 - 1));
+    if (track) p.TrueFill = this.solidFill(track, op) ?? "RGBA(0, 120, 212, 1)";
+    p.ShowLabel = "false";
+    if (toggleIsOn(n)) p.Default = "true";
+    return { name: this.makeName("tgl", n, "Toggle"), control: CONTROL.toggle, props: p, children: [] };
+  }
+  // ----- galleries -----
+  gallery(parent, items, op) {
+    this.count("gallery");
+    const layout = parent.layout;
+    const vertical = layout.mode === "VERTICAL";
+    const template = items[0];
+    const flat = (n) => [n, ...descendants(n)];
+    const per = items.map(flat);
+    const tFlat = per[0];
+    const fields = [];
+    const used = /* @__PURE__ */ new Set();
+    const fieldName = (n, fb) => {
+      let b = (GENERIC.test(n.name) ? fb : n.name).replace(/[^A-Za-z0-9]/g, "") || fb;
+      if (/^[0-9]/.test(b)) b = "F" + b;
+      let name = b;
+      let i = 2;
+      while (used.has(name)) name = b + i++;
+      used.add(name);
+      return name;
+    };
+    tFlat.forEach((node, idx) => {
+      if (node.type === "TEXT") {
+        const vals = per.map((f) => f[idx]?.text?.characters ?? "");
+        if (new Set(vals).size > 1) fields.push({ name: fieldName(node, "Text"), kind: "text", idx });
+      } else if (classify(node, this.o) !== "vector") {
+        const vals = per.map((f) => f[idx] ? this.solidFill(f[idx], op) ?? "RGBA(0, 0, 0, 0)" : "");
+        if (new Set(vals).size > 1) fields.push({ name: fieldName(node, "Item") + "Fill", kind: "fill", idx });
+      }
+      if (classify(node, this.o) === "vector") {
+        const vals = per.map((f) => this.assets.nodes.get(f[idx]?.id) ?? "");
+        if (new Set(vals).size > 1) fields.push({ name: fieldName(node, "Icon"), kind: "image", idx });
+      }
+    });
+    const bind = /* @__PURE__ */ new Map();
+    for (const f of fields) bind.set(tFlat[f.idx].id + (f.kind === "fill" ? "#fill" : ""), `ThisItem.${f.name}`);
+    if (bind.size === 0) bind.set("__gallery__", "true");
+    const rows = per.map((f) => {
+      const cols = fields.map((fd) => {
+        const node = f[fd.idx];
+        const v = fd.kind === "text" ? fxString(applyCase(node.text.characters, node.text.style.textCase)) : fd.kind === "fill" ? this.solidFill(node, op) ?? "RGBA(0, 0, 0, 0)" : this.img(this.assets.nodes.get(node.id) ?? "", node.name);
+        return `${fd.name}: ${v}`;
+      });
+      return `{${cols.length ? " " + cols.join(", ") + " " : " Index: 0 "}}`;
+    });
+    const itemsFx = `Table(
+${rows.map((r) => "  " + r).join(",\n")}
+)`;
+    const span = vertical ? items.reduce((s, i) => s + i.height, 0) + layout.gap * (items.length - 1) : items.reduce((s, i) => s + i.width, 0) + layout.gap * (items.length - 1);
+    const cross = Math.max(...items.map((i) => vertical ? i.width : i.height));
+    const box = { ...template, width: vertical ? cross : span, height: vertical ? span : cross, child: { ...template.child, grow: 0 } };
+    const p = {};
+    this.place(p, box, { kind: "auto", parent: layout });
+    p.Items = itemsFx;
+    p.TemplateSize = num((vertical ? template.height : template.width) + layout.gap);
+    p.TemplatePadding = "0";
+    p.ShowScrollbar = "false";
+    p.ShowNavigation = "false";
+    p.Fill = "RGBA(0, 0, 0, 0)";
+    p.BorderThickness = "0";
+    const item = this.node(template, { kind: "manual", x: 0, y: 0 }, op, bind);
+    if (item && template.child.stretch) {
+      if (vertical) item.props.Width = "Parent.TemplateWidth";
+      else item.props.Height = "Parent.TemplateHeight";
+    }
+    if (this.o.responsive !== "off" && item) {
+      const pad2 = layout.padding;
+      const innerW = parent.width - pad2.left - pad2.right;
+      if (vertical && cross >= innerW - 1) {
+        p.AlignInContainer = "AlignInContainer.Stretch";
+        item.props.Width = "Parent.TemplateWidth";
+      } else if (!vertical && span >= innerW - 1 && items.length > 1) {
+        p.FillPortions = "1";
+        p.LayoutMinWidth = "0";
+        p.TemplateSize = `(Self.Width + ${num(layout.gap)}) / ${items.length}`;
+        item.props.Width = `Parent.TemplateWidth - ${num(layout.gap)}`;
+      }
+    }
+    return {
+      name: this.makeName("gal", parent, "List"),
+      control: CONTROL.gallery,
+      variant: vertical ? "Vertical" : "Horizontal",
+      props: p,
+      children: item ? [item] : []
+    };
+  }
+};
+function cssFontStack(family) {
+  const f = family.replace(/['"]/g, "").trim();
+  return /^segoe ui$/i.test(f) ? "Segoe UI,sans-serif" : `${f},Segoe UI,sans-serif`;
+}
+function toggleIsOn(n) {
+  const names = `${n.componentName ?? ""} ${n.name}`;
+  const m = names.match(/\b(?:state|value|checked|on|selected|toggle|status)\s*=\s*(\w+)/i);
+  if (m) {
+    if (/^(on|true|yes|checked|selected|active|enabled)$/i.test(m[1])) return true;
+    if (/^(off|false|no|unchecked|unselected|inactive|disabled|default)$/i.test(m[1])) return false;
+  }
+  let best = null;
+  const walk = (k, ox, oy) => {
+    for (const c of k.children) {
+      const x = ox + c.x;
+      const round = c.type === "ELLIPSE" || c.radii.some((r) => r >= Math.min(c.width, c.height) / 2 - 1);
+      if (round && c.width <= n.width * 0.65 && Math.abs(c.width - c.height) <= 2) {
+        const area = c.width * c.height;
+        if (!best || area < best.area) best = { cx: x + c.width / 2, area };
+      }
+      walk(c, x, oy + c.y);
+    }
+  };
+  walk(n, 0, 0);
+  return best !== null && best.cx > n.width / 2;
+}
+function slackForHugText(kids, i, layout) {
+  const k = kids[i];
+  if (!layout || layout.mode !== "HORIZONTAL" || layout.primary !== "SPACE_BETWEEN") return k;
+  if (!k.text || k.text.autoResize !== "WIDTH_AND_HEIGHT" || k.child.grow > 0 || k.child.absolute) return k;
+  const flow = kids.filter((c) => !c.child.absolute);
+  if (flow.some((c) => c.child.grow > 0)) return k;
+  const pos = flow.indexOf(k);
+  if (pos > 0 && pos < flow.length - 1) return k;
+  const alignH = pos === flow.length - 1 && flow.length > 1 ? "RIGHT" : k.text.alignH;
+  return { ...k, child: { ...k.child, grow: 1 }, text: { ...k.text, alignH } };
+}
+function isScreenLike(n) {
+  return n.width >= 320 && n.height >= 480;
+}
+function guessConstraint(dir, pos, size, parent) {
+  const start = pos;
+  const end = parent - pos - size;
+  if (size >= parent - 1 && Math.abs(pos) < 1) return "STRETCH";
+  if (dir === "h") {
+    if (Math.abs(start - end) <= 2) return size >= parent * 0.5 ? "STRETCH" : "CENTER";
+    if (size >= parent * 0.5 && end <= parent * 0.15) return "STRETCH";
+    if (end < start && end <= parent * 0.15) return "MAX";
+    return "MIN";
+  }
+  if (end <= parent * 0.12 && start >= parent * 0.5 && size <= parent * 0.3) return "MAX";
+  return "MIN";
+}
+
+// src/core/yaml.ts
+var pad = (n) => " ".repeat(n);
+function formula(key, expr, indent) {
+  const v = "=" + expr;
+  const unsafe = /[:#{}[\]]|\n|^\s|\s$|^[|>]/.test(expr);
+  if (!unsafe) return `${pad(indent)}${key}: ${v}
+`;
+  const lines = v.split("\n").map((l) => pad(indent + 2) + l);
+  return `${pad(indent)}${key}: |-
+${lines.join("\n")}
+`;
+}
+function props(p, indent) {
+  const keys = Object.keys(p).sort((a, b) => a.localeCompare(b));
+  if (keys.length === 0) return "";
+  return `${pad(indent)}Properties:
+` + keys.map((k) => formula(k, p[k], indent + 2)).join("");
+}
+function controlYaml(c, indent) {
+  let out = `${pad(indent)}- ${c.name}:
+`;
+  const inner = indent + 4;
+  out += `${pad(inner)}Control: ${c.control}
+`;
+  if (c.variant) out += `${pad(inner)}Variant: ${c.variant}
+`;
+  out += props(c.props, inner);
+  if (c.children.length) {
+    out += `${pad(inner)}Children:
+`;
+    for (const ch of c.children) out += controlYaml(ch, inner + 2);
+  }
+  return out;
+}
+var header = (r) => `# Generated from Figma by figma-to-powerapps. Design size ${Math.round(r.width)} x ${Math.round(r.height)}.
+`;
+function toYaml(r, withHeader = true) {
+  let out = withHeader ? header(r) : "";
+  if (r.kind === "container") {
+    for (const c of r.controls) out += controlYaml(c, 0);
+    return out;
+  }
+  out += `Screens:
+  ${r.name}:
+`;
+  out += props(r.screenProps, 4);
+  if (r.controls.length) {
+    out += `    Children:
+`;
+    for (const c of r.controls) out += controlYaml(c, 6);
+  }
+  return out;
+}
+function screensYaml(results) {
+  let out = "Screens:\n";
+  for (const r of results) {
+    out += `  ${r.name}:
+` + props(r.screenProps, 4);
+    if (r.controls.length) {
+      out += `    Children:
+`;
+      for (const c of r.controls) out += controlYaml(c, 6);
+    }
+  }
+  return out;
+}
+
+// src/core/rest.ts
+var aliasId = (x) => {
+  if (!x) return void 0;
+  if (Array.isArray(x)) return aliasId(x[0]);
+  return typeof x.id === "string" ? x.id : void 0;
+};
+function boundVars(n) {
+  const b = n.boundVariables ?? {};
+  const out = {};
+  const set = (slot, v) => {
+    const id = aliasId(v);
+    if (id) out[slot] = id;
+  };
+  const visibleTop = (list) => {
+    const vis = (list ?? []).filter((p) => p.visible !== false);
+    return vis[vis.length - 1];
+  };
+  const fill = visibleTop(n.fills);
+  const stroke = visibleTop(n.strokes);
+  set(n.type === "TEXT" ? "textColor" : "fill", fill?.boundVariables?.color);
+  set("stroke", stroke?.boundVariables?.color);
+  set("strokeWeight", b.strokeWeight ?? b.strokeTopWeight);
+  set("gap", b.itemSpacing);
+  set("paddingTop", b.paddingTop);
+  set("paddingRight", b.paddingRight);
+  set("paddingBottom", b.paddingBottom);
+  set("paddingLeft", b.paddingLeft);
+  set("radiusTL", b.topLeftRadius ?? b.cornerRadius);
+  set("radiusTR", b.topRightRadius ?? b.cornerRadius);
+  set("radiusBR", b.bottomRightRadius ?? b.cornerRadius);
+  set("radiusBL", b.bottomLeftRadius ?? b.cornerRadius);
+  set("fontSize", b.fontSize);
+  set("fontFamily", b.fontFamily);
+  set("characters", b.characters);
+  set("visible", b.visible);
+  set("width", b.width);
+  set("height", b.height);
+  return out;
+}
+function reactionsOf(n, names) {
+  const out = [];
+  for (const r of n.reactions ?? []) {
+    const trig = r.trigger?.type;
+    if (trig && !["ON_CLICK", "ON_PRESS"].includes(trig)) continue;
+    const actions = r.actions ?? (r.action ? [r.action] : []);
+    for (const a of actions) {
+      if (!a) continue;
+      if (a.type === "BACK") out.push({ kind: "back" });
+      else if (a.type === "URL" && a.url) out.push({ kind: "url", url: a.url });
+      else if (a.type === "NODE" && a.destinationId) {
+        const targetName = a.destinationName ?? names.frameNames?.[a.destinationId] ?? null;
+        const kind = a.navigation === "OVERLAY" || a.navigation === "SWAP" ? "overlay" : a.navigation === "SCROLL_TO" || a.navigation === "CHANGE_TO" ? null : "navigate";
+        if (kind) out.push({ kind, targetId: a.destinationId, targetName });
+      }
+    }
+  }
+  return out;
+}
+var col = (c, opacity = 1) => ({
+  r: (c?.r ?? 0) * 255,
+  g: (c?.g ?? 0) * 255,
+  b: (c?.b ?? 0) * 255,
+  a: (c?.a ?? 1) * opacity
+});
+function paints(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const p of list) {
+    if (p.visible === false) continue;
+    const op = p.opacity ?? 1;
+    if (p.type === "SOLID") {
+      if (op === 0) continue;
+      out.push({ kind: "solid", color: col(p.color, op) });
+    } else if (p.type === "IMAGE") {
+      out.push({ kind: "image", ref: p.imageRef ?? p.imageHash, scaleMode: p.scaleMode ?? "FILL", opacity: op });
+    } else if (typeof p.type === "string" && p.type.startsWith("GRADIENT")) {
+      out.push({ kind: "gradient", stops: (p.gradientStops ?? []).map((s) => ({ color: col(s.color, op), position: s.position })) });
+    }
+  }
+  return out;
+}
+var TYPE_MAP = {
+  FRAME: "FRAME",
+  GROUP: "GROUP",
+  COMPONENT: "COMPONENT",
+  COMPONENT_SET: "FRAME",
+  INSTANCE: "INSTANCE",
+  SECTION: "SECTION",
+  TEXT: "TEXT",
+  RECTANGLE: "RECTANGLE",
+  ELLIPSE: "ELLIPSE",
+  LINE: "LINE",
+  VECTOR: "VECTOR",
+  BOOLEAN_OPERATION: "VECTOR",
+  STAR: "VECTOR",
+  REGULAR_POLYGON: "VECTOR"
+};
+function textStyle(s, fills) {
+  const solid = paints(fills).find((p) => p.kind === "solid");
+  const auto = !s.lineHeightPx || s.lineHeightUnit === "INTRINSIC_%" || s.lineHeightUnit === "AUTO";
+  return {
+    fontFamily: s.fontFamily ?? "Segoe UI",
+    fontWeight: s.fontWeight ?? 400,
+    fontSize: s.fontSize ?? 14,
+    italic: !!s.italic,
+    underline: s.textDecoration === "UNDERLINE",
+    strike: s.textDecoration === "STRIKETHROUGH",
+    color: solid ? solid.color : null,
+    lineHeightPx: auto ? null : s.lineHeightPx,
+    letterSpacing: s.letterSpacing ?? 0,
+    textCase: s.textCase === "UPPER" || s.textCase === "LOWER" || s.textCase === "TITLE" ? s.textCase : "ORIGINAL"
+  };
+}
+function segments(n, base) {
+  const chars = n.characters ?? "";
+  const overrides = n.characterStyleOverrides ?? [];
+  const table = n.styleOverrideTable ?? {};
+  if (!overrides.length || overrides.every((o) => !o)) return [{ characters: chars, style: base }];
+  const segs = [];
+  let start = 0;
+  const idAt = (i) => overrides[i] ?? 0;
+  for (let i = 1; i <= chars.length; i++) {
+    if (i === chars.length || idAt(i) !== idAt(start)) {
+      const id = idAt(start);
+      const ov = id ? table[String(id)] ?? {} : {};
+      const style = id ? textStyle({ ...n.style, ...ov }, ov.fills ?? n.fills) : base;
+      segs.push({ characters: chars.slice(start, i), style });
+      start = i;
+    }
+  }
+  return segs;
+}
+function rotationOf(n) {
+  const m = n.relativeTransform;
+  if (Array.isArray(m) && m.length >= 2) return Math.atan2(m[1][0], m[0][0]) * 180 / Math.PI;
+  return typeof n.rotation === "number" ? n.rotation : 0;
+}
+var CONSTRAINTS = {
+  LEFT: "MIN",
+  TOP: "MIN",
+  MIN: "MIN",
+  RIGHT: "MAX",
+  BOTTOM: "MAX",
+  MAX: "MAX",
+  CENTER: "CENTER",
+  LEFT_RIGHT: "STRETCH",
+  TOP_BOTTOM: "STRETCH",
+  STRETCH: "STRETCH",
+  SCALE: "SCALE"
+};
+var constraintOf = (c) => c && CONSTRAINTS[c] || "MIN";
+function fromRest(n, names = {}, parentBox, parentLayout) {
+  const box = n.absoluteBoundingBox ?? n.absoluteRenderBounds ?? { x: 0, y: 0, width: n.size?.x ?? 0, height: n.size?.y ?? 0 };
+  const type = TYPE_MAP[n.type] ?? "OTHER";
+  const strokes = paints(n.strokes);
+  const effects = (n.effects ?? []).filter((e) => e.visible !== false);
+  const ds = effects.find((e) => e.type === "DROP_SHADOW");
+  const r = n.cornerRadius ?? 0;
+  const radii = Array.isArray(n.rectangleCornerRadii) && n.rectangleCornerRadii.length === 4 ? [n.rectangleCornerRadii[0], n.rectangleCornerRadii[1], n.rectangleCornerRadii[2], n.rectangleCornerRadii[3]] : [r, r, r, r];
+  const mode = n.layoutMode;
+  const layout = mode === "HORIZONTAL" || mode === "VERTICAL" ? {
+    mode,
+    gap: n.itemSpacing ?? 0,
+    padding: { top: n.paddingTop ?? 0, right: n.paddingRight ?? 0, bottom: n.paddingBottom ?? 0, left: n.paddingLeft ?? 0 },
+    primary: n.primaryAxisAlignItems ?? "MIN",
+    counter: n.counterAxisAlignItems ?? "MIN",
+    wrap: n.layoutWrap === "WRAP"
+  } : null;
+  const horizontalParent = parentLayout === "HORIZONTAL";
+  const fillH = n.layoutSizingHorizontal === "FILL";
+  const fillV = n.layoutSizingVertical === "FILL";
+  const grow = n.layoutGrow === 1 || (horizontalParent ? fillH : fillV) ? 1 : 0;
+  const stretch = n.layoutAlign === "STRETCH" || (horizontalParent ? fillV : fillH);
+  let text = null;
+  if (type === "TEXT") {
+    const st = n.style ?? {};
+    const base = textStyle(st, n.fills);
+    text = {
+      characters: n.characters ?? "",
+      style: base,
+      segments: segments(n, base),
+      alignH: st.textAlignHorizontal ?? "LEFT",
+      alignV: st.textAlignVertical ?? "TOP",
+      autoResize: st.textAutoResize ?? n.textAutoResize ?? "NONE"
+    };
+  }
+  let componentName = null;
+  if (n.type === "INSTANCE") {
+    const c = names.components?.[n.componentId];
+    if (c) componentName = c.componentSetId && names.componentSets?.[c.componentSetId]?.name || c.name;
+    else if (n.componentName) componentName = n.componentName;
+  } else if (n.type === "COMPONENT") componentName = n.name;
+  const width = n.size?.x ?? box.width;
+  const height = n.size?.y ?? box.height;
+  const node = {
+    id: n.id,
+    name: n.name ?? "",
+    type,
+    x: parentBox ? box.x - parentBox.x : 0,
+    y: parentBox ? box.y - parentBox.y : 0,
+    width: Math.abs(rotationOf(n)) > 0.5 ? box.width : width,
+    height: Math.abs(rotationOf(n)) > 0.5 ? box.height : height,
+    rotation: rotationOf(n),
+    visible: n.visible !== false,
+    opacity: n.opacity ?? 1,
+    fills: type === "TEXT" ? [] : paints(n.fills ?? n.background),
+    strokes,
+    strokeWeight: strokes.length ? n.strokeWeight ?? 1 : 0,
+    strokeDashed: Array.isArray(n.strokeDashes) && n.strokeDashes.length > 0,
+    radii,
+    clips: n.clipsContent ?? n.type !== "GROUP",
+    isMask: !!n.isMask,
+    shadow: ds ? { radius: ds.radius ?? 0, offsetX: ds.offset?.x ?? 0, offsetY: ds.offset?.y ?? 0, color: col(ds.color) } : null,
+    blurred: effects.some((e) => e.type === "LAYER_BLUR" || e.type === "BACKGROUND_BLUR"),
+    layout,
+    child: { grow, stretch, absolute: n.layoutPositioning === "ABSOLUTE" },
+    constraints: { h: constraintOf(n.constraints?.horizontal), v: constraintOf(n.constraints?.vertical) },
+    text,
+    componentName,
+    vars: boundVars(n),
+    reactions: reactionsOf(n, names),
+    children: []
+  };
+  node.children = (n.children ?? []).filter((c) => c.type !== "SLICE").map((c) => fromRest(c, names, box, layout?.mode));
+  return node;
+}
+function frameNameMap(doc) {
+  const m = {};
+  for (const f of topFrames(doc)) m[f.id] = f.name;
+  return m;
+}
+function topFrames(doc) {
+  const out = [];
+  for (const page of doc?.document?.children ?? []) {
+    const visit = (n) => {
+      if (n.type === "SECTION") (n.children ?? []).forEach(visit);
+      else if (["FRAME", "COMPONENT", "COMPONENT_SET", "INSTANCE"].includes(n.type)) out.push({ id: n.id, name: n.name, page: page.name, node: n });
+    };
+    (page.children ?? []).forEach(visit);
+  }
+  return out;
+}
+
+// src/core/variables.ts
+var RESERVED = new Set(
+  "Color Font Text Value Align Icon Self Parent ThisItem App Screen Theme Width Height Size Fill Border Today Now Blank If Switch Table Record true false Left Right Mid Len Sum Max Min Abs Round Char Back Navigate Launch Set Collect Patch Filter Sort Search Lookup LookUp First Last Index Concat Concatenate Date Time Year Month Day Hour Minute Second Weekday Language User Param Host Notify Reset Select Visible Error Errors Not And Or Mod Power Sqrt Pi Rand Int Trunc Upper Lower Proper Trim Substitute Replace Split Find IsBlank IsEmpty Coalesce With Sequence Shuffle Distinct GroupBy Ungroup AddColumns DropColumns RenameColumns ShowColumns ColorValue ColorFade RGBA FontWeight Transparent DropShadow BorderStyle LayoutDirection ImagePosition TextMode VerticalAlign DisplayMode ScreenTransition DesignWidth DesignHeight ActiveScreen MinScreenHeight MinScreenWidth SizeBreakpoints StudioVersion Testing".split(" ").map((s) => s.toLowerCase())
+);
+var pascal = (s) => s.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("");
+var fxStr = (s) => `"${s.replace(/"/g, '""')}"`;
+function literal(type, v) {
+  if (v == null) return null;
+  if (typeof v === "object" && v.type === "VARIABLE_ALIAS") return null;
+  switch (type) {
+    case "COLOR": {
+      const c = v;
+      return `RGBA(${Math.round(c.r * 255)}, ${Math.round(c.g * 255)}, ${Math.round(c.b * 255)}, ${Math.round((c.a ?? 1) * 1e3) / 1e3})`;
+    }
+    case "FLOAT":
+      return String(Math.round(Number(v) * 1e3) / 1e3);
+    case "STRING":
+      return fxStr(String(v));
+    case "BOOLEAN":
+      return v ? "true" : "false";
+  }
+  return null;
+}
+function buildVariables(meta, preferred) {
+  const byId = /* @__PURE__ */ new Map();
+  if (!meta || !meta.variables) return { byId, formulas: "", count: 0 };
+  const vars = Object.values(meta.variables);
+  const cols = meta.variableCollections ?? {};
+  const base = /* @__PURE__ */ new Map();
+  const seen = /* @__PURE__ */ new Map();
+  for (const v of vars) {
+    let n = pascal(v.name) || "Token";
+    if (/^[0-9]/.test(n)) n = "T" + n;
+    base.set(v.id, n);
+    seen.set(n.toLowerCase(), (seen.get(n.toLowerCase()) ?? 0) + 1);
+  }
+  const used = /* @__PURE__ */ new Set();
+  const keep = /* @__PURE__ */ new Map();
+  for (const v of vars) {
+    const p = preferred?.get(v.id);
+    if (p && /^[A-Za-z_][A-Za-z0-9_]*$/.test(p) && !used.has(p.toLowerCase())) {
+      keep.set(v.id, p);
+      used.add(p.toLowerCase());
+    }
+  }
+  for (const v of vars) {
+    if (keep.has(v.id)) {
+      byId.set(v.id, { name: keep.get(v.id), type: v.resolvedType });
+      continue;
+    }
+    let n = base.get(v.id);
+    if (seen.get(n.toLowerCase()) > 1) n = pascal(cols[v.variableCollectionId]?.name ?? "") + n;
+    if (RESERVED.has(n.toLowerCase())) n = n + "Token";
+    let u = n;
+    let i = 2;
+    while (used.has(u.toLowerCase())) u = n + i++;
+    used.add(u.toLowerCase());
+    byId.set(v.id, { name: u, type: v.resolvedType });
+  }
+  const valueFx = (v, modeId) => {
+    const raw = v.valuesByMode[modeId] ?? Object.values(v.valuesByMode)[0];
+    if (raw && typeof raw === "object" && raw.type === "VARIABLE_ALIAS") {
+      const target = byId.get(raw.id);
+      return target ? target.name : "Blank() /* linked to a library variable that was not available */";
+    }
+    return literal(v.resolvedType, raw) ?? "Blank()";
+  };
+  const lines = ["// Design tokens generated from Figma variables by figma-to-powerapps."];
+  const byCol = /* @__PURE__ */ new Map();
+  for (const v of vars) {
+    const k = v.variableCollectionId;
+    if (!byCol.has(k)) byCol.set(k, []);
+    byCol.get(k).push(v);
+  }
+  for (const [colId, list] of byCol) {
+    const col2 = cols[colId];
+    const modes = col2?.modes ?? [];
+    const def = col2?.defaultModeId ?? modes[0]?.modeId ?? Object.keys(list[0].valuesByMode)[0];
+    lines.push("", `// ${col2?.name ?? "Library variables"}`);
+    let modeVar = null;
+    if (modes.length > 1) {
+      modeVar = pascal(col2.name) + "Mode";
+      while (used.has(modeVar.toLowerCase())) modeVar += "_";
+      used.add(modeVar.toLowerCase());
+      const defName = modes.find((m) => m.modeId === def)?.name ?? modes[0].name;
+      lines.push(`// Modes: ${modes.map((m) => m.name).join(", ")}. Change ${modeVar} to switch every value below.`);
+      lines.push(`${modeVar} = ${fxStr(defName)};`);
+    }
+    for (const v of list) {
+      const name = byId.get(v.id).name;
+      const dv = valueFx(v, def);
+      const mark = ` // fig:${v.id}`;
+      if (!modeVar) {
+        lines.push(`${name} = ${dv};${mark}`);
+        continue;
+      }
+      const others = modes.filter((m) => m.modeId !== def).map((m) => [m.name, valueFx(v, m.modeId)]).filter(([, x]) => x !== dv);
+      lines.push((others.length ? `${name} = Switch(${modeVar}, ${others.map(([m, x]) => `${fxStr(m)}, ${x}`).join(", ")}, ${dv});` : `${name} = ${dv};`) + mark);
+    }
+  }
+  return { byId, formulas: lines.join("\n") + "\n", count: vars.length };
+}
+function appYaml(formulas) {
+  const body = formulas.trimEnd().split("\n").map((l, i) => "      " + (i === 0 ? "=" : "") + l).join("\n");
+  return `App:
+  Properties:
+    Formulas: |-
+${body}
+`;
+}
+
+// src/core/formulas.ts
+var NAME = /^\s*('[^']+'|[A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)/;
+var FIG = /\/\/\s*fig:(\S+)/;
+function parseFormulas(text) {
+  const s = text.replace(/^\s*=/, "");
+  const entries = [];
+  let lead = "";
+  let code = "";
+  let depth = 0;
+  let i = 0;
+  const flush = () => {
+    let j = i;
+    while (j < s.length && (s[j] === " " || s[j] === "	")) j++;
+    let trail = "";
+    if (s.startsWith("//", j)) {
+      const end = s.indexOf("\n", j);
+      trail = s.slice(j, end < 0 ? s.length : end);
+      i = end < 0 ? s.length : end;
+    }
+    const m = code.match(NAME);
+    if (m) {
+      entries.push({ name: m[1], lead, code: code.trim(), trail, figId: trail.match(FIG)?.[1] ?? null });
+      lead = "";
+    } else lead += code + trail;
+    code = "";
+  };
+  while (i < s.length) {
+    const c = s[i];
+    if (c === '"') {
+      let j = i + 1;
+      while (j < s.length && !(s[j] === '"' && s[j + 1] !== '"')) j += s[j] === '"' ? 2 : 1;
+      code += s.slice(i, j + 1);
+      i = j + 1;
+      continue;
+    }
+    if (s.startsWith("//", i) || s.startsWith("/*", i)) {
+      const end = s.startsWith("//", i) ? s.indexOf("\n", i) : s.indexOf("*/", i) + 2;
+      const stop = end <= 1 || end < 0 ? s.length : end;
+      if (code.trim()) code += s.slice(i, stop);
+      else lead += s.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    if (c === "(" || c === "[" || c === "{") depth++;
+    if (c === ")" || c === "]" || c === "}") depth = Math.max(0, depth - 1);
+    if (c === ";" && depth === 0) {
+      code += ";";
+      i++;
+      flush();
+      continue;
+    }
+    if (!code.trim() && (c === "\n" || c === " " || c === "	" || c === "\r")) lead += c;
+    else code += c;
+    i++;
+  }
+  if (code.trim()) {
+    code = code.trimEnd() + ";";
+    flush();
+  }
+  return { entries, tail: lead };
+}
+var render = (e, withLead = true) => (withLead ? e.lead : "") + e.code + (e.trail ? " " + e.trail : "");
+function formulaNamesById(text) {
+  const out = /* @__PURE__ */ new Map();
+  for (const e of parseFormulas(text).entries) if (e.figId) out.set(e.figId, e.name);
+  return out;
+}
+function mergeFormulas(existing, incoming) {
+  if (!existing.trim()) return { text: incoming, added: parseFormulas(incoming).entries.map((e) => e.name), updated: [] };
+  const a = parseFormulas(existing);
+  const b = parseFormulas(incoming);
+  const index = new Map(a.entries.map((e, i) => [e.name.toLowerCase(), i]));
+  const updated = [];
+  const fresh = [];
+  for (const e of b.entries) {
+    const i = index.get(e.name.toLowerCase());
+    if (i === void 0) {
+      fresh.push(e);
+      continue;
+    }
+    const old = a.entries[i];
+    const changed = old.code.replace(/\s+/g, " ") !== e.code.replace(/\s+/g, " ");
+    if (changed || e.figId && old.figId !== e.figId) {
+      a.entries[i] = { ...old, code: e.code, trail: e.trail || old.trail, figId: e.figId ?? old.figId };
+      if (changed) updated.push(e.name);
+    }
+  }
+  let text = a.entries.map((e) => render(e)).join("") + a.tail;
+  text = text.replace(/\s+$/, "") + "\n";
+  if (fresh.length) {
+    const body = fresh.map((e) => render({ ...e, lead: e.lead.replace(/\/\/ Design tokens generated[^\n]*\n?/, "") })).join("").replace(/^\s+/, "");
+    text += "\n// Added from Figma\n" + body.replace(/\s+$/, "") + "\n";
+  }
+  return { text, added: fresh.map((e) => e.name), updated };
+}
+
+// src/core/breakpoints.ts
+var DEVICE_WORDS = /\b(mobile|phone|iphone|android|tablet|ipad|desktop|web|laptop|pc|sm|md|lg|xl|xs|small|medium|large|portrait|landscape|breakpoint|bp)\b/gi;
+var SIZE_WORDS = /\b\d{3,4}(\s*[x×]\s*\d{3,4})?(px)?\b|\b\d{3,4}w\b/gi;
+function baseName(name) {
+  return (name ?? "").replace(DEVICE_WORDS, " ").replace(SIZE_WORDS, " ").replace(/[()[\]·•|–—_\-/:,.]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+}
+function deviceLabel(name, width) {
+  const m = /\b(mobile|phone|iphone|android|tablet|ipad|desktop|web|laptop)\b/i.exec(name);
+  if (m) {
+    const w = m[1].toLowerCase();
+    if (/mobile|phone|iphone|android/.test(w)) return "Phone";
+    if (/tablet|ipad/.test(w)) return "Tablet";
+    return "Desktop";
+  }
+  return width < 600 ? "Phone" : width < 1024 ? "Tablet" : "Desktop";
+}
+function groupBreakpoints(frames) {
+  const byKey = /* @__PURE__ */ new Map();
+  const order = [];
+  for (const f of frames) {
+    const base = baseName(f.name) || f.name.toLowerCase();
+    const k = base + "|" + baseName(f.context);
+    if (!byKey.has(k)) {
+      byKey.set(k, []);
+      order.push(k);
+    }
+    byKey.get(k).push(f);
+  }
+  const out = [];
+  for (const k of order) {
+    const g = byKey.get(k).slice().sort((a, b) => a.width - b.width);
+    const distinct = g.every((f, i) => i === 0 || f.width - g[i - 1].width >= 100);
+    if (g.length > 1 && distinct) out.push(g);
+    else for (const f of g) out.push([f]);
+  }
+  return out;
+}
+function breakpointsFor(widths) {
+  const s = widths.slice().sort((a, b) => a - b);
+  return s.slice(1).map((w, i) => Math.round((s[i] + w) / 2));
+}
+function groupScreenSource(frames) {
+  const n = frames[0].name;
+  const cleaned = n.replace(DEVICE_WORDS, " ").replace(SIZE_WORDS, " ").replace(/[()[\]·•|–—_\-/:,.]+/g, " ").trim();
+  return cleaned || n;
+}
+function convertBreakpointScreen(roots, assets, o, usedNames, mediaPool) {
+  const sorted = roots.slice().sort((a, b) => a.width - b.width);
+  const cuts = breakpointsFor(sorted.map((r) => r.width));
+  const name = o.name ? screenNameFor(o.name) : o.screenNames?.get(sorted[0].id) ?? screenNameFor(groupScreenSource(sorted));
+  const screenNames = new Map(o.screenNames ?? []);
+  for (const r of sorted) screenNames.set(r.id, name);
+  const base = name.replace(/Screen$/, "");
+  const controls = [];
+  const warnings = /* @__PURE__ */ new Set();
+  const stats = {};
+  let media = [];
+  let screenProps = {};
+  const labels = /* @__PURE__ */ new Set();
+  sorted.forEach((root, i) => {
+    const r = new Converter(assets, { ...o, output: "screen", name: void 0, screenNames, responsive: o.responsive === "off" ? "smart" : o.responsive }, usedNames, mediaPool).convertFrame(root);
+    if (i === sorted.length - 1 || !Object.keys(screenProps).length) screenProps = r.screenProps;
+    r.warnings.forEach((w) => warnings.add(w));
+    for (const [k, v] of Object.entries(r.stats)) stats[k] = (stats[k] ?? 0) + v;
+    media = r.media;
+    let label2 = deviceLabel(root.name, root.width);
+    if (labels.has(label2)) label2 += Math.round(root.width);
+    labels.add(label2);
+    let wrapName = `con${label2}${base}`;
+    for (let n = 2; usedNames.has(wrapName.toLowerCase()); n++) wrapName = `con${label2}${base}${n}`;
+    usedNames.add(wrapName.toLowerCase());
+    const conds = [];
+    if (i > 0) conds.push(`Parent.Width >= ${cuts[i - 1]}`);
+    if (i < sorted.length - 1) conds.push(`Parent.Width < ${cuts[i]}`);
+    controls.push({
+      name: wrapName,
+      control: "GroupContainer@1.5.0",
+      variant: "ManualLayout",
+      props: {
+        X: "0",
+        Y: "0",
+        Width: "Parent.Width",
+        Height: "Parent.Height",
+        Visible: conds.join(" && ") || "true"
+      },
+      children: r.controls
+    });
+  });
+  for (let i = 0; i < sorted.length; i++) {
+    const fill = new Converter(assets, o).solidFillOf(sorted[i]);
+    if (fill) controls[i].props.Fill = fill;
+  }
+  return {
+    kind: "screen",
+    name,
+    width: sorted[sorted.length - 1].width,
+    height: sorted[sorted.length - 1].height,
+    screenProps,
+    controls,
+    warnings: [
+      `${name} holds ${sorted.length} layouts (${sorted.map((r) => Math.round(r.width)).join(", ")} px wide) and switches at ${cuts.join(", ")} px. Set App layout to Responsive (Settings > Display; older Studio: turn off Scale to fit) so the app follows the device width.`,
+      ...warnings
+    ],
+    stats,
+    media
+  };
+}
+function planGroupScreenNames(groups, taken) {
+  const m = planScreenNames(
+    groups.map((g) => ({ id: g[0].id, name: g.length > 1 ? groupScreenSource(g) : g[0].name, context: g[0].context ?? null })),
+    taken
+  );
+  for (const g of groups) for (const f of g) m.set(f.id, m.get(g[0].id));
+  return m;
+}
+
+// src/core/index.ts
+function convertFrame(root, assets, options = {}, usedNames, mediaPool) {
+  const o = { ...defaultOptions, ...options };
+  const result = new Converter(assets, o, usedNames, mediaPool).convertFrame(root);
+  return { result, yaml: toYaml(result) };
+}
+
+// src/cli/index.ts
+var HELP = `figma2pa: convert Figma frames into Power Apps canvas YAML
+
+Usage
+  figma2pa <figma file URL or key> [options]
+  figma2pa --input file.json [options]        (offline, from a saved GET /v1/files response)
+
+Options
+  --token <t>          Figma personal access token (or set FIGMA_TOKEN)
+  --frames "A,B"       Only these top-level frames (by name). Default: all, or the node in the URL
+  --page "Name"        Only frames on this page
+  --out <dir>          Output folder (default ./powerapps)
+  --output screen|container
+                       screen (default): Screens: files for the Tree view / source control
+                       container: one container per frame to paste on any screen
+  --font-scale <n>     px to pt factor for font sizes (default 0.75)
+  --no-autolayout      Use fixed X/Y everywhere instead of AutoLayout containers
+  --no-components      Do not detect buttons, inputs, toggles, dropdowns
+  --no-galleries       Do not turn repeated items into galleries
+  --include-hidden     Include hidden layers
+  --images inline|media
+                       inline (default): pictures embedded in the YAML, work straight after paste
+                       media: pictures written to <out>/media; upload them in Studio (Media > Upload)
+  --variables <file>   Figma variables JSON (GET /v1/files/:key/variables/local response) when the
+                       API endpoint is not available on your plan
+  --no-variables       Do not generate App.Formulas
+  --formulas <file>    Your app's current App.Formulas (copied from Studio) to merge with. Without it,
+                       an App.Formulas.txt already in --out is merged with, so runs add up.
+  --responsive smart|constraints|off
+                       How layouts follow the device size (default smart: Figma constraints plus
+                       sensible guesses; constraints: only what Figma sets; off: fixed pixels)
+  --no-breakpoints     Keep Mobile/Tablet/Desktop versions of a screen as separate screens instead
+                       of one screen that switches layout by width
+  --list               List frames and exit
+`;
+function args(argv) {
+  const a = {};
+  const pos = [];
+  for (let i = 0; i < argv.length; i++) {
+    const v = argv[i];
+    if (v.startsWith("--")) {
+      const k = v.slice(2);
+      const next = argv[i + 1];
+      if (["token", "frames", "page", "out", "output", "font-scale", "input", "images", "variables", "formulas"].includes(k) && next !== void 0) {
+        a[k] = next;
+        i++;
+      } else a[k] = true;
+    } else pos.push(v);
+  }
+  return { a, pos };
+}
+function parseFigmaUrl(s) {
+  const m = s.match(/figma\.com\/(?:file|design|proto|board)\/([A-Za-z0-9]+)/);
+  const key = m ? m[1] : s;
+  const n = s.match(/[?&]node-id=([^&]+)/);
+  return { key, nodeId: n ? decodeURIComponent(n[1]).replace("-", ":") : null };
+}
+async function api(path, token) {
+  const res = await fetch(`https://api.figma.com${path}`, { headers: { "X-Figma-Token": token } });
+  if (!res.ok) throw new Error(`Figma API ${res.status} on ${path}: ${(await res.text()).slice(0, 300)}`);
+  return res.json();
+}
+async function download(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Download failed ${res.status}`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+async function main() {
+  const { a, pos } = args(process.argv.slice(2));
+  if (a.help || !pos[0] && !a.input) {
+    console.log(HELP);
+    process.exit(a.help ? 0 : 1);
+  }
+  const token = a.token || process.env.FIGMA_TOKEN || "";
+  const offline = typeof a.input === "string";
+  if (!offline && !token) throw new Error("Set FIGMA_TOKEN or pass --token (Figma > Settings > Security > Personal access tokens).");
+  const { key, nodeId } = offline ? { key: "", nodeId: null } : parseFigmaUrl(pos[0]);
+  let file;
+  if (offline) file = JSON.parse(readFileSync(a.input, "utf8"));
+  else if (nodeId) {
+    console.error(`Fetching node ${nodeId}\u2026`);
+    const r = await api(`/v1/files/${key}/nodes?ids=${encodeURIComponent(nodeId)}&geometry=paths`, token);
+    const entry = r.nodes[nodeId];
+    if (!entry) throw new Error(`Node ${nodeId} not found`);
+    file = { document: { children: [{ name: "Selection", children: [entry.document] }] }, components: entry.components, componentSets: entry.componentSets };
+    try {
+      const shallow = await api(`/v1/files/${key}?depth=2`, token);
+      file.frameNames = frameNameMap(shallow);
+    } catch {
+    }
+  } else {
+    console.error("Fetching file\u2026");
+    file = await api(`/v1/files/${key}?geometry=paths`, token);
+  }
+  file.frameNames ??= frameNameMap(file);
+  let variablesMeta = null;
+  if (!a["no-variables"]) {
+    if (typeof a.variables === "string") {
+      const raw = JSON.parse(readFileSync(a.variables, "utf8"));
+      variablesMeta = raw.meta ?? raw;
+    } else if (offline) variablesMeta = file.variables ?? null;
+    else {
+      try {
+        variablesMeta = (await api(`/v1/files/${key}/variables/local`, token)).meta;
+      } catch (e) {
+        console.error(`! Variables not read (${e.message.slice(0, 80)}). The Figma variables API needs an Enterprise plan;`);
+        console.error("  use the Figma plugin for App.Formulas, or pass --variables with an exported file. Bound values are written as literals.");
+      }
+    }
+  }
+  const out = a.out || "powerapps";
+  const formulasPath = typeof a.formulas === "string" ? a.formulas : join(out, "App.Formulas.txt");
+  const existingFormulas = existsSync(formulasPath) ? readFileSync(formulasPath, "utf8") : "";
+  const variables = buildVariables(variablesMeta, formulaNamesById(existingFormulas));
+  let frames = topFrames(file);
+  if (a.page) frames = frames.filter((f) => f.page === a.page);
+  if (typeof a.frames === "string") {
+    const want = new Set(a.frames.split(",").map((s) => s.trim().toLowerCase()));
+    frames = frames.filter((f) => want.has(f.name.toLowerCase()));
+  }
+  if (a.list) {
+    for (const f of frames) console.log(`${f.page} / ${f.name}  (${f.id})`);
+    return;
+  }
+  if (!frames.length) throw new Error("No matching frames.");
+  const o = {
+    ...defaultOptions,
+    output: a.output === "container" ? "container" : "screen",
+    fontScale: a["font-scale"] ? parseFloat(a["font-scale"]) : 0.75,
+    preserveAutoLayout: !a["no-autolayout"],
+    detectComponents: !a["no-components"],
+    detectGalleries: !a["no-galleries"],
+    includeHidden: !!a["include-hidden"],
+    imageMode: a.images === "media" ? "media" : "inline",
+    variables: variables.count ? variables : null,
+    responsive: a.responsive === "off" || a.responsive === "constraints" ? a.responsive : "smart",
+    mergeBreakpoints: !a["no-breakpoints"]
+  };
+  const refs = frames.map((f, i) => ({ id: f.id, name: f.name, width: f.node.absoluteBoundingBox?.width ?? 0, context: f.page, i }));
+  const groups = o.output === "screen" && o.mergeBreakpoints ? groupBreakpoints(refs) : refs.map((r) => [r]);
+  o.screenNames = planGroupScreenNames(groups);
+  mkdirSync(out, { recursive: true });
+  const used = /* @__PURE__ */ new Set();
+  const media = /* @__PURE__ */ new Map();
+  let fillUrls = null;
+  const report = ["# Figma to Power Apps conversion report", ""];
+  const results = [];
+  for (const g of groups) {
+    const irs = g.map((r) => fromRest(frames[r.i].node, file));
+    const assets = emptyAssets();
+    for (const ir of irs) {
+      const plan = planAssets(ir, o);
+      if (!offline) {
+        for (let i = 0; i < plan.svgNodes.length; i += 50) {
+          const ids = plan.svgNodes.slice(i, i + 50);
+          const r = await api(`/v1/images/${key}?ids=${encodeURIComponent(ids.join(","))}&format=svg&svg_outline_text=true&svg_include_id=false`, token);
+          await Promise.all(
+            Object.entries(r.images).map(async ([id, url]) => {
+              if (url) assets.nodes.set(id, dataUri(await download(url), "image/svg+xml"));
+            })
+          );
+        }
+        if (plan.imageRefs.length) {
+          fillUrls ??= (await api(`/v1/files/${key}/images`, token)).meta.images;
+          await Promise.all(
+            plan.imageRefs.map(async (ref) => {
+              const url = fillUrls[ref];
+              if (url) assets.imageFills.set(ref, dataUri(await download(url)));
+            })
+          );
+        }
+      }
+    }
+    const result = g.length > 1 ? convertBreakpointScreen(irs, assets, o, used, media) : convertFrame(irs[0], assets, o, used, media).result;
+    const yaml = toYaml(result);
+    results.push(result);
+    const path = join(out, `${result.name}.pa.yaml`);
+    writeFileSync(path, yaml);
+    const label2 = g.map((r) => frames[r.i].name).join(" + ");
+    console.error(`\u2713 ${label2} -> ${path} (${Math.round(yaml.length / 1024)} KB)`);
+    report.push(`## ${label2} -> ${result.name}`, "", `Size ${Math.round(result.width)} x ${Math.round(result.height)}. ` + Object.entries(result.stats).map(([k, v]) => `${v} ${k}`).join(", "), "");
+    for (const w of result.warnings) report.push(`- ${w}`);
+    report.push("");
+  }
+  if (o.output === "screen" && results.length > 1) {
+    const all = join(out, "AllScreens.pa.yaml");
+    writeFileSync(all, screensYaml(results));
+    console.error(`\u2713 all ${results.length} screens -> ${all} (one paste in the Tree view)`);
+  }
+  let formulas = "";
+  if (variables.count || existingFormulas) {
+    const merged = mergeFormulas(existingFormulas, variables.count ? variables.formulas : "");
+    formulas = merged.text;
+    writeFileSync(join(out, "App.pa.yaml"), appYaml(formulas));
+    writeFileSync(join(out, "App.Formulas.txt"), formulas);
+    const how = existingFormulas ? ` (merged with ${formulasPath}: ${merged.added.length} added, ${merged.updated.length} updated)` : "";
+    console.error(`\u2713 ${variables.count} variables -> ${join(out, "App.Formulas.txt")}${how} (paste into App > Formulas, replacing what is there)`);
+  }
+  if (media.size) {
+    mkdirSync(join(out, "media"), { recursive: true });
+    for (const m of media.values()) writeFileSync(join(out, "media", m.fileName), Buffer.from(m.dataUri.split(",")[1], "base64"));
+    console.error(`\u2713 ${media.size} images -> ${join(out, "media")} (upload in Studio: Media > Upload)`);
+  }
+  report.splice(
+    2,
+    0,
+    "Steps in Power Apps Studio:",
+    "",
+    o.responsive === "off" ? "1. Set the screen size to the design size (Settings > Display > Size)." : "1. Once per app: set App layout to Responsive (Settings > Display; older Studio: turn off Scale to fit) so screens follow the device size.",
+    formulas ? "2. Select App in the Tree view and replace its Formulas property with App.Formulas.txt." : "2. (No Figma variables were found.)",
+    media.size ? "3. Upload every file in media/ (Media > Upload), keeping the file names." : "3. Pictures are embedded in the YAML; nothing to upload.",
+    results.length > 1 && o.output === "screen" ? "4. Open AllScreens.pa.yaml, copy it, right-click in the Tree view and Paste: every screen arrives at once." : "4. Paste each screen file: open it, copy, right-click in the Tree view, Paste.",
+    ""
+  );
+  writeFileSync(join(out, "conversion-report.md"), report.join("\n"));
+}
+main().catch((e) => {
+  console.error("Error:", e.message);
+  process.exit(1);
+});
+export {
+  parseFigmaUrl
+};

@@ -1,0 +1,624 @@
+# Generated from Figma by figma-to-powerapps. Design size 1366 x 768.
+Screens:
+  SignInScreen:
+    Properties:
+      Fill: =RGBA(255, 255, 255, 1)
+    Children:
+      - conSignIn:
+          Control: GroupContainer@1.5.0
+          Variant: AutoLayout
+          Properties:
+            BorderStyle: =BorderStyle.None
+            BorderThickness: =0
+            DropShadow: =DropShadow.None
+            Fill: =RGBA(255, 255, 255, 1)
+            Height: =Parent.Height
+            LayoutAlignItems: =LayoutAlignItems.Start
+            LayoutDirection: =LayoutDirection.Vertical
+            LayoutGap: =0
+            LayoutJustifyContent: =LayoutJustifyContent.Start
+            PaddingBottom: =0
+            PaddingLeft: =0
+            PaddingRight: =0
+            PaddingTop: =0
+            RadiusBottomLeft: =0
+            RadiusBottomRight: =0
+            RadiusTopLeft: =0
+            RadiusTopRight: =0
+            Width: =Parent.Width
+            X: =0
+            Y: =0
+          Children:
+            - conHeader:
+                Control: GroupContainer@1.5.0
+                Variant: AutoLayout
+                Properties:
+                  AlignInContainer: =AlignInContainer.Stretch
+                  BorderColor: =RGBA(229, 231, 235, 1)
+                  BorderStyle: =BorderStyle.Solid
+                  BorderThickness: =1
+                  DropShadow: =DropShadow.None
+                  Fill: =RGBA(255, 255, 255, 1)
+                  FillPortions: =0
+                  Height: =64
+                  LayoutAlignItems: =LayoutAlignItems.Center
+                  LayoutDirection: =LayoutDirection.Horizontal
+                  LayoutGap: =0
+                  LayoutJustifyContent: =LayoutJustifyContent.SpaceBetween
+                  LayoutMinHeight: =0
+                  LayoutMinWidth: =0
+                  PaddingBottom: =12
+                  PaddingLeft: =24
+                  PaddingRight: =24
+                  PaddingTop: =12
+                  RadiusBottomLeft: =0
+                  RadiusBottomRight: =0
+                  RadiusTopLeft: =0
+                  RadiusTopRight: =0
+                  Width: =1366
+                Children:
+                  - grpBrand:
+                      Control: GroupContainer@1.5.0
+                      Variant: ManualLayout
+                      Properties:
+                        AlignInContainer: =AlignInContainer.SetByContainer
+                        BorderStyle: =BorderStyle.None
+                        BorderThickness: =0
+                        DropShadow: =DropShadow.None
+                        Fill: =RGBA(0, 0, 0, 0)
+                        FillPortions: =0
+                        Height: =32
+                        LayoutMinHeight: =0
+                        LayoutMinWidth: =0
+                        RadiusBottomLeft: =0
+                        RadiusBottomRight: =0
+                        RadiusTopLeft: =0
+                        RadiusTopRight: =0
+                        Width: =160
+                      Children:
+                        - conBrand:
+                            Control: GroupContainer@1.5.0
+                            Variant: AutoLayout
+                            Properties:
+                              BorderStyle: =BorderStyle.None
+                              BorderThickness: =0
+                              DropShadow: =DropShadow.None
+                              Fill: =RGBA(0, 0, 0, 0)
+                              Height: =Parent.Height
+                              LayoutAlignItems: =LayoutAlignItems.Center
+                              LayoutDirection: =LayoutDirection.Horizontal
+                              LayoutGap: =8
+                              LayoutJustifyContent: =LayoutJustifyContent.Start
+                              PaddingBottom: =0
+                              PaddingLeft: =0
+                              PaddingRight: =0
+                              PaddingTop: =0
+                              RadiusBottomLeft: =0
+                              RadiusBottomRight: =0
+                              RadiusTopLeft: =0
+                              RadiusTopRight: =0
+                              Width: =Parent.Width
+                              X: =0
+                              Y: =0
+                            Children:
+                              - icoLogo:
+                                  Control: Image@2.2.3
+                                  Properties:
+                                    AlignInContainer: =AlignInContainer.SetByContainer
+                                    BorderThickness: =0
+                                    Fill: =RGBA(0, 0, 0, 0)
+                                    FillPortions: =0
+                                    Height: =28
+                                    Image: |-
+                                      ="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMCIgaGVpZ2h0PSIyMCIgdmlld0JveD0iMCAwIDIwIDIwIj48Y2lyY2xlIGN4PSIxMCIgY3k9IjEwIiByPSI4IiBmaWxsPSIjMjU2M0VCIi8+PC9zdmc+"
+                                    ImagePosition: =ImagePosition.Fit
+                                    LayoutMinHeight: =0
+                                    LayoutMinWidth: =0
+                                    PaddingBottom: =0
+                                    PaddingLeft: =0
+                                    PaddingRight: =0
+                                    PaddingTop: =0
+                                    Width: =28
+                              - lblAppName:
+                                  Control: Label@2.5.1
+                                  Properties:
+                                    Align: =Align.Left
+                                    AlignInContainer: =AlignInContainer.SetByContainer
+                                    Color: =RGBA(31, 41, 55, 1)
+                                    FillPortions: =0
+                                    Font: ="Inter"
+                                    FontWeight: =FontWeight.Bold
+                                    Height: =20
+                                    LayoutMinHeight: =0
+                                    LayoutMinWidth: =0
+                                    LineHeight: =1.25
+                                    PaddingBottom: =0
+                                    PaddingLeft: =0
+                                    PaddingRight: =0
+                                    PaddingTop: =0
+                                    Size: =12
+                                    Text: ="Contoso Approvals"
+                                    VerticalAlign: =VerticalAlign.Middle
+                                    Width: =124
+                                    Wrap: =false
+                        - btnBrand:
+                            Control: Classic/Button@2.2.0
+                            Properties:
+                              BorderStyle: =BorderStyle.None
+                              BorderThickness: =0
+                              Fill: =RGBA(0, 0, 0, 0)
+                              FocusedBorderThickness: =0
+                              Height: =Parent.Height
+                              HoverFill: =RGBA(0, 0, 0, 0.04)
+                              OnSelect: =Back()
+                              PressedFill: =RGBA(0, 0, 0, 0.08)
+                              RadiusBottomLeft: =0
+                              RadiusBottomRight: =0
+                              RadiusTopLeft: =0
+                              RadiusTopRight: =0
+                              Text: =""
+                              Width: =Parent.Width
+                              X: =0
+                              Y: =0
+                  - cirAvatar:
+                      Control: GroupContainer@1.5.0
+                      Variant: ManualLayout
+                      Properties:
+                        AlignInContainer: =AlignInContainer.SetByContainer
+                        BorderStyle: =BorderStyle.None
+                        BorderThickness: =0
+                        DropShadow: =DropShadow.None
+                        Fill: =RGBA(219, 234, 254, 1)
+                        FillPortions: =0
+                        Height: =36
+                        LayoutMinHeight: =0
+                        LayoutMinWidth: =0
+                        RadiusBottomLeft: =18
+                        RadiusBottomRight: =18
+                        RadiusTopLeft: =18
+                        RadiusTopRight: =18
+                        Width: =36
+            - conBody:
+                Control: GroupContainer@1.5.0
+                Variant: AutoLayout
+                Properties:
+                  AlignInContainer: =AlignInContainer.Stretch
+                  BorderStyle: =BorderStyle.None
+                  BorderThickness: =0
+                  DropShadow: =DropShadow.None
+                  Fill: =RGBA(0, 0, 0, 0)
+                  FillPortions: =1
+                  Height: =704
+                  LayoutAlignItems: =LayoutAlignItems.Start
+                  LayoutDirection: =LayoutDirection.Horizontal
+                  LayoutGap: =0
+                  LayoutJustifyContent: =LayoutJustifyContent.Start
+                  LayoutMinHeight: =0
+                  LayoutMinWidth: =0
+                  PaddingBottom: =0
+                  PaddingLeft: =0
+                  PaddingRight: =0
+                  PaddingTop: =0
+                  RadiusBottomLeft: =0
+                  RadiusBottomRight: =0
+                  RadiusTopLeft: =0
+                  RadiusTopRight: =0
+                  Width: =1366
+                Children:
+                  - conSidebar:
+                      Control: GroupContainer@1.5.0
+                      Variant: AutoLayout
+                      Properties:
+                        AlignInContainer: =AlignInContainer.Stretch
+                        BorderStyle: =BorderStyle.None
+                        BorderThickness: =0
+                        DropShadow: =DropShadow.None
+                        Fill: =RGBA(249, 250, 251, 1)
+                        FillPortions: =0
+                        Height: =704
+                        LayoutAlignItems: =LayoutAlignItems.Start
+                        LayoutDirection: =LayoutDirection.Vertical
+                        LayoutGap: =4
+                        LayoutJustifyContent: =LayoutJustifyContent.Start
+                        LayoutMinHeight: =0
+                        LayoutMinWidth: =0
+                        PaddingBottom: =16
+                        PaddingLeft: =SpaceMd
+                        PaddingRight: =SpaceMd
+                        PaddingTop: =16
+                        RadiusBottomLeft: =0
+                        RadiusBottomRight: =0
+                        RadiusTopLeft: =0
+                        RadiusTopRight: =0
+                        Width: =240
+                      Children:
+                        - galSidebar:
+                            Control: Gallery@2.15.0
+                            Variant: Vertical
+                            Properties:
+                              AlignInContainer: =AlignInContainer.Stretch
+                              BorderThickness: =0
+                              Fill: =RGBA(0, 0, 0, 0)
+                              FillPortions: =0
+                              Height: =172
+                              Items: |-
+                                =Table(
+                                  { NavitemFill: RGBA(239, 246, 255, 1), Label: "Dashboard" },
+                                  { NavitemFill: RGBA(0, 0, 0, 0), Label: "Requests" },
+                                  { NavitemFill: RGBA(0, 0, 0, 0), Label: "Approvals" },
+                                  { NavitemFill: RGBA(0, 0, 0, 0), Label: "Settings" }
+                                )
+                              LayoutMinHeight: =0
+                              LayoutMinWidth: =0
+                              ShowNavigation: =false
+                              ShowScrollbar: =false
+                              TemplatePadding: =0
+                              TemplateSize: =44
+                              Width: =208
+                            Children:
+                              - conNavItem:
+                                  Control: GroupContainer@1.5.0
+                                  Variant: AutoLayout
+                                  Properties:
+                                    BorderStyle: =BorderStyle.None
+                                    BorderThickness: =0
+                                    DropShadow: =DropShadow.None
+                                    Fill: =ThisItem.NavitemFill
+                                    Height: =40
+                                    LayoutAlignItems: =LayoutAlignItems.Center
+                                    LayoutDirection: =LayoutDirection.Horizontal
+                                    LayoutGap: =12
+                                    LayoutJustifyContent: =LayoutJustifyContent.Start
+                                    PaddingBottom: =0
+                                    PaddingLeft: =12
+                                    PaddingRight: =12
+                                    PaddingTop: =0
+                                    RadiusBottomLeft: =8
+                                    RadiusBottomRight: =8
+                                    RadiusTopLeft: =8
+                                    RadiusTopRight: =8
+                                    Width: =Parent.TemplateWidth
+                                    X: =0
+                                    Y: =0
+                                  Children:
+                                    - icoIcon:
+                                        Control: Image@2.2.3
+                                        Properties:
+                                          AlignInContainer: =AlignInContainer.SetByContainer
+                                          BorderThickness: =0
+                                          Fill: =RGBA(0, 0, 0, 0)
+                                          FillPortions: =0
+                                          Height: =20
+                                          Image: |-
+                                            ="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMCIgaGVpZ2h0PSIyMCIgdmlld0JveD0iMCAwIDIwIDIwIj48Y2lyY2xlIGN4PSIxMCIgY3k9IjEwIiByPSI4IiBmaWxsPSIjMjU2M0VCIi8+PC9zdmc+"
+                                          ImagePosition: =ImagePosition.Fit
+                                          LayoutMinHeight: =0
+                                          LayoutMinWidth: =0
+                                          PaddingBottom: =0
+                                          PaddingLeft: =0
+                                          PaddingRight: =0
+                                          PaddingTop: =0
+                                          Width: =20
+                                    - lblLabel:
+                                        Control: Label@2.5.1
+                                        Properties:
+                                          Align: =Align.Left
+                                          AlignInContainer: =AlignInContainer.SetByContainer
+                                          Color: =RGBA(55, 65, 81, 1)
+                                          FillPortions: =0
+                                          Font: ="Inter"
+                                          FontWeight: =FontWeight.Normal
+                                          Height: =20
+                                          LayoutMinHeight: =0
+                                          LayoutMinWidth: =0
+                                          LineHeight: =1.43
+                                          PaddingBottom: =0
+                                          PaddingLeft: =0
+                                          PaddingRight: =0
+                                          PaddingTop: =0
+                                          Size: =10.5
+                                          Text: =ThisItem.Label
+                                          VerticalAlign: =VerticalAlign.Middle
+                                          Width: =120
+                                          Wrap: =false
+                  - conContent:
+                      Control: GroupContainer@1.5.0
+                      Variant: ManualLayout
+                      Properties:
+                        AlignInContainer: =AlignInContainer.Stretch
+                        BorderStyle: =BorderStyle.None
+                        BorderThickness: =0
+                        DropShadow: =DropShadow.None
+                        Fill: =RGBA(243, 244, 246, 1)
+                        FillPortions: =1
+                        Height: =704
+                        LayoutMinHeight: =0
+                        LayoutMinWidth: =0
+                        RadiusBottomLeft: =0
+                        RadiusBottomRight: =0
+                        RadiusTopLeft: =0
+                        RadiusTopRight: =0
+                        Width: =1126
+                      Children:
+                        - conSignInCard:
+                            Control: GroupContainer@1.5.0
+                            Variant: ManualLayout
+                            Properties:
+                              BorderColor: =RGBA(229, 231, 235, 1)
+                              BorderStyle: =BorderStyle.Solid
+                              BorderThickness: =1
+                              DropShadow: =DropShadow.Bold
+                              Fill: =ColorSurface
+                              Height: =440
+                              RadiusBottomLeft: =RadiusLg
+                              RadiusBottomRight: =RadiusLg
+                              RadiusTopLeft: =RadiusLg
+                              RadiusTopRight: =RadiusLg
+                              Width: =480
+                              X: =323
+                              Y: =120
+                            Children:
+                              - lblTitle:
+                                  Control: Label@2.5.1
+                                  Properties:
+                                    Align: =Align.Left
+                                    Color: =ColorText
+                                    Font: ="Inter"
+                                    FontWeight: =FontWeight.Bold
+                                    Height: =32
+                                    LineHeight: =1.33
+                                    PaddingBottom: =0
+                                    PaddingLeft: =0
+                                    PaddingRight: =0
+                                    PaddingTop: =0
+                                    Size: =18
+                                    Text: =CopyWelcomeTitle
+                                    VerticalAlign: =VerticalAlign.Top
+                                    Width: =416
+                                    X: =32
+                                    Y: =32
+                              - lblSubtitle:
+                                  Control: Label@2.5.1
+                                  Properties:
+                                    Align: =Align.Left
+                                    Color: =RGBA(107, 114, 128, 1)
+                                    Font: ="Inter"
+                                    FontWeight: =FontWeight.Normal
+                                    Height: =20
+                                    LineHeight: =1.43
+                                    PaddingBottom: =0
+                                    PaddingLeft: =0
+                                    PaddingRight: =0
+                                    PaddingTop: =0
+                                    Size: =10.5
+                                    Text: ="Sign in to review your pending approvals."
+                                    VerticalAlign: =VerticalAlign.Middle
+                                    Width: =416
+                                    Wrap: =false
+                                    X: =32
+                                    Y: =68
+                              - txtEmailInput:
+                                  Control: Classic/TextInput@2.3.2
+                                  Properties:
+                                    BorderColor: =RGBA(209, 213, 219, 1)
+                                    BorderStyle: =BorderStyle.Solid
+                                    BorderThickness: =1
+                                    Color: =ColorFade(RGBA(156, 163, 175, 1), -55%)
+                                    Default: =""
+                                    Fill: =RGBA(255, 255, 255, 1)
+                                    FocusedBorderColor: =Self.BorderColor
+                                    FocusedBorderThickness: =Self.BorderThickness
+                                    Font: ="Inter"
+                                    FontWeight: =FontWeight.Normal
+                                    Height: =44
+                                    HintText: ="you@contoso.com"
+                                    HoverBorderColor: =Self.BorderColor
+                                    PaddingBottom: =0
+                                    PaddingLeft: =16
+                                    PaddingRight: =8
+                                    PaddingTop: =0
+                                    RadiusBottomLeft: =8
+                                    RadiusBottomRight: =8
+                                    RadiusTopLeft: =8
+                                    RadiusTopRight: =8
+                                    Size: =10.5
+                                    Width: =416
+                                    X: =32
+                                    Y: =112
+                              - grpPasswordInput:
+                                  Control: GroupContainer@1.5.0
+                                  Variant: ManualLayout
+                                  Properties:
+                                    BorderStyle: =BorderStyle.None
+                                    BorderThickness: =0
+                                    DropShadow: =DropShadow.None
+                                    Fill: =RGBA(0, 0, 0, 0)
+                                    Height: =44
+                                    RadiusBottomLeft: =0
+                                    RadiusBottomRight: =0
+                                    RadiusTopLeft: =0
+                                    RadiusTopRight: =0
+                                    Width: =416
+                                    X: =32
+                                    Y: =168
+                                  Children:
+                                    - txtPasswordInput:
+                                        Control: Classic/TextInput@2.3.2
+                                        Properties:
+                                          BorderColor: =RGBA(209, 213, 219, 1)
+                                          BorderStyle: =BorderStyle.Solid
+                                          BorderThickness: =1
+                                          Color: =ColorFade(RGBA(156, 163, 175, 1), -55%)
+                                          Default: =""
+                                          Fill: =RGBA(255, 255, 255, 1)
+                                          FocusedBorderColor: =Self.BorderColor
+                                          FocusedBorderThickness: =Self.BorderThickness
+                                          Font: ="Inter"
+                                          FontWeight: =FontWeight.Normal
+                                          Height: =Parent.Height
+                                          HintText: ="Password"
+                                          HoverBorderColor: =Self.BorderColor
+                                          Mode: =TextMode.Password
+                                          PaddingBottom: =0
+                                          PaddingLeft: =16
+                                          PaddingRight: =8
+                                          PaddingTop: =0
+                                          RadiusBottomLeft: =8
+                                          RadiusBottomRight: =8
+                                          RadiusTopLeft: =8
+                                          RadiusTopRight: =8
+                                          Size: =10.5
+                                          Width: =Parent.Width
+                                          X: =0
+                                          Y: =0
+                                    - icoEyeIcon:
+                                        Control: Image@2.2.3
+                                        Properties:
+                                          BorderThickness: =0
+                                          Fill: =RGBA(0, 0, 0, 0)
+                                          Height: =20
+                                          Image: |-
+                                            ="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMCIgaGVpZ2h0PSIyMCIgdmlld0JveD0iMCAwIDIwIDIwIj48Y2lyY2xlIGN4PSIxMCIgY3k9IjEwIiByPSI4IiBmaWxsPSIjMjU2M0VCIi8+PC9zdmc+"
+                                          ImagePosition: =ImagePosition.Fit
+                                          PaddingBottom: =0
+                                          PaddingLeft: =0
+                                          PaddingRight: =0
+                                          PaddingTop: =0
+                                          Width: =20
+                                          X: =380
+                                          Y: =12
+                              - tglRememberToggle:
+                                  Control: Classic/Toggle@2.1.0
+                                  Properties:
+                                    Default: =true
+                                    Height: =22
+                                    ShowLabel: =false
+                                    TrueFill: =RGBA(37, 99, 235, 1)
+                                    Width: =40
+                                    X: =32
+                                    Y: =228
+                              - lblRemember:
+                                  Control: Label@2.5.1
+                                  Properties:
+                                    Align: =Align.Left
+                                    Color: =RGBA(31, 41, 55, 1)
+                                    Font: ="Inter"
+                                    FontWeight: =FontWeight.Normal
+                                    Height: =20
+                                    LineHeight: =1.43
+                                    PaddingBottom: =0
+                                    PaddingLeft: =0
+                                    PaddingRight: =0
+                                    PaddingTop: =0
+                                    Size: =10.5
+                                    Text: ="Keep me signed in"
+                                    VerticalAlign: =VerticalAlign.Middle
+                                    Width: =200
+                                    Wrap: =false
+                                    X: =84
+                                    Y: =229
+                              - btnButtonPrimary:
+                                  Control: Classic/Button@2.2.0
+                                  Properties:
+                                    Align: =Align.Center
+                                    BorderStyle: =BorderStyle.None
+                                    BorderThickness: =0
+                                    Color: =RGBA(255, 255, 255, 1)
+                                    Fill: =ColorPrimary
+                                    FocusedBorderThickness: =0
+                                    Font: ="Inter"
+                                    FontWeight: =FontWeight.Semibold
+                                    Height: =44
+                                    HoverBorderColor: =Self.BorderColor
+                                    HoverColor: =Self.Color
+                                    HoverFill: =ColorFade(Self.Fill, -10%)
+                                    OnSelect: =Navigate(DashboardScreen, ScreenTransition.None)
+                                    PaddingBottom: =0
+                                    PaddingLeft: =0
+                                    PaddingRight: =0
+                                    PaddingTop: =0
+                                    PressedBorderColor: =Self.BorderColor
+                                    PressedColor: =Self.Color
+                                    PressedFill: =ColorFade(Self.Fill, -20%)
+                                    RadiusBottomLeft: =8
+                                    RadiusBottomRight: =8
+                                    RadiusTopLeft: =8
+                                    RadiusTopRight: =8
+                                    Size: =10.5
+                                    Text: ="Sign in"
+                                    VerticalAlign: =VerticalAlign.Middle
+                                    Width: =416
+                                    X: =32
+                                    Y: =274
+                              - linDivider:
+                                  Control: Rectangle@2.3.0
+                                  Properties:
+                                    BorderThickness: =0
+                                    Fill: =RGBA(229, 231, 235, 1)
+                                    Height: =1
+                                    Width: =416
+                                    X: =32
+                                    Y: =342
+                              - grpHelp:
+                                  Control: GroupContainer@1.5.0
+                                  Variant: ManualLayout
+                                  Properties:
+                                    BorderStyle: =BorderStyle.None
+                                    BorderThickness: =0
+                                    DropShadow: =DropShadow.None
+                                    Fill: =RGBA(0, 0, 0, 0)
+                                    Height: =20
+                                    RadiusBottomLeft: =0
+                                    RadiusBottomRight: =0
+                                    RadiusTopLeft: =0
+                                    RadiusTopRight: =0
+                                    Width: =416
+                                    X: =32
+                                    Y: =362
+                                  Children:
+                                    - htmHelp:
+                                        Control: HtmlViewer@2.1.0
+                                        Properties:
+                                          Height: =Parent.Height
+                                          HtmlText: |-
+                                            ="<div style='margin:0 0 -8px 0;height:20px;overflow:hidden;text-align:center;line-height:20px;'><span style='font-family:Inter,Segoe UI,sans-serif;font-size:14px;font-weight:400;color:rgba(107,114,128,1);line-height:20px;'>Need help? </span><span style='font-family:Inter,Segoe UI,sans-serif;font-size:14px;font-weight:600;color:rgba(37,99,235,1);text-decoration:underline;line-height:20px;'>Contact IT support</span></div>"
+                                          PaddingBottom: =0
+                                          PaddingLeft: =0
+                                          PaddingRight: =0
+                                          PaddingTop: =0
+                                          Width: =Parent.Width
+                                          X: =0
+                                          Y: =0
+                                    - btnHelp:
+                                        Control: Classic/Button@2.2.0
+                                        Properties:
+                                          BorderStyle: =BorderStyle.None
+                                          BorderThickness: =0
+                                          Fill: =RGBA(0, 0, 0, 0)
+                                          FocusedBorderThickness: =0
+                                          Height: =Parent.Height
+                                          HoverFill: =RGBA(0, 0, 0, 0.04)
+                                          OnSelect: |-
+                                            =Launch("https://support.contoso.com")
+                                          PressedFill: =RGBA(0, 0, 0, 0.08)
+                                          Text: =""
+                                          Width: =Parent.Width
+                                          X: =0
+                                          Y: =0
+                              - imgHeroImage:
+                                  Control: Image@2.2.3
+                                  Properties:
+                                    BorderStyle: =BorderStyle.None
+                                    BorderThickness: =0
+                                    Fill: =RGBA(0, 0, 0, 0)
+                                    Height: =32
+                                    Image: |-
+                                      ="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDK+mmyAAAAABJRU5ErkJggg=="
+                                    ImagePosition: =ImagePosition.Fill
+                                    RadiusBottomLeft: =4
+                                    RadiusBottomRight: =4
+                                    RadiusTopLeft: =4
+                                    RadiusTopRight: =4
+                                    Width: =64
+                                    X: =32
+                                    Y: =396

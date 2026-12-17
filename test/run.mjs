@@ -1,0 +1,290 @@
+// End-to-end test: fixture REST JSON -> IR -> Power Apps YAML, then parse and validate
+// against Microsoft's pa.yaml v3 schema.
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import YAML from 'yaml';
+import Ajv from 'ajv';
+import { buildFixture } from './fixture.mjs';
+import * as core from '../dist/core.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const schema = YAML.parse(readFileSync(join(here, 'schema/pa.schema.yaml'), 'utf8'));
+// One pattern in Microsoft's schema (PCF control ids) has an unbalanced ')'; treat it as match-all.
+const safeRegExp = (str, flags) => { try { return new RegExp(str, flags); } catch { return /[\s\S]*/; } };
+safeRegExp.code = 'new RegExp';
+const ajv = new Ajv({ allErrors: true, strict: false, code: { regExp: safeRegExp } });
+const validate = ajv.compile(schema);
+
+const file = buildFixture();
+const frame = core.topFrames(file)[0];
+const ir = core.fromRest(frame.node, { ...file, frameNames: file.frameNames });
+const variables = core.buildVariables(file.variables);
+const plan = core.planAssets(ir, { ...core.defaultOptions });
+const assets = core.emptyAssets();
+for (const id of plan.svgNodes) assets.nodes.set(id, 'data:image/svg+xml;base64,PHN2Zy8+');
+for (const ref of plan.imageRefs) assets.imageFills.set(ref, 'data:image/png;base64,iVBORw0KGgo=');
+
+let failures = 0;
+const test = (name, fn) => {
+  try {
+    fn();
+    console.log('ok   ', name);
+  } catch (e) {
+    failures++;
+    console.log('FAIL ', name, '\n     ', e.message);
+  }
+};
+
+const outDir = join(here, 'out');
+mkdirSync(outDir, { recursive: true });
+
+for (const output of ['screen', 'container']) {
+  const { yaml, result } = core.convertFrame(ir, assets, { output, variables });
+  writeFileSync(join(outDir, `${output}.pa.yaml`), yaml);
+  const doc = YAML.parse(output === 'screen' ? yaml : `Screens:\n  Test:\n    Children:\n${yaml.split('\n').filter((l) => !l.startsWith('#')).map((l) => '      ' + l).join('\n')}`);
+
+  test(`${output}: YAML parses and matches pa.yaml v3 schema`, () => {
+    const ok = validate(doc);
+    assert.ok(ok, JSON.stringify(validate.errors?.slice(0, 5), null, 1));
+  });
+
+  test(`${output}: every formula starts with =`, () => {
+    const walk = (c) => {
+      const [name, body] = Object.entries(c)[0];
+      for (const [k, v] of Object.entries(body.Properties ?? {})) assert.ok(String(v).startsWith('='), `${name}.${k} = ${v}`);
+      (body.Children ?? []).forEach(walk);
+    };
+    Object.values(doc.Screens).forEach((s) => (s.Children ?? []).forEach(walk));
+  });
+
+  test(`${output}: control names are unique`, () => {
+    const names = [...yaml.matchAll(/^\s*- (\w+):$/gm)].map((m) => m[1]);
+    assert.equal(new Set(names).size, names.length, names.join(','));
+  });
+
+  if (output === 'screen') {
+    console.log('      stats', JSON.stringify(result.stats));
+    console.log('      warnings', result.warnings.length);
+  }
+}
+
+const { yaml } = core.convertFrame(ir, assets, { output: 'screen', variables });
+writeFileSync(join(outDir, 'AppFormulas.txt'), variables.formulas);
+writeFileSync(join(outDir, 'App.pa.yaml'), core.appYaml(variables.formulas));
+const find = (re) => assert.match(yaml, re);
+test('header keeps auto layout with space between', () => {
+  find(/LayoutJustifyContent: =LayoutJustifyContent.SpaceBetween/);
+  find(/LayoutDirection: =LayoutDirection.Horizontal/);
+});
+test('nav items become a gallery with a Table of labels', () => {
+  find(/Control: Gallery@2.15.0\n\s+Variant: Vertical/);
+  find(/Label: "Dashboard"/);
+  find(/TemplateSize: =44/);
+  find(/Text: =ThisItem.Label/);
+});
+test('primary button becomes a Classic/Button', () => {
+  find(/- btnButtonPrimary:\n\s+Control: Classic\/Button@2.2.0/);
+  find(/Text: ="Sign in"/);
+  find(/Fill: =RGBA\(37, 99, 235, 1\)/);
+});
+test('inputs become text inputs with hint text, password mode and icon overlay', () => {
+  find(/HintText: ="you@contoso.com"/);
+  find(/Mode: =TextMode.Password/);
+  find(/- icoEyeIcon:/);
+});
+test('toggle, divider, image fill, icon, rich text', () => {
+  find(/Control: Classic\/Toggle@2.1.0/);
+  find(/- linDivider:\n\s+Control: Rectangle@2.3.0/);
+  find(/Image: \|-\n\s+="data:image\/png;base64/);
+  find(/- icoLogo:/);
+  find(/Control: HtmlViewer@2.1.0/);
+  find(/- tglRememberToggle:[\s\S]*?Default: =true/); // knob drawn on the right
+  find(/Segoe UI,sans-serif/); // font fallback in HTML text
+  find(/margin:0 0 -8px 0;height:20px;overflow:hidden/); // no scrollbar in HTML text
+});
+test('font sizes convert px to pt', () => {
+  find(/Size: =18\n/); // 24px title
+  find(/Size: =10.5\n/); // 14px body
+});
+test('card keeps radius, border and shadow', () => {
+  find(/- conSignInCard:[\s\S]*?DropShadow: =DropShadow.Bold[\s\S]*?RadiusTopLeft: =RadiusLg/);
+});
+
+test('App.Formulas from variables, with modes and aliases', () => {
+  const f = variables.formulas;
+  assert.match(f, /^Blue600 = RGBA\(37, 99, 235, 1\); \/\/ fig:V:blue600$/m);
+  assert.match(f, /^ThemeMode = "Light";$/m);
+  assert.match(f, /^ColorPrimary = Switch\(ThemeMode, "Dark", RGBA\(59, 130, 246, 1\), Blue600\); \/\/ fig:/m);
+  assert.match(f, /^SpaceMd = 16; \/\/ fig:/m);
+  assert.match(f, /^CopyWelcomeTitle = "Welcome back"; \/\/ fig:/m);
+  assert.match(f, /^WidthToken = 1366; \/\/ fig:/m);
+  const app = YAML.parse(core.appYaml(f));
+  assert.ok(validate(app), JSON.stringify(validate.errors?.slice(0, 3)));
+});
+test('bound properties reference the named formulas', () => {
+  find(/- btnButtonPrimary:[\s\S]*?Fill: =ColorPrimary/);
+  find(/- conSignInCard:[\s\S]*?Fill: =ColorSurface[\s\S]*?RadiusTopLeft: =RadiusLg/);
+  find(/- conSidebar:[\s\S]*?PaddingLeft: =SpaceMd/);
+  find(/- lblTitle:[\s\S]*?Color: =ColorText[\s\S]*?Text: =CopyWelcomeTitle/);
+});
+test('prototype links become OnSelect', () => {
+  find(/OnSelect: =Navigate\(DashboardScreen, ScreenTransition.None\)/);
+  find(/OnSelect: =Launch\("https:\/\/support.contoso.com"\)|OnSelect: \|-\n\s+=Launch\("https:\/\/support.contoso.com"\)/);
+  find(/OnSelect: =Back\(\)/);
+});
+test('hug text in a space-between row fills the free space', () => {
+  const box = (x, y, w, h) => ({ x, y, width: w, height: h });
+  const txt = (id, name, chars, x) => ({ id, name, type: 'TEXT', visible: true, characters: chars, absoluteBoundingBox: box(x, 10, 91, 22), fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }], style: { fontFamily: 'Inter', fontWeight: 600, fontSize: 18, textAlignHorizontal: 'LEFT', textAlignVertical: 'CENTER', textAutoResize: 'WIDTH_AND_HEIGHT' }, layoutSizingHorizontal: 'HUG' });
+  const row = { id: 'r1', name: 'Row', type: 'FRAME', visible: true, absoluteBoundingBox: box(0, 0, 200, 40), layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'SPACE_BETWEEN', counterAxisAlignItems: 'CENTER', itemSpacing: 5, fills: [],
+    children: [txt('t1', 'Name', 'Panhandle', 0), { id: 'c1', name: 'Chevron', type: 'RECTANGLE', visible: true, absoluteBoundingBox: box(185, 12, 15, 15), fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }] }, ] };
+  const { yaml } = core.convertFrame(core.fromRest(row), core.emptyAssets(), { output: 'container' });
+  assert.match(yaml, /- lblName:[\s\S]*?FillPortions: =1/);
+  const row2 = { ...row, children: [row.children[1], txt('t2', 'Price', '$120', 100)] };
+  const y2 = core.convertFrame(core.fromRest(row2), core.emptyAssets(), { output: 'container' }).yaml;
+  assert.match(y2, /- lblPrice:[\s\S]*?Align: =Align.Right[\s\S]*?FillPortions: =1/);
+});
+test('formulas merge: same names update, new ones are added, hand-written ones kept', () => {
+  const existing = '=// mine\nMyBrand = RGBA(1, 2, 3, 1);\nBlue600 = RGBA(0, 0, 0, 1); // fig:V:blue600\nGreeting = "Hi; there";\n';
+  const m = core.mergeFormulas(existing, variables.formulas);
+  assert.match(m.text, /^MyBrand = RGBA\(1, 2, 3, 1\);$/m);
+  assert.match(m.text, /^Greeting = "Hi; there";$/m);
+  assert.match(m.text, /^Blue600 = RGBA\(37, 99, 235, 1\); \/\/ fig:V:blue600$/m);
+  assert.equal((m.text.match(/^Blue600 =/gm) || []).length, 1);
+  assert.deepEqual(m.updated, ['Blue600']);
+  assert.ok(m.added.includes('ColorPrimary') && m.added.includes('ThemeMode'));
+  assert.match(m.text, /\/\/ Added from Figma\n/);
+  // merging the result again changes nothing
+  const again = core.mergeFormulas(m.text, variables.formulas);
+  assert.equal(again.added.length + again.updated.length, 0);
+  assert.equal(again.text, m.text);
+  // names already in the app win, so earlier screens keep working
+  const kept = core.buildVariables(file.variables, core.formulaNamesById('BrandBlue = RGBA(37, 99, 235, 1); // fig:V:blue600'));
+  assert.match(kept.formulas, /^BrandBlue = RGBA\(37, 99, 235, 1\); \/\/ fig:V:blue600$/m);
+  assert.match(kept.formulas, /^ColorPrimary = Switch\(ThemeMode, "Dark", RGBA\(59, 130, 246, 1\), BrandBlue\);/m);
+});
+test('several screens at once: unique names, one paste, links between them', () => {
+  const names = core.planScreenNames([
+    { id: 'a', name: 'Home', context: 'Light' },
+    { id: 'b', name: 'Home', context: 'Dark' },
+    { id: 'c', name: 'Details', context: 'Light' },
+  ]);
+  assert.deepEqual([...names.values()], ['LightHomeScreen', 'DarkHomeScreen', 'DetailsScreen']);
+  const nav = { id: 'n1', name: 'Home', type: 'FRAME', visible: true, absoluteBoundingBox: { x: 0, y: 0, width: 100, height: 100 }, fills: [],
+    children: [{ id: 'b1', name: 'Go', type: 'RECTANGLE', visible: true, absoluteBoundingBox: { x: 0, y: 0, width: 50, height: 20 }, fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 } }],
+      reactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId: 'n2', navigation: 'NAVIGATE' }] }] }] };
+  const det = { ...nav, id: 'n2', name: 'Home', children: [] };
+  const screenNames = core.planScreenNames([{ id: 'n1', name: 'Home', context: 'Light' }, { id: 'n2', name: 'Home', context: 'Dark' }]);
+  const used = new Set();
+  const rs = [nav, det].map((n) => core.convertFrame(core.fromRest(n), core.emptyAssets(), { output: 'screen', screenNames }, used).result);
+  const y = core.screensYaml(rs);
+  assert.match(y, /^  LightHomeScreen:$/m);
+  assert.match(y, /^  DarkHomeScreen:$/m);
+  assert.match(y, /OnSelect: =Navigate\(DarkHomeScreen, ScreenTransition.None\)/);
+  assert.ok(!rs[0].warnings.some((w) => /navigate to/.test(w)), rs[0].warnings.join('; '));
+  assert.ok(validate(YAML.parse(y)), JSON.stringify(validate.errors?.slice(0, 3)));
+});
+const box = (id, name, x, y, w, h, extra = {}, children = []) => ({ id, name, type: 'RECTANGLE', visible: true,
+  absoluteBoundingBox: { x, y, width: w, height: h }, fills: [{ type: 'SOLID', color: { r: 0.2, g: 0.3, b: 0.9, a: 1 } }], ...extra, children });
+const fr = (id, name, w, h, children, extra = {}) => ({ id, name, type: 'FRAME', visible: true,
+  absoluteBoundingBox: { x: 0, y: 0, width: w, height: h }, fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 } }], ...extra, children });
+const propsOf = (y, name) => {
+  const find = (list) => { for (const item of list ?? []) { const [k, v] = Object.entries(item)[0]; if (k === name) return v.Properties ?? {}; const r = find(v.Children); if (r) return r; } };
+  const doc = YAML.parse(y);
+  const scr = Object.values(doc.Screens ?? {})[0];
+  return find(scr ? scr.Children : doc);
+};
+
+test('Figma constraints become formulas that follow the screen size', () => {
+  const f = fr('r1', 'Home', 390, 844, [
+    box('h', 'Header', 0, 0, 390, 64, { constraints: { horizontal: 'LEFT_RIGHT', vertical: 'TOP' } }),
+    box('fab', 'Fab', 318, 772, 56, 56, { constraints: { horizontal: 'RIGHT', vertical: 'BOTTOM' } }),
+    box('logo', 'Logo', 145, 300, 100, 100, { constraints: { horizontal: 'CENTER', vertical: 'CENTER' } }),
+    box('pin', 'Pinned', 20, 120, 80, 40, { constraints: { horizontal: 'LEFT', vertical: 'TOP' } }),
+  ]);
+  const { yaml: y } = core.convertFrame(core.fromRest(f), core.emptyAssets(), { output: 'screen', responsive: 'constraints' });
+  assert.ok(validate(YAML.parse(y)), JSON.stringify(validate.errors?.slice(0, 3)));
+  const strip = (s) => String(s).replace(/\s+/g, '');
+  const h = propsOf(y, 'recHeader');
+  assert.equal(strip(h.Width), '=Parent.Width', 'header width ' + h.Width);
+  const fab = propsOf(y, 'recFab');
+  assert.match(strip(fab.X), /^=Parent\.Width-72$/, 'fab x ' + fab.X);
+  assert.match(strip(fab.Y), /^=Parent\.Height-72$/, 'fab y ' + fab.Y);
+  const logo = propsOf(y, 'recLogo');
+  assert.match(strip(logo.X), /^=\(Parent\.Width-100\)\/2/, 'logo x ' + logo.X);
+  const pin = propsOf(y, 'recPinned');
+  assert.equal(strip(pin.X), '=20');
+  // fixed pixels when sizing is off
+  const { yaml: fixed } = core.convertFrame(core.fromRest(f), core.emptyAssets(), { output: 'screen', responsive: 'off' });
+  assert.doesNotMatch(fixed, /Parent\.Width -|Parent\.Width-/);
+});
+test('smart sizing guesses for layers left at the default constraint', () => {
+  const f = fr('r2', 'Home', 390, 844, [
+    box('bar', 'Bar', 0, 0, 390, 64),
+    box('card', 'Card', 16, 100, 358, 120),
+    box('badge', 'Badge', 175, 400, 40, 40),
+    box('cta', 'Cta', 300, 780, 70, 44),
+  ]);
+  const { yaml: y } = core.convertFrame(core.fromRest(f), core.emptyAssets(), { output: 'screen' });
+  const strip = (s) => String(s).replace(/\s+/g, '');
+  assert.equal(strip(propsOf(y, 'recBar').Width), '=Parent.Width');
+  assert.match(strip(propsOf(y, 'recCard').Width), /^=Parent\.Width-32$/);
+  assert.match(strip(propsOf(y, 'recBadge').X), /^=\(Parent\.Width-40\)\/2/);
+  assert.match(strip(propsOf(y, 'recCta').X), /^=Parent\.Width-90$/);
+  assert.match(strip(propsOf(y, 'recCta').Y), /^=Parent\.Height-64$/);
+});
+test('phone, tablet and desktop frames become one screen that switches by width', () => {
+  const refs = [
+    { id: 'm', name: 'Home – Mobile', width: 390, context: 'App' },
+    { id: 'd', name: 'Home – Desktop', width: 1440, context: 'App' },
+    { id: 't', name: 'Home (Tablet 834)', width: 834, context: 'App' },
+    { id: 'x', name: 'Settings', width: 390, context: 'App' },
+    { id: 'l', name: 'Home', width: 390, context: 'Light' },
+    { id: 'k', name: 'Home', width: 390, context: 'Dark' },
+  ];
+  const groups = core.groupBreakpoints(refs);
+  assert.deepEqual(groups.map((g) => g.map((r) => r.id)), [['m', 't', 'd'], ['x'], ['l'], ['k']]);
+  assert.deepEqual(core.groupBreakpoints([{ id: 'a', name: 'Card', width: 390 }, { id: 'b', name: 'Card', width: 390 }]).length, 2);
+  assert.deepEqual(core.breakpointsFor([390, 834, 1440]), [612, 1137]);
+  const names = core.planGroupScreenNames(groups);
+  assert.equal(names.get('m'), names.get('d'));
+  assert.equal(new Set(names.values()).size, 4);
+  const pair = core.planGroupScreenNames(core.groupBreakpoints([refs[0], refs[1]]));
+  assert.deepEqual([...pair.values()], ['HomeScreen', 'HomeScreen']);
+  const mob = fr('m', 'Home – Mobile', 390, 844, [box('b1', 'Bar', 0, 0, 390, 64,
+    { reactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId: 'd', navigation: 'NAVIGATE' }] }] })]);
+  const desk = fr('d', 'Home – Desktop', 1440, 900, [box('b2', 'Bar', 0, 0, 1440, 72), box('side', 'Sidebar', 0, 72, 280, 828)],
+    { fills: [{ type: 'SOLID', color: { r: 0.95, g: 0.95, b: 0.97, a: 1 } }] });
+  const r = core.convertBreakpointScreen([core.fromRest(desk), core.fromRest(mob)], core.emptyAssets(), { ...core.defaultOptions, output: 'screen', screenNames: pair }, new Set());
+  const y = core.toYaml(r);
+  assert.ok(validate(YAML.parse(y)), JSON.stringify(validate.errors?.slice(0, 3)));
+  assert.equal(r.name, 'HomeScreen');
+  assert.match(y, /- conPhoneHome:/);
+  assert.match(y, /- conDesktopHome:/);
+  assert.match(y, /Visible: =Parent.Width < 915/);
+  assert.match(y, /Visible: =Parent.Width >= 915/);
+  assert.match(y, /Navigate\(HomeScreen/);
+  assert.ok(r.warnings[0].includes('App layout to Responsive'), r.warnings[0]);
+  const doc = YAML.parse(y);
+  const kids = doc.Screens.HomeScreen.Children.map((c) => Object.keys(c)[0]);
+  assert.deepEqual(kids, ['conPhoneHome', 'conDesktopHome']);
+  // control names stay unique across layouts
+  const all = [...y.matchAll(/^\s*- (\w+):$/gm)].map((m) => m[1]);
+  assert.equal(new Set(all).size, all.length, all.join(','));
+});
+test('media mode references uploaded files by name and lists them', () => {
+  const { yaml: y, result } = core.convertFrame(ir, assets, { output: 'screen', variables, imageMode: 'media' });
+  assert.ok(result.media.length >= 2, 'media files: ' + result.media.length);
+  assert.doesNotMatch(y, /data:image/);
+  assert.match(y, /Image: =assetHeroImage/);
+  assert.ok(result.media.every((m) => m.fileName.startsWith(m.name + '.')));
+  // same picture used several times is exported once
+  assert.equal(new Set(result.media.map((m) => m.dataUri)).size, result.media.length);
+});
+
+if (failures) {
+  console.log(`\n${failures} failed`);
+  process.exit(1);
+}
+console.log('\nall passed');
