@@ -1,6 +1,6 @@
 # Gap analysis: from design converter to enterprise Power Apps builder
 
-Status: proposal for review, 17 December 2026. Nothing in this document has been built yet.
+Status: roadmap approved 17 December 2026, SharePoint first. Phase 0 is done except the canvas authoring MCP trial (see below).
 
 ## Summary
 
@@ -181,7 +181,10 @@ So the plan for data is layered:
 
 Ordered by value to a maker. One pull request per phase, each verified by importing into real Studio, keeping the fidelity check passing, with README updates and a "how to try it" section.
 
-### Phase 0: Foundations (S to M)
+### Phase 0: Foundations (S to M), done
+
+Done: tests on every pull request, app details (description, tile colour, language, App.OnError, App.ConfirmExit), tab-only token storage and a Content Security Policy, and the reference formats in `docs/STUDIO-FORMATS.md`, read from a real solution export with SharePoint lists, environment variables, connection references, Office 365 connectors, a flow and forms. Still to try: the canvas authoring MCP server, which needs .NET 10 and a live Studio session, so it moves to the start of Phase 1.
+
 
 - Pull request CI: `npm test` and `npm run fidelity` on every PR.
 - Reference exports: build a small app in Studio with a SharePoint list, a Dataverse table, Office 365 Users and Outlook, a form, and a flow; save its `.msapp` and solution `.zip` as test fixtures (private ones kept outside the public repo). Every later phase reads formats from these.
