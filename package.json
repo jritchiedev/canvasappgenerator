@@ -1,13 +1,15 @@
 {
   "name": "figma-to-powerapps",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "description": "Convert Figma frames into Power Apps canvas YAML (Figma plugin + CLI)",
   "main": "dist/core.mjs",
   "scripts": {
     "build": "tsc -p . && node build.mjs",
-    "test": "node build.mjs && node test/run.mjs && node test/plugin-smoke.mjs",
+    "test": "node build.mjs && node test/run.mjs && node test/designcheck.mjs && node test/plugin-smoke.mjs",
     "preview": "node test/preview.mjs",
-    "site": "node build.mjs && node build-web.mjs"
+    "site": "node build.mjs && node build-web.mjs",
+    "publish-check": "node build.mjs && node publish/check.mjs",
+    "publish-art": "node publish/render.mjs"
   },
   "license": "MIT",
   "devDependencies": {
