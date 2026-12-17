@@ -183,7 +183,8 @@ test('modern controls option: Fluent controls, classic click layers stay', () =>
   assert.match(y1, /Placeholder: =/);
   assert.match(y1, /Type: =TextInputType\.Password/);
   assert.match(y1, /Control: ModernToggle@1\.0\.1/);
-  assert.doesNotMatch(y1, /HintText|FocusedBorderColor|TrueFill|ShowLabel/);
+  // Classic click layers keep their focus ring; the modern inputs drop classic-only props.
+  assert.doesNotMatch(y1, /HintText|TrueFill|ShowLabel|TabIndex: =0\n\s+Type:/);
   assert.doesNotMatch(y1, /Checked:/);
 });
 

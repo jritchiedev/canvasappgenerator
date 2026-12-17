@@ -2,7 +2,7 @@
 // images, runs the shared converter and sends the Power Apps YAML to the UI.
 
 import { contextIds, buildContext, indexInstances, variantsFromJson, contextAssetRoots, type DesignContext, type IRNode } from '../core';
-import { fromRest, planAssets, convertFrame, defaultOptions, SNAPSHOT_FORMAT, type Snapshot, emptyAssets, dataUri, screensYaml, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, formulaNamesById, designCheck, groupIssues, dataChecklist, type ConvertOptions, type ScreenResult, type MediaFile, type VariablesMeta } from '../core';
+import { themeOnStart, fromRest, planAssets, convertFrame, defaultOptions, SNAPSHOT_FORMAT, type Snapshot, emptyAssets, dataUri, screensYaml, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, formulaNamesById, designCheck, groupIssues, dataChecklist, type ConvertOptions, type ScreenResult, type MediaFile, type VariablesMeta } from '../core';
 import { controlYaml } from '../core/yaml';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -169,6 +169,7 @@ async function serialize(n: SceneNode): Promise<J> {
         o.componentSetId = set.id;
         o.componentSetName = set.name;
       }
+      if (main.description) o.description = main.description;
     }
     try {
       o.componentProperties = a.componentProperties;
@@ -182,6 +183,7 @@ async function serialize(n: SceneNode): Promise<J> {
     o.overlayBackground = a.overlayBackground;
     o.overlayBackgroundInteraction = a.overlayBackgroundInteraction;
   }
+  if (n.type === 'COMPONENT' && n.description) o.description = n.description;
   if ('children' in n) o.children = await Promise.all((n.children as SceneNode[]).map(serialize));
   return o;
 }
@@ -400,6 +402,8 @@ async function convertSelection(options: Partial<ConvertOptions>, snapshot = fal
           : `App.Formulas: nothing new since ${pasted ? 'the formulas you pasted' : 'earlier conversions'}.`;
       }
       await figma.clientStorage.setAsync(formulasKey(), formulas);
+      const start = themeOnStart(formulas);
+      if (start) formulaNote = `${formulaNote ? formulaNote + ' ' : ''}Light/Dark switch at run time: also set App.OnStart to ${start} when pasting (the app file already does).`;
     }
   }
   const assets = emptyAssets();

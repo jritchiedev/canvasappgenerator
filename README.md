@@ -109,6 +109,31 @@ Single-line text cuts off with "…" rather than wrapping when a layout narrows.
 
 ![The same pasted screen at three widths](docs/images/responsive-sizes.png)
 
+## Data-ready designs: {Source.Field} layer names
+
+Name layers after your data and the app comes out ready to connect:
+
+- A list frame named `{Orders}` (with auto layout) becomes a gallery, even if you drew only one row.
+- Layers inside a row named `{Orders.Title}`, `{Orders.Due Date}` or `{Orders.Photo}` become gallery columns with exactly those names, and the row controls read `ThisItem.Title`, `ThisItem.'Due Date'`, `ThisItem.Photo`.
+- Until you connect a source, Items holds the sample rows from Figma, marked `/* … replace this with Orders */`. Add the Orders data source in Studio and set the gallery's Items to `Orders`: nothing else needs editing.
+- A `{Orders.Title}` layer outside a list keeps its sample text with a `/* Data: Orders.Title */` note.
+- DataChecklist.md names the exact source and field for these controls.
+
+## Light and dark theme at run time
+
+When a Figma variable collection has Light and Dark modes, its mode formula reads a global variable: `ColorsMode = Coalesce(gblThemeMode, "Light")`, so `Set(gblThemeMode, "Dark")` anywhere switches every color bound to those variables while the app runs. The app file sets `gblThemeMode` in App.OnStart for you; when pasting instead, set App.OnStart to `Set(gblThemeMode, "Light")` once. A toggle layer named like "Dark mode toggle" or "Theme switch" is wired up to flip it. Turn this off with `--no-theme-switch` to keep a fixed mode.
+
+## Accessibility
+
+Every conversion passes Studio's Accessibility checker rules it can know about:
+
+- Screen reader labels (`AccessibleLabel`) from the component's description, the layer name or its text. Pictures with default names and pictures in gallery rows are marked decorative (`""`).
+- Transparent click layers over cards and icons carry their words as invisible text, since classic buttons have no AccessibleLabel.
+- Interactive controls get `TabIndex` 0 and a visible 2 px focus ring. Power Apps retired custom tab orders (values above 0 count as 0): keyboard and screen reader order follow position, top to bottom then left to right, grouped by container, and the converter keeps Figma's frames as containers, so the order follows the design.
+- Text whose contrast with the solid color behind it is under WCAG AA (4.5:1, or 3:1 for large text) is listed as a warning.
+
+Turn it off with `--no-accessibility` (option `accessibility: false`).
+
 ## How it maps
 
 | Figma | Power Apps |

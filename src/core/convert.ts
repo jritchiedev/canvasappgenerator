@@ -3,9 +3,11 @@
 import { modernize } from './modern';
 import type { Assets, AutoLayout, IRNode, Paint, RGBA, TextStyle, VarSlot, Constraint } from './ir';
 import type { VariableTable } from './variables';
-import { classify, findRepeatRun, isContainer, textDescendants, descendants, type ClassifyOptions, type Role } from './classify';
+import { classify, findRepeatRun, isContainer, textDescendants, descendants, signature, type ClassifyOptions, type Role } from './classify';
 import { buildContext, type DesignContext } from './context';
 import { findSelectionGroups, stateLooksOf, lookOf, tintBetween, variantLabel, selectedRow, sid, pascal, type Look, type SelectionGroup } from './components';
+import { parseDataName, stripDataName, fxIdent, fxComment, type DataBinding, type DataRef } from './databind';
+import { applyAccessibility, contrastIssues } from './a11y';
 
 export interface ConvertOptions extends ClassifyOptions {
   /** 'screen': a full screen (Screens: map). 'container': one container control to paste on any screen. */
@@ -34,6 +36,8 @@ export interface ConvertOptions extends ClassifyOptions {
   /** Frames converted together whose names differ only by Mobile/Tablet/Desktop (or a width) and
    *  whose widths differ become one screen that switches layout by width. Default on. */
   mergeBreakpoints?: boolean;
+  /** Screen reader labels, keyboard focus (TabIndex, focus rings) and contrast warnings. Default on. */
+  accessibility?: boolean;
   /** Frames, overlays and component variants converted together (see context.ts). Without it each
    *  frame is converted on its own: components only count instances in that frame, and prototype
    *  overlays become warnings. */
@@ -139,6 +143,8 @@ export interface ScreenResult {
   issues: Issue[];
   stats: Record<string, number>;
   media: MediaFile[];
+  /** Controls that show sample values and should read from a data source ({Source.Field} layers and galleries). */
+  data?: DataBinding[];
   /** Control name -> id of the Figma layer it came from (used by the fidelity tests). */
   sources?: Record<string, string>;
   /** Canvas component definitions the screen uses (shared definitions appear in each screen that uses them). */
@@ -283,6 +289,9 @@ export class Converter {
   private issues = new Map<string, Issue>();
   private stats: Record<string, number> = {};
   private media = new Map<string, MediaFile>(); // data URI -> media file
+  /** Control name -> the layer it was made from, for accessibility labels. */
+  private nodeOf = new Map<string, IRNode>();
+  private data: DataBinding[] = [];
   private ctx: DesignContext;
   /** > 0 while drawing a component definition: no nested components, overlays or screen variables there. */
   private inDef = 0;
@@ -355,6 +364,34 @@ export class Converter {
 
   navTargets = new Set<string>();
 
+  /** A {Source.Field} layer outside a list: keep the sample value, note the field it should show. */
+  private loneData(c: Control, ref: DataRef) {
+    const target = c.control === CONTROL.container && c.name.startsWith('grp') && c.children[0] ? c.children[0] : c;
+    const prop = (
+      {
+        [CONTROL.label]: 'Text',
+        [CONTROL.button]: 'Text',
+        [CONTROL.input]: 'Default',
+        [CONTROL.dropdown]: 'Items',
+        [CONTROL.image]: 'Image',
+        [CONTROL.toggle]: 'Default',
+        [CONTROL.checkbox]: 'Default',
+        [CONTROL.datepicker]: 'DefaultDate',
+        [CONTROL.html]: 'HtmlText',
+      } as Record<string, string>
+    )[target.control];
+    if (!prop) return;
+    const path = ref.field ? `${ref.source}.${ref.field}` : ref.source;
+    if (target.props[prop] != null) target.props[prop] = `${target.props[prop]} ${fxComment(`Data: ${path}`)}`;
+    this.data.push({
+      control: target.name,
+      property: prop,
+      source: ref.source,
+      field: ref.field,
+      todo: `Show the ${ref.field} field of the ${ref.source} record this screen is about, for example Gallery.Selected.${fxIdent(ref.field ?? '')}.`,
+    });
+  }
+
   private warn(msg: string, n?: IRNode, fix?: string, severity: Issue['severity'] = 'warning') {
     this.warnings.add(msg);
     const key = msg + '\u0000' + (n?.id ?? '');
@@ -377,10 +414,13 @@ export class Converter {
   }
 
   makeName(prefix: string, n: IRNode | null, fallback = ''): string {
-    const name = controlName(prefix, n, fallback);
+    const ref = n ? parseDataName(n.name) : null;
+    const src = n && ref ? { ...n, name: stripDataName(n.name) || ref.field || ref.source } : n;
+    const name = controlName(prefix, src, fallback);
     let out = name;
     for (let i = 2; this.names.has(out.toLowerCase()); i++) out = `${name}${i}`;
     this.names.add(out.toLowerCase());
+    if (n) this.nodeOf.set(out, n);
     if (n) this.sources[out] = n.id;
     return out;
   }
@@ -429,6 +469,11 @@ export class Converter {
         controls = [w];
       }
     }
+    if (this.o.accessibility !== false) {
+      applyAccessibility(controls, this.nodeOf);
+      for (const i of contrastIssues(root, (n) => n !== root && classify(n, this.o) === 'input')) // hint text is meant to be faint
+        this.warn(`Accessibility: "${i.node.name}" text has ${i.ratio}:1 contrast with its background; WCAG AA needs ${i.needed}:1.`, i.node, 'Darken the text or lighten its background (or the reverse) until the contrast passes.');
+    }
     const missing = [...this.navTargets]
       .filter((t) => t !== name && ![...(this.o.screenNames?.values() ?? [])].includes(t))
       .map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`);
@@ -444,6 +489,7 @@ export class Converter {
       issues: [...this.issues.values(), ...missing.map((m): Issue => ({ message: m, fix: 'Select that frame too and convert them together.', severity: 'warning' }))],
       stats: this.stats,
       media: [...this.media.values()],
+      data: this.data,
       components: [...this.usedDefs].map((k) => (this.ctx.definitions.get(k) as DefEntry).def),
       sources: this.sources,
     };
@@ -786,6 +832,7 @@ export class Converter {
       children.push(c);
     }
     this.inDef--;
+    if (this.o.accessibility !== false) applyAccessibility(children, this.nodeOf);
     const first = bases.get(defaultLabel)!;
     const customProps: ComponentProp[] = [];
     if (bases.size > 1)
@@ -817,6 +864,8 @@ export class Converter {
   node(n: IRNode, place: Placement, op: number, bind: Bindings): Control | null {
     const c = this.nodeInner(n, place, op, bind);
     if (!c) return c;
+    const ref = parseDataName(n.name);
+    if (ref?.field && bind.size === 0) this.loneData(c, ref);
     const vis = bind.get(n.id + '#visible') ?? this.v(n, 'visible');
     if (vis) c.props.Visible = vis;
     this.applySelection(n, c);
@@ -867,7 +916,7 @@ export class Converter {
       case 'line':
         return this.line(n, place, eff);
       case 'image':
-        return this.imageFill(n, place, eff);
+        return this.imageFill(n, place, eff, bind);
       case 'vector':
         return this.vector(n, place, eff, bind);
       case 'button':
@@ -900,7 +949,12 @@ export class Converter {
         this.extraActions.set(id, [`UpdateContext({${g.variable}: ${fxString(g.key)}})`]);
       }
     const out: Control[] = [];
-    const run = layout && this.o.detectGalleries && bind.size === 0 ? findRepeatRun(n, this.o) : null;
+    const listRef = parseDataName(n.name);
+    const named = !!listRef && !listRef.field && bind.size === 0;
+    let run = layout && (this.o.detectGalleries || named) && bind.size === 0 ? findRepeatRun(n, this.o) : null;
+    // A layer named {Orders} is a list even when the design draws only one or two rows.
+    if (!run && named && layout && !layout.wrap && !kids.some((k) => k.child.absolute)) run = dataRun(kids);
+    if (named && !run) this.warn(`"${n.name}": a {Source} list needs auto layout and at least one row frame to become a gallery.`, n, 'Turn on auto layout for the list and keep each row as its own frame.');
     for (let i = 0; i < kids.length; i++) {
       if (run && i === run.start) {
         out.push(this.gallery(n, kids.slice(run.start, run.end), op));
@@ -1156,13 +1210,15 @@ export class Converter {
     p.Fill = 'RGBA(0, 0, 0, 0)';
   }
 
-  private imageFill(n: IRNode, place: Placement, op: number): Control {
+  private imageFill(n: IRNode, place: Placement, op: number, bind?: Bindings): Control {
     this.count('image');
     const f = n.fills.find((x): x is Extract<Paint, { kind: 'image' }> => x.kind === 'image')!;
     const p: Record<string, string> = {};
     this.place(p, n, place);
     const pos = { FILL: 'ImagePosition.Fill', CROP: 'ImagePosition.Fill', FIT: 'ImagePosition.Fit', TILE: 'ImagePosition.Tile', STRETCH: 'ImagePosition.Stretch' }[f.scaleMode];
     this.imageProps(p, n, this.assets.imageFills.get(f.ref), pos);
+    const bound = bind?.get(n.id);
+    if (bound) p.Image = bound;
     if (f.scaleMode === 'CROP') this.warn(`"${n.name}": cropped image fills are shown as Fill; adjust the crop in Power Apps if needed.`, n, 'Set the image fill to Fill or Fit, or export the cropped picture as its own image.');
     this.border(p, n, op);
     this.radius(p, n);
@@ -1428,6 +1484,15 @@ export class Converter {
     if (track) p.TrueFill = this.solidFill(track, op) ?? 'RGBA(0, 120, 212, 1)';
     p.ShowLabel = 'false';
     if (toggleIsOn(n)) p.Default = 'true';
+    const theme = this.o.variables?.theme;
+    if (theme && /theme|dark|light|appearance/i.test(`${stripDataName(n.name)} ${n.componentName ?? ''}`)) {
+      // A "Dark mode" switch flips every themed color while the app runs.
+      const on = theme.dark ?? theme.modes.find((m) => m !== theme.initial) ?? theme.initial;
+      const off = on === theme.initial ? theme.modes.find((m) => m !== on) ?? on : theme.initial;
+      p.Default = `${theme.variable} = ${fxString(on)}`;
+      p.OnChange = `Set(${theme.variable}, If(Self.Value, ${fxString(on)}, ${fxString(off)}))`;
+      this.count('themeToggle');
+    }
     return { name: this.makeName('tgl', n, 'Toggle'), control: CONTROL.toggle, props: p, children: [] };
   }
 
@@ -1546,23 +1611,46 @@ export class Converter {
     const flat = (n: IRNode): IRNode[] => [n, ...descendants(n)];
     const per = items.map(flat);
     const tFlat = per[0];
-    const fields: { name: string; kind: 'text' | 'image' | 'fill' | 'color'; idx: number }[] = [];
+    const fields: { name: string; kind: 'text' | 'image' | 'imagefill' | 'fill' | 'color'; idx: number }[] = [];
     const used = new Set<string>();
+    // {Orders} on the list or its row, {Orders.Title} on the layers inside.
+    const listRef = parseDataName(parent.name) ?? parseDataName(template.name);
+    const sources = new Set<string>();
+    const named = new Set<number>();
+    tFlat.forEach((node, idx) => {
+      const ref = parseDataName(node.name);
+      if (!ref?.field || idx === 0) return;
+      // Layers inside a picture or icon are drawn as part of it.
+      if (tFlat.some((a, j) => named.has(j) && descendants(a).includes(node))) return;
+      const role = classify(node, this.o);
+      const kind = node.type === 'TEXT' ? 'text' : role === 'vector' ? 'image' : role === 'image' ? 'imagefill' : 'fill';
+      let name = ref.field;
+      for (let i = 2; used.has(name.toLowerCase()); i++) name = ref.field + i;
+      used.add(name.toLowerCase());
+      fields.push({ name, kind, idx });
+      named.add(idx);
+      sources.add(ref.source);
+    });
+    const source = listRef?.source ?? [...sources][0] ?? null;
+    if (sources.size > 1 || (listRef && sources.size && !sources.has(listRef.source)))
+      this.warn(`"${parent.name}": its rows name fields of several sources (${[...new Set([listRef?.source, ...sources].filter(Boolean))].join(', ')}); the gallery lists ${source}, so look the others up (LookUp) in Power Apps.`, parent, 'Name every field in a row after the same source.');
     const fieldName = (n: IRNode, fb: string) => {
       let b = (GENERIC.test(n.name) ? fb : n.name).replace(/[^A-Za-z0-9]/g, '') || fb;
       if (/^[0-9]/.test(b)) b = 'F' + b;
       let name = b;
       let i = 2;
-      while (used.has(name)) name = b + i++;
-      used.add(name);
+      while (used.has(name.toLowerCase())) name = b + i++;
+      used.add(name.toLowerCase());
       return name;
     };
     tFlat.forEach((node, idx) => {
+      const own = named.has(idx) ? fields.find((f) => f.idx === idx) : undefined;
+      if ((own && node.type !== 'TEXT') || tFlat.some((a, j) => named.has(j) && a !== node && descendants(a).includes(node))) return;
       if (node.type === 'TEXT') {
-        let base: string | null = null;
+        let base: string | null = own?.name ?? null;
         const once = () => (base ??= fieldName(node, 'Text'));
         const vals = per.map((f) => f[idx]?.text?.characters ?? '');
-        if (new Set(vals).size > 1) fields.push({ name: once(), kind: 'text', idx });
+        if (!own && new Set(vals).size > 1) fields.push({ name: once(), kind: 'text', idx });
         // Text color that changes per row (status pills, red/green deltas)
         const colors = per.map((f) => rgba(f[idx]?.text?.style.color, op));
         if (new Set(colors).size > 1) fields.push({ name: once() + 'Color', kind: 'color', idx });
@@ -1577,7 +1665,7 @@ export class Converter {
     });
 
     const bind: Bindings = new Map();
-    for (const f of fields) if (f.kind !== 'color') bind.set(tFlat[f.idx].id + (f.kind === 'fill' ? '#fill' : ''), `ThisItem.${f.name}`);
+    for (const f of fields) if (f.kind !== 'color') bind.set(tFlat[f.idx].id + (f.kind === 'fill' ? '#fill' : ''), `ThisItem.${fxIdent(f.name)}`);
 
     // Tabs and nav items: one row looks selected. Its look follows a variable each row's click sets.
     const selIdx = selectedRow(items, parent.name);
@@ -1595,7 +1683,7 @@ export class Converter {
         fields.push(keyField);
       }
       const keyOf = (row: number) => (keyField!.idx < 0 ? String(row + 1) : applyCase(per[row][keyField!.idx].text!.characters, per[row][keyField!.idx].text!.style.textCase));
-      const cond = `Coalesce(${variable}, ${fxString(keyOf(selIdx))}) = ThisItem.${keyField.name}`;
+      const cond = `Coalesce(${variable}, ${fxString(keyOf(selIdx))}) = ThisItem.${fxIdent(keyField.name)}`;
       tFlat.forEach((node, idx) => {
         const a = per[selIdx][idx];
         const b = per[other][idx];
@@ -1612,7 +1700,7 @@ export class Converter {
           }
         }
       });
-      this.extraActions.set(template.id, [`UpdateContext({${variable}: ThisItem.${keyField.name}})`]);
+      this.extraActions.set(template.id, [`UpdateContext({${variable}: ThisItem.${fxIdent(keyField.name)}})`]);
     }
     if (bind.size === 0) bind.set('__gallery__', 'true'); // prevents nested gallery detection
 
@@ -1620,19 +1708,24 @@ export class Converter {
       const cols = fields.map((fd) => {
         if (fd.idx < 0) return `${fd.name}: ${fxString(String(row + 1))}`;
         const node = f[fd.idx];
-        const v =
-          fd.kind === 'text'
+        const imgRef = (node?.fills.find((x) => x.kind === 'image') as Extract<Paint, { kind: 'image' }> | undefined)?.ref;
+        const v = !node
+          ? '""'
+          : fd.kind === 'text'
             ? fxString(applyCase(node.text!.characters, node.text!.style.textCase))
             : fd.kind === 'fill'
               ? this.solidFill(node, op) ?? 'RGBA(0, 0, 0, 0)'
               : fd.kind === 'color'
                 ? rgba(node.text!.style.color, op)
-              : this.img(this.assets.nodes.get(node.id) ?? '', node.name);
-        return `${fd.name}: ${v}`;
+              : fd.kind === 'imagefill'
+                ? this.img((imgRef && this.assets.imageFills.get(imgRef)) ?? '', node.name)
+                : this.img(this.assets.nodes.get(node.id) ?? '', node.name);
+        return `${fxIdent(fd.name)}: ${v}`;
       });
       return `{${cols.length ? ' ' + cols.join(', ') + ' ' : ' Index: 0 '}}`;
     });
-    const itemsFx = `Table(\n${rows.map((r) => '  ' + r).join(',\n')}\n)`;
+    let itemsFx = `Table(\n${rows.map((r) => '  ' + r).join(',\n')}\n)`;
+    if (source) itemsFx = `${fxComment(`Sample rows from Figma. For live data replace this with ${fxIdent(source)}`)}\n${itemsFx}`;
 
     const span = vertical
       ? items.reduce((s, i) => s + i.height, 0) + layout.gap * (items.length - 1)
@@ -1671,14 +1764,40 @@ export class Converter {
         item.props.Width = `Parent.TemplateWidth - ${num(layout.gap)}`;
       }
     }
+    const galName = this.makeName('gal', parent, 'List');
+    const cols = fields.map((f) => f.name).join(', ');
+    this.data.push({
+      control: galName,
+      property: 'Items',
+      source,
+      field: null,
+      todo: source
+        ? `Set Items to ${fxIdent(source)}${cols ? ` (the rows show ${cols})` : ''}.`
+        : `Set Items to your data source${cols ? ` and rename the columns ${cols} in the row controls to its fields` : ''}. Name the list {Source} in Figma to skip this.`,
+    });
+    if (source) this.warn(`Data: ${galName} shows sample rows; set its Items to ${fxIdent(source)} for live data.`, parent, undefined, 'info');
     return {
-      name: this.makeName('gal', parent, 'List'),
+      name: galName,
       control: CONTROL.gallery,
       variant: vertical ? 'Vertical' : 'Horizontal',
       props: p,
       children: item ? [item] : [],
     };
   }
+}
+
+/** Rows of a list named {Source}: the longest run of same-structure row frames, even a single one. */
+function dataRun(kids: IRNode[]): { start: number; end: number } | null {
+  let best: { start: number; end: number } | null = null;
+  let i = 0;
+  while (i < kids.length) {
+    const sig = signature(kids[i]);
+    let j = i + 1;
+    while (j < kids.length && signature(kids[j]) === sig) j++;
+    if (isContainer(kids[i]) && (!best || j - i > best.end - best.start)) best = { start: i, end: j };
+    i = j;
+  }
+  return best;
 }
 
 /** CSS font stack with a Segoe UI fallback, since Studio may not have the design font. */

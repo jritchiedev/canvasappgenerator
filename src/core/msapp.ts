@@ -6,6 +6,7 @@
 import type { ScreenResult } from './convert';
 import { MSAPP_TEMPLATE } from './msapp-template';
 import { toYaml, componentDefYaml } from './yaml';
+import { themeOnStart } from './variables';
 
 export interface MsappOptions {
   /** App name shown in Studio and on the Apps list. */
@@ -80,6 +81,8 @@ function appSource(formulas: string | undefined, start: string): string {
   if (f) {
     out += '    Formulas: |-\n' + f.split('\n').map((l, i) => '      ' + (i === 0 ? '=' : '') + l).join('\n') + '\n';
   }
+  const onStart = themeOnStart(formulas);
+  if (onStart) out += `    OnStart: =${onStart}\n`;
   out += `    StartScreen: =${start}\n`;
   out += '    Theme: =PowerAppsTheme\n';
   return SRC_HEADER + out;

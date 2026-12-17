@@ -192,6 +192,7 @@ ComponentDefinitions:
             - icoStatus:
                 Control: Image@2.2.3
                 Properties:
+                  AccessibleLabel: ="Status icon"
                   BorderThickness: =0
                   Fill: =RGBA(0, 0, 0, 0)
                   Height: =24
@@ -380,14 +381,21 @@ Screens:
                       Properties:
                         BorderStyle: =BorderStyle.None
                         BorderThickness: =0
+                        Color: =RGBA(0, 0, 0, 0)
+                        DisabledColor: =RGBA(0, 0, 0, 0)
                         Fill: =RGBA(0, 0, 0, 0)
-                        FocusedBorderThickness: =0
+                        FocusedBorderColor: =RGBA(0, 120, 212, 1)
+                        FocusedBorderThickness: =2
                         Height: =Parent.Height
+                        HoverColor: =RGBA(0, 0, 0, 0)
                         HoverFill: =RGBA(0, 0, 0, 0.04)
                         OnSelect: |-
                           =UpdateContext({locSelTabs: "Overview"})
+                        PressedColor: =RGBA(0, 0, 0, 0)
                         PressedFill: =RGBA(0, 0, 0, 0.08)
-                        Text: =""
+                        Size: =1
+                        TabIndex: =0
+                        Text: ="Overview"
                         Width: =Parent.Width
                         X: =0
                         Y: =0
@@ -425,14 +433,21 @@ Screens:
                       Properties:
                         BorderStyle: =BorderStyle.None
                         BorderThickness: =0
+                        Color: =RGBA(0, 0, 0, 0)
+                        DisabledColor: =RGBA(0, 0, 0, 0)
                         Fill: =RGBA(0, 0, 0, 0)
-                        FocusedBorderThickness: =0
+                        FocusedBorderColor: =RGBA(0, 120, 212, 1)
+                        FocusedBorderThickness: =2
                         Height: =Parent.Height
+                        HoverColor: =RGBA(0, 0, 0, 0)
                         HoverFill: =RGBA(0, 0, 0, 0.04)
                         OnSelect: |-
                           =UpdateContext({locSelTabs: "Details"})
+                        PressedColor: =RGBA(0, 0, 0, 0)
                         PressedFill: =RGBA(0, 0, 0, 0.08)
-                        Text: =""
+                        Size: =1
+                        TabIndex: =0
+                        Text: ="Details"
                         Width: =Parent.Width
                         X: =0
                         Y: =0
@@ -470,14 +485,21 @@ Screens:
                       Properties:
                         BorderStyle: =BorderStyle.None
                         BorderThickness: =0
+                        Color: =RGBA(0, 0, 0, 0)
+                        DisabledColor: =RGBA(0, 0, 0, 0)
                         Fill: =RGBA(0, 0, 0, 0)
-                        FocusedBorderThickness: =0
+                        FocusedBorderColor: =RGBA(0, 120, 212, 1)
+                        FocusedBorderThickness: =2
                         Height: =Parent.Height
+                        HoverColor: =RGBA(0, 0, 0, 0)
                         HoverFill: =RGBA(0, 0, 0, 0.04)
                         OnSelect: |-
                           =UpdateContext({locSelTabs: "History"})
+                        PressedColor: =RGBA(0, 0, 0, 0)
                         PressedFill: =RGBA(0, 0, 0, 0.08)
-                        Text: =""
+                        Size: =1
+                        TabIndex: =0
+                        Text: ="History"
                         Width: =Parent.Width
                         X: =0
                         Y: =0
@@ -530,7 +552,8 @@ Screens:
             DisabledColor: =RGBA(156, 163, 175, 1)
             DisabledFill: =RGBA(229, 231, 235, 1)
             Fill: =RGBA(37, 99, 235, 1)
-            FocusedBorderThickness: =0
+            FocusedBorderColor: =RGBA(0, 120, 212, 1)
+            FocusedBorderThickness: =2
             Font: =Font.'Segoe UI'
             FontWeight: =FontWeight.Semibold
             Height: =40
@@ -551,6 +574,7 @@ Screens:
             RadiusTopLeft: =6
             RadiusTopRight: =6
             Size: =10.5
+            TabIndex: =0
             Text: ="Delete"
             VerticalAlign: =VerticalAlign.Middle
             Width: =160
@@ -567,7 +591,8 @@ Screens:
             DisabledFill: =RGBA(229, 231, 235, 1)
             DisplayMode: =DisplayMode.Disabled
             Fill: =RGBA(37, 99, 235, 1)
-            FocusedBorderThickness: =0
+            FocusedBorderColor: =RGBA(0, 120, 212, 1)
+            FocusedBorderThickness: =2
             Font: =Font.'Segoe UI'
             FontWeight: =FontWeight.Semibold
             Height: =40
@@ -586,6 +611,7 @@ Screens:
             RadiusTopLeft: =6
             RadiusTopRight: =6
             Size: =10.5
+            TabIndex: =0
             Text: ="Archive"
             VerticalAlign: =VerticalAlign.Middle
             Width: =160
@@ -622,14 +648,21 @@ Screens:
                 Properties:
                   BorderStyle: =BorderStyle.None
                   BorderThickness: =0
+                  Color: =RGBA(0, 0, 0, 0)
+                  DisabledColor: =RGBA(0, 0, 0, 0)
                   Fill: =RGBA(0, 0, 0, 0)
-                  FocusedBorderThickness: =0
+                  FocusedBorderColor: =RGBA(0, 120, 212, 1)
+                  FocusedBorderThickness: =2
                   Height: =Parent.Height
+                  HoverColor: =RGBA(0, 0, 0, 0)
                   HoverFill: =RGBA(0, 0, 0, 0.04)
                   OnSelect: |-
                     =UpdateContext({locFaqVariant: Switch(Coalesce(locFaqVariant, "Collapsed"), "Collapsed", "Expanded", "Expanded", "Collapsed", Coalesce(locFaqVariant, "Collapsed"))})
+                  PressedColor: =RGBA(0, 0, 0, 0)
                   PressedFill: =RGBA(0, 0, 0, 0.08)
-                  Text: =""
+                  Size: =1
+                  TabIndex: =0
+                  Text: ="How do refunds work?"
                   Width: =Parent.Width
                   X: =0
                   Y: =0
@@ -656,18 +689,25 @@ Screens:
                 Properties:
                   BorderStyle: =BorderStyle.None
                   BorderThickness: =0
+                  Color: =RGBA(0, 0, 0, 0)
+                  DisabledColor: =RGBA(0, 0, 0, 0)
                   Fill: =RGBA(0, 0, 0, 0.4)
-                  FocusedBorderThickness: =0
+                  FocusedBorderColor: =RGBA(0, 120, 212, 1)
+                  FocusedBorderThickness: =2
                   Height: =Parent.Height
+                  HoverColor: =RGBA(0, 0, 0, 0)
                   HoverFill: =Self.Fill
                   OnSelect: |-
                     =UpdateContext({locOverlay: ""})
+                  PressedColor: =RGBA(0, 0, 0, 0)
                   PressedFill: =Self.Fill
                   RadiusBottomLeft: =0
                   RadiusBottomRight: =0
                   RadiusTopLeft: =0
                   RadiusTopRight: =0
-                  Text: =""
+                  Size: =1
+                  TabIndex: =0
+                  Text: ="Button"
                   Width: =Parent.Width
                   X: =0
                   Y: =0
@@ -717,7 +757,8 @@ Screens:
                         BorderThickness: =1
                         Color: =RGBA(17, 24, 39, 1)
                         Fill: =RGBA(255, 255, 255, 1)
-                        FocusedBorderThickness: =1
+                        FocusedBorderColor: =RGBA(0, 120, 212, 1)
+                        FocusedBorderThickness: =2
                         Font: =Font.'Segoe UI'
                         FontWeight: =FontWeight.Normal
                         Height: =40
@@ -738,6 +779,7 @@ Screens:
                         RadiusTopLeft: =6
                         RadiusTopRight: =6
                         Size: =10.5
+                        TabIndex: =0
                         Text: ="Cancel"
                         VerticalAlign: =VerticalAlign.Middle
                         Width: =96

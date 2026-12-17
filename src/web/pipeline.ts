@@ -2,7 +2,7 @@
 
 import {
   fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions,
-  buildVariables, appYaml, mergeFormulas, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen,
+  buildVariables, themeOnStart, appYaml, mergeFormulas, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen,
   toYaml, formulaNamesById, screensYaml, buildMsapp, dataChecklist, type ScreenResult, type ConvertOptions, type Assets, type MediaFile,
   type VariablesMeta, contextFromRest, contextAssetRoots,
 } from '../core';
@@ -186,6 +186,8 @@ export async function convert(
       : 'Once per app: Settings > Display > App layout: Responsive (older Studio: turn off Scale to fit).',
   ];
   if (variables.count) steps.push('Copy App.Formulas, select App in the Tree view and paste it into the Formulas property, replacing what is there.');
+  const start = themeOnStart(variables.formulas);
+  if (start) steps.push(`Light/Dark theme: set App.OnStart to ${start}. Set(gblThemeMode, "Dark") anywhere then switches every themed color (the app file does this for you).`);
   if (media.size) steps.push(`Download the images zip and upload all ${media.size} files under Media > Upload, keeping the file names.`);
   if (o.output === 'container') steps.push('Copy a screen file, select a screen in Studio and press Ctrl+V on the canvas.');
   else if (results.length > 1) steps.push('Copy AllScreens.pa.yaml, then in the Tree view open a screen\'s "..." menu and choose Paste: every screen arrives at once.');

@@ -40,8 +40,9 @@ function brand(c: string | undefined): string | undefined {
 
 function button(c: Control): Control | null {
   const p = c.props;
-  // Transparent click layers stay classic: a modern button always paints a background.
-  if (!p.Text || p.Text === '""') return null;
+  // Transparent click layers stay classic: a modern button always paints a background. The
+  // accessibility pass gives them invisible text (fully transparent Color), so check that too.
+  if (!p.Text || p.Text === '""' || /^RGBA\(\d+,\s*\d+,\s*\d+,\s*0\)$/.test(p.Color ?? '')) return null;
   const out = keep(p, [...PLACE, ...TEXT, 'Tooltip', 'Text', 'OnSelect', 'BorderColor', 'BorderStyle', 'BorderThickness', 'RadiusTopLeft', 'RadiusTopRight', 'RadiusBottomLeft', 'RadiusBottomRight', 'Align', 'VerticalAlign', 'PaddingTop', 'PaddingBottom', 'PaddingLeft', 'PaddingRight']);
   const fill = brand(p.Fill);
   if (fill) {

@@ -207,7 +207,7 @@ function brand(c) {
 }
 function button(c) {
   const p = c.props;
-  if (!p.Text || p.Text === '""') return null;
+  if (!p.Text || p.Text === '""' || /^RGBA\(\d+,\s*\d+,\s*\d+,\s*0\)$/.test(p.Color ?? "")) return null;
   const out = keep(p, [...PLACE, ...TEXT, "Tooltip", "Text", "OnSelect", "BorderColor", "BorderStyle", "BorderThickness", "RadiusTopLeft", "RadiusTopRight", "RadiusBottomLeft", "RadiusBottomRight", "Align", "VerticalAlign", "PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight"]);
   const fill = brand(p.Fill);
   if (fill) {
@@ -539,8 +539,10 @@ function fromRest(n, names = {}, parentBox, parentLayout) {
     };
   }
   let componentName = null;
+  let description = typeof n.description === "string" && n.description ? n.description : void 0;
   if (n.type === "INSTANCE") {
     const c = names.components?.[n.componentId];
+    if (c?.description) description ??= c.description;
     if (c) componentName = c.componentSetId && names.componentSets?.[c.componentSetId]?.name || c.name;
     else if (n.componentName) componentName = n.componentName;
   } else if (n.type === "COMPONENT") componentName = n.name;
@@ -573,6 +575,7 @@ function fromRest(n, names = {}, parentBox, parentLayout) {
     constraints: { h: constraintOf(n.constraints?.horizontal), v: constraintOf(n.constraints?.vertical) },
     text,
     componentName,
+    ...description ? { description } : {},
     vars: boundVars(n),
     reactions: reactionsOf(n, names),
     children: []
@@ -822,6 +825,171 @@ function selectedRow(items, parentName) {
   return once ? fills.indexOf(once[0]) : -1;
 }
 
+// src/core/databind.ts
+var PART = String.raw`[A-Za-z_][A-Za-z0-9_ ]*?`;
+var REF = new RegExp(String.raw`\{\s*(${PART})\s*(?:\.\s*(${PART})\s*)?\}`);
+function parseDataName(name) {
+  if (!name) return null;
+  const m = name.match(REF);
+  if (!m) return null;
+  return { source: m[1].trim(), field: m[2]?.trim() || null };
+}
+function stripDataName(name) {
+  return name.replace(new RegExp(REF.source, "g"), " ").replace(/\s+/g, " ").trim();
+}
+function fxIdent(s) {
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(s) ? s : `'${s.replace(/'/g, "''")}'`;
+}
+var fxComment = (s) => `/* ${s.replace(/\*\//g, "* /")} */`;
+
+// src/core/a11y.ts
+var FOCUS_COLOR = "RGBA(0, 120, 212, 1)";
+var GENERIC = /^(frame|group|rectangle|ellipse|vector|line|text|container|component|instance|union|subtract|intersect|exclude|polygon|star|image|auto layout|section|layer|shape|icon|ic|button|btn|mask)\s*\d*$/i;
+var fxStr = (s) => `"${s.replace(/"/g, '""')}"`;
+function humanize(name) {
+  if (!name) return "";
+  const parts = stripDataName(name).split("/").map((p) => p.replace(/\b\w+\s*=\s*[^,]+,?/g, "").trim()).map((p) => p.replace(/^(ic|icon|img|image|btn|button)[\s_-]+/i, "").replace(/[_-]+/g, " ").replace(/^[\s,]+|[\s,]+$/g, "").replace(/\s+/g, " ")).filter((p) => p && !GENERIC.test(p));
+  const last = parts[parts.length - 1] ?? "";
+  if (!last) return "";
+  const s = last.replace(/([a-z])([A-Z])/g, "$1 $2");
+  return s[0].toUpperCase() + s.slice(1).toLowerCase();
+}
+function firstText(n) {
+  const walk2 = (x) => {
+    if (!x.visible) return "";
+    if (x.type === "TEXT") return x.text?.characters.replace(/\s+/g, " ").trim() ?? "";
+    for (const c of x.children) {
+      const t = walk2(c);
+      if (t) return t;
+    }
+    return "";
+  };
+  return walk2(n).slice(0, 80);
+}
+function labelFor(n, prefer = "name") {
+  if (!n) return "";
+  if (n.description?.trim()) return n.description.trim().split("\n")[0].slice(0, 120);
+  const ref = parseDataName(n.name);
+  const text = firstText(n);
+  const name = humanize(n.name) || (ref ? humanize(ref.field ?? ref.source) : "") || humanize(n.componentName);
+  return prefer === "text" ? text || name : name || text;
+}
+var isType = (c, t) => c.control.startsWith(t + "@");
+var num = (s) => s != null && /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null;
+function focusRing(p) {
+  const t = p.FocusedBorderThickness;
+  const n = num(t);
+  if (t == null || n != null) p.FocusedBorderThickness = String(Math.max(2, n ?? 0));
+  else p.FocusedBorderThickness = `Max(2, ${t})`;
+  p.FocusedBorderColor = FOCUS_COLOR;
+}
+function applyAccessibility(controls, nodeOf) {
+  const visit = (c, inGallery) => {
+    const n = nodeOf.get(c.name);
+    const p = c.props;
+    const clickable = p.OnSelect != null;
+    if (isType(c, "Classic/Button")) {
+      if (p.Text === '""') {
+        const words2 = labelFor(n, "text") || "Button";
+        p.Text = fxStr(words2);
+        p.Color = p.HoverColor = p.PressedColor = p.DisabledColor = "RGBA(0, 0, 0, 0)";
+        p.Size = "1";
+      }
+      focusRing(p);
+      p.TabIndex = "0";
+    } else if (isType(c, "Classic/TextInput")) {
+      const words2 = labelFor(n);
+      p.AccessibleLabel = words2 ? fxStr(words2) : p.HintText ? "Self.HintText" : '"Text input"';
+      focusRing(p);
+    } else if (isType(c, "Classic/DropDown") || isType(c, "Classic/DatePicker") || isType(c, "Classic/Toggle")) {
+      p.AccessibleLabel = fxStr(labelFor(n, "text") || (isType(c, "Classic/Toggle") ? "Switch" : isType(c, "Classic/DatePicker") ? "Date" : "Choose an option"));
+      p.TabIndex = "0";
+      p.FocusedBorderThickness ??= "2";
+    } else if (isType(c, "Classic/CheckBox")) {
+      if (p.Text === '""') p.Text = fxStr(labelFor(n, "text") || "Check box");
+      p.TabIndex = "0";
+    } else if (isType(c, "Gallery")) {
+      const ref = parseDataName(n?.name);
+      p.AccessibleLabel = fxStr(labelFor(n) || (ref ? humanize(ref.source) : "") || "List");
+    } else if (isType(c, "Image")) {
+      const words2 = labelFor(n);
+      if (clickable) {
+        p.AccessibleLabel = fxStr(words2 || "Image button");
+        p.TabIndex = "0";
+        focusRing(p);
+      } else p.AccessibleLabel = words2 && !inGallery ? fxStr(words2) : '""';
+    } else if (isType(c, "Label") || isType(c, "Rectangle")) {
+      if (clickable) {
+        p.TabIndex = "0";
+        focusRing(p);
+        if (isType(c, "Rectangle")) p.AccessibleLabel = fxStr(labelFor(n) || "Button");
+      }
+    }
+    const g = inGallery || isType(c, "Gallery");
+    c.children.forEach((k) => visit(k, g));
+  };
+  controls.forEach((c) => visit(c, false));
+}
+var lin = (v) => {
+  const s = v / 255;
+  return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+};
+var luminance = (c) => 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+function contrastRatio(a, b) {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+var over = (c, alpha, bg) => ({
+  r: c.r * alpha + bg.r * (1 - alpha),
+  g: c.g * alpha + bg.g * (1 - alpha),
+  b: c.b * alpha + bg.b * (1 - alpha),
+  a: 1
+});
+function paint(n, behind, op) {
+  const top = n.fills[n.fills.length - 1];
+  if (!top) return "same";
+  if (top.kind !== "solid") return null;
+  if (!behind) return top.color.a * op >= 0.99 ? { ...top.color, a: 1 } : null;
+  return over(top.color, top.color.a * op, behind);
+}
+function contrastIssues(root, skip) {
+  const out = [];
+  const white = { r: 255, g: 255, b: 255, a: 1 };
+  const walk2 = (n, behind, op) => {
+    if (!n.visible || skip?.(n)) return;
+    const o = op * n.opacity;
+    if (n.type === "TEXT" && n.text) {
+      const st = n.text.style;
+      const col2 = st.color;
+      if (!behind || !col2 || col2.a * o < 0.05) return;
+      const fg = over(col2, col2.a * o, behind);
+      const large = st.fontSize >= 24 || st.fontSize >= 18.66 && st.fontWeight >= 700;
+      const needed = large ? 3 : 4.5;
+      const ratio = contrastRatio(fg, behind);
+      if (ratio < needed - 0.01) out.push({ node: n, ratio: Math.round(ratio * 100) / 100, needed });
+      return;
+    }
+    const p = paint(n, behind, o);
+    const mine = p === "same" ? behind : p;
+    const kids = n.children;
+    kids.forEach((k, i) => {
+      let bg = mine;
+      for (let j = 0; j < i; j++) {
+        const s = kids[j];
+        if (!s.visible || s.type === "TEXT") continue;
+        if (n.layout && !s.child.absolute) continue;
+        const covers = s.x <= k.x + 0.5 && s.y <= k.y + 0.5 && s.x + s.width >= k.x + k.width - 0.5 && s.y + s.height >= k.y + k.height - 0.5;
+        if (!covers) continue;
+        const sp = paint(s, bg, o * s.opacity);
+        if (sp !== "same") bg = sp;
+      }
+      walk2(k, bg, o);
+    });
+  };
+  walk2(root, white, 1);
+  return out;
+}
+
 // src/core/convert.ts
 var defaultOptions = {
   output: "container",
@@ -885,7 +1053,7 @@ var lookFill = (n) => {
   return f ? rgba(f.color, n.opacity) : null;
 };
 var OVERLAY_VAR = "locOverlay";
-var num = (v) => {
+var num2 = (v) => {
   const r = Math.round(v * 100) / 100;
   return Object.is(r, -0) ? "0" : String(r);
 };
@@ -927,7 +1095,7 @@ function applyCase(s, c) {
 }
 var escHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/'/g, "&#39;").replace(/"/g, "&quot;");
 var cssColor = (c, op) => c ? `rgba(${Math.round(c.r)},${Math.round(c.g)},${Math.round(c.b)},${Math.round(c.a * op * 1e3) / 1e3})` : "inherit";
-var GENERIC = /^(frame|group|rectangle|ellipse|vector|line|text|container|component|instance|union|subtract|intersect|exclude|polygon|star|image|auto layout|section)\s*\d*$/i;
+var GENERIC2 = /^(frame|group|rectangle|ellipse|vector|line|text|container|component|instance|union|subtract|intersect|exclude|polygon|star|image|auto layout|section)\s*\d*$/i;
 var Converter = class {
   constructor(assets, o, usedNames, mediaPool) {
     this.assets = assets;
@@ -938,6 +1106,10 @@ var Converter = class {
     this.issues = /* @__PURE__ */ new Map();
     this.stats = {};
     this.media = /* @__PURE__ */ new Map();
+    // data URI -> media file
+    /** Control name -> the layer it was made from, for accessibility labels. */
+    this.nodeOf = /* @__PURE__ */ new Map();
+    this.data = [];
     /** > 0 while drawing a component definition: no nested components, overlays or screen variables there. */
     this.inDef = 0;
     /** Actions that run before a layer's own prototype actions (select a tab, switch a variant). */
@@ -1002,6 +1174,31 @@ var Converter = class {
     }
     return parts.length ? parts.join("; ") : null;
   }
+  /** A {Source.Field} layer outside a list: keep the sample value, note the field it should show. */
+  loneData(c, ref) {
+    const target = c.control === CONTROL.container && c.name.startsWith("grp") && c.children[0] ? c.children[0] : c;
+    const prop = {
+      [CONTROL.label]: "Text",
+      [CONTROL.button]: "Text",
+      [CONTROL.input]: "Default",
+      [CONTROL.dropdown]: "Items",
+      [CONTROL.image]: "Image",
+      [CONTROL.toggle]: "Default",
+      [CONTROL.checkbox]: "Default",
+      [CONTROL.datepicker]: "DefaultDate",
+      [CONTROL.html]: "HtmlText"
+    }[target.control];
+    if (!prop) return;
+    const path = ref.field ? `${ref.source}.${ref.field}` : ref.source;
+    if (target.props[prop] != null) target.props[prop] = `${target.props[prop]} ${fxComment(`Data: ${path}`)}`;
+    this.data.push({
+      control: target.name,
+      property: prop,
+      source: ref.source,
+      field: ref.field,
+      todo: `Show the ${ref.field} field of the ${ref.source} record this screen is about, for example Gallery.Selected.${fxIdent(ref.field ?? "")}.`
+    });
+  }
   warn(msg, n, fix, severity = "warning") {
     this.warnings.add(msg);
     const key = msg + "\0" + (n?.id ?? "");
@@ -1021,10 +1218,13 @@ var Converter = class {
     this.stats[kind] = (this.stats[kind] ?? 0) + 1;
   }
   makeName(prefix, n, fallback = "") {
-    const name = controlName(prefix, n, fallback);
+    const ref = n ? parseDataName(n.name) : null;
+    const src = n && ref ? { ...n, name: stripDataName(n.name) || ref.field || ref.source } : n;
+    const name = controlName(prefix, src, fallback);
     let out = name;
     for (let i = 2; this.names.has(out.toLowerCase()); i++) out = `${name}${i}`;
     this.names.add(out.toLowerCase());
+    if (n) this.nodeOf.set(out, n);
     if (n) this.sources[out] = n.id;
     return out;
   }
@@ -1063,10 +1263,15 @@ var Converter = class {
       else {
         const c = controls[0];
         const w = this.wrap({ ...root, name: root.name + " with popups" }, { kind: "root" }, [this.reposition(c), ...overlays]);
-        w.props.Width = c.props.Width === "Parent.Width" ? "Parent.Width" : num(root.width);
-        w.props.Height = c.props.Height === "Parent.Height" ? "Parent.Height" : num(root.height);
+        w.props.Width = c.props.Width === "Parent.Width" ? "Parent.Width" : num2(root.width);
+        w.props.Height = c.props.Height === "Parent.Height" ? "Parent.Height" : num2(root.height);
         controls = [w];
       }
+    }
+    if (this.o.accessibility !== false) {
+      applyAccessibility(controls, this.nodeOf);
+      for (const i of contrastIssues(root, (n) => n !== root && classify(n, this.o) === "input"))
+        this.warn(`Accessibility: "${i.node.name}" text has ${i.ratio}:1 contrast with its background; WCAG AA needs ${i.needed}:1.`, i.node, "Darken the text or lighten its background (or the reverse) until the contrast passes.");
     }
     const missing = [...this.navTargets].filter((t) => t !== name && ![...this.o.screenNames?.values() ?? []].includes(t)).map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`);
     if (this.o.controlSet === "modern") modernize(controls);
@@ -1081,6 +1286,7 @@ var Converter = class {
       issues: [...this.issues.values(), ...missing.map((m) => ({ message: m, fix: "Select that frame too and convert them together.", severity: "warning" }))],
       stats: this.stats,
       media: [...this.media.values()],
+      data: this.data,
       components: [...this.usedDefs].map((k) => this.ctx.definitions.get(k).def),
       sources: this.sources
     };
@@ -1134,8 +1340,8 @@ var Converter = class {
       const content = this.node({ ...ov, x: 0, y: 0, reactions: [], visible: true, child: { grow: 0, stretch: false, absolute: false } }, { kind: "manual", x: 0, y: 0 }, 1, /* @__PURE__ */ new Map());
       const layers = [backdrop];
       if (content) {
-        const W = num(ov.width);
-        const H = num(ov.height);
+        const W = num2(ov.width);
+        const H = num2(ov.height);
         const pos = s.position;
         const fullW = ov.width >= root.width - 1;
         const fullH = ov.height >= root.height - 1;
@@ -1260,7 +1466,7 @@ var Converter = class {
       this.changeHandled.add(n.id);
       const sizes = [...e.variants].filter(([l]) => l === label2 || [...e.transitions.values()].includes(l));
       if (new Set(sizes.map(([, s]) => s.height)).size > 1 && place.kind !== "root")
-        p.Height = `Switch(${cur}, ${sizes.map(([l, s]) => `${fxString2(l)}, ${num(s.height)}`).join(", ")}, ${p.Height})`;
+        p.Height = `Switch(${cur}, ${sizes.map(([l, s]) => `${fxString2(l)}, ${num2(s.height)}`).join(", ")}, ${p.Height})`;
     }
     return { name, control: CANVAS_COMPONENT, componentName: e.def.name, props: p, children: [] };
   }
@@ -1335,7 +1541,7 @@ var Converter = class {
       const vk0 = bases.size > 1 ? l + "|" : "";
       const visit = (d, isRoot) => {
         const twin = (i) => i.m.get(sid(d.id));
-        const label2 = GENERIC.test(d.name.trim()) ? "" : d.name;
+        const label2 = GENERIC2.test(d.name.trim()) ? "" : d.name;
         if (d.type === "TEXT" && d.text) {
           const key = d.propRefs?.characters ? "p:" + d.propRefs.characters : "t:" + (label2 || sid(d.id));
           const f = field(key, "text", d.propRefs?.characters ?? (label2 || "Text"), fxString2(applyCase(d.text.characters, d.text.style.textCase)));
@@ -1417,6 +1623,7 @@ var Converter = class {
       children.push(c);
     }
     this.inDef--;
+    if (this.o.accessibility !== false) applyAccessibility(children, this.nodeOf);
     const first = bases.get(defaultLabel);
     const customProps = [];
     if (bases.size > 1)
@@ -1429,7 +1636,7 @@ var Converter = class {
       width: first.width,
       height: first.height,
       customProps,
-      props: { Width: num(first.width), Height: num(first.height), Fill: "RGBA(0, 0, 0, 0)" },
+      props: { Width: num2(first.width), Height: num2(first.height), Fill: "RGBA(0, 0, 0, 0)" },
       children: this.o.controlSet === "modern" ? modernize(children) : children
     };
     const entry = { def, fields: keep2, variants, defaultLabel, transitions };
@@ -1445,6 +1652,8 @@ var Converter = class {
   node(n, place, op, bind) {
     const c = this.nodeInner(n, place, op, bind);
     if (!c) return c;
+    const ref = parseDataName(n.name);
+    if (ref?.field && bind.size === 0) this.loneData(c, ref);
     const vis = bind.get(n.id + "#visible") ?? this.v(n, "visible");
     if (vis) c.props.Visible = vis;
     this.applySelection(n, c);
@@ -1493,7 +1702,7 @@ var Converter = class {
       case "line":
         return this.line(n, place, eff);
       case "image":
-        return this.imageFill(n, place, eff);
+        return this.imageFill(n, place, eff, bind);
       case "vector":
         return this.vector(n, place, eff, bind);
       case "button":
@@ -1522,7 +1731,11 @@ var Converter = class {
         this.extraActions.set(id, [`UpdateContext({${g.variable}: ${fxString2(g.key)}})`]);
       }
     const out = [];
-    const run = layout && this.o.detectGalleries && bind.size === 0 ? findRepeatRun(n, this.o) : null;
+    const listRef = parseDataName(n.name);
+    const named = !!listRef && !listRef.field && bind.size === 0;
+    let run = layout && (this.o.detectGalleries || named) && bind.size === 0 ? findRepeatRun(n, this.o) : null;
+    if (!run && named && layout && !layout.wrap && !kids.some((k) => k.child.absolute)) run = dataRun(kids);
+    if (named && !run) this.warn(`"${n.name}": a {Source} list needs auto layout and at least one row frame to become a gallery.`, n, "Turn on auto layout for the list and keep each row as its own frame.");
     for (let i = 0; i < kids.length; i++) {
       if (run && i === run.start) {
         out.push(this.gallery(n, kids.slice(run.start, run.end), op));
@@ -1539,8 +1752,8 @@ var Converter = class {
   }
   // ----- placement and shared styling -----
   place(p, n, place) {
-    p.Width = num(n.width);
-    p.Height = num(n.height);
+    p.Width = num2(n.width);
+    p.Height = num2(n.height);
     if (place.kind === "manual") {
       [p.X, p.Width] = this.axis(n, "h", place.x, n.width, place.pw);
       [p.Y, p.Height] = this.axis(n, "v", place.y, n.height, place.ph);
@@ -1554,7 +1767,7 @@ var Converter = class {
     } else {
       p.LayoutMinWidth = "0";
       p.LayoutMinHeight = "0";
-      p.FillPortions = n.child.grow > 0 ? num(n.child.grow) : "0";
+      p.FillPortions = n.child.grow > 0 ? num2(n.child.grow) : "0";
       p.AlignInContainer = n.child.stretch ? "AlignInContainer.Stretch" : "AlignInContainer.SetByContainer";
     }
   }
@@ -1563,27 +1776,27 @@ var Converter = class {
   }
   /** Position and size along one axis as Power Fx, following the layer's constraint. */
   axis(n, dir, pos, size, parent) {
-    if (!this.responsive || parent == null) return [num(pos), num(size)];
+    if (!this.responsive || parent == null) return [num2(pos), num2(size)];
     let c = dir === "h" ? n.constraints?.h ?? "MIN" : n.constraints?.v ?? "MIN";
     if (c === "MIN" && (this.o.responsive ?? "smart") === "smart") c = guessConstraint(dir, pos, size, parent);
     const P = dir === "h" ? "Parent.Width" : "Parent.Height";
-    const minus = (v) => Math.abs(v) < 0.5 ? P : v < 0 ? `${P} + ${num(-v)}` : `${P} - ${num(v)}`;
+    const minus = (v) => Math.abs(v) < 0.5 ? P : v < 0 ? `${P} + ${num2(-v)}` : `${P} - ${num2(v)}`;
     switch (c) {
       case "MAX":
-        return [minus(parent - pos), num(size)];
+        return [minus(parent - pos), num2(size)];
       case "CENTER": {
         const d = pos - (parent - size) / 2;
-        const off = Math.abs(d) < 0.5 ? "" : d < 0 ? ` - ${num(-d)}` : ` + ${num(d)}`;
-        return [`(${P} - ${num(size)}) / 2${off}`, num(size)];
+        const off = Math.abs(d) < 0.5 ? "" : d < 0 ? ` - ${num2(-d)}` : ` + ${num2(d)}`;
+        return [`(${P} - ${num2(size)}) / 2${off}`, num2(size)];
       }
       case "STRETCH":
-        return [num(pos), minus(parent - size)];
+        return [num2(pos), minus(parent - size)];
       case "SCALE": {
         const r = (v) => String(Math.round(v / parent * 1e4) / 1e4);
         return [pos ? `${P} * ${r(pos)}` : "0", `${P} * ${r(size)}`];
       }
       default:
-        return [num(pos), num(size)];
+        return [num2(pos), num2(size)];
     }
   }
   /** In 'smart' mode, makes auto layout children that fill the parent's width in the design fill it on any device. */
@@ -1625,7 +1838,7 @@ var Converter = class {
     const s = n.strokes.find((x) => x.kind === "solid");
     if (s && n.strokeWeight > 0) {
       p.BorderColor = this.v(n, "stroke") ?? rgba(s.color, op);
-      p.BorderThickness = this.v(n, "strokeWeight") ?? num(n.strokeWeight);
+      p.BorderThickness = this.v(n, "strokeWeight") ?? num2(n.strokeWeight);
       p.BorderStyle = n.strokeDashed ? "BorderStyle.Dashed" : "BorderStyle.Solid";
     } else {
       p.BorderThickness = "0";
@@ -1635,10 +1848,10 @@ var Converter = class {
   radius(p, n) {
     const max = Math.min(n.width, n.height) / 2;
     const [tl, tr, br, bl] = n.radii.map((r) => Math.min(r, max));
-    p.RadiusTopLeft = this.v(n, "radiusTL") ?? num(tl);
-    p.RadiusTopRight = this.v(n, "radiusTR") ?? num(tr);
-    p.RadiusBottomRight = this.v(n, "radiusBR") ?? num(br);
-    p.RadiusBottomLeft = this.v(n, "radiusBL") ?? num(bl);
+    p.RadiusTopLeft = this.v(n, "radiusTL") ?? num2(tl);
+    p.RadiusTopRight = this.v(n, "radiusTR") ?? num2(tr);
+    p.RadiusBottomRight = this.v(n, "radiusBR") ?? num2(br);
+    p.RadiusBottomLeft = this.v(n, "radiusBL") ?? num2(bl);
   }
   shadow(p, n) {
     if (!n.shadow) {
@@ -1659,7 +1872,7 @@ var Converter = class {
     }
     p.FontWeight = fontWeight(s.fontWeight);
     const sizeVar = n && this.v(n, "fontSize");
-    p.Size = sizeVar ? `${sizeVar} * ${this.o.fontScale}` : num(s.fontSize * this.o.fontScale);
+    p.Size = sizeVar ? `${sizeVar} * ${this.o.fontScale}` : num2(s.fontSize * this.o.fontScale);
     p.Color = (n && this.v(n, "textColor")) ?? rgba(s.color, op);
     if (s.italic) p.Italic = "true";
     if (s.underline) p.Underline = "true";
@@ -1684,7 +1897,7 @@ var Converter = class {
     if (boundColor) p.Color = boundColor;
     p.Align = { LEFT: "Align.Left", CENTER: "Align.Center", RIGHT: "Align.Right", JUSTIFIED: "Align.Justify" }[t.alignH];
     p.VerticalAlign = { TOP: "VerticalAlign.Top", CENTER: "VerticalAlign.Middle", BOTTOM: "VerticalAlign.Bottom" }[t.alignV];
-    if (t.style.lineHeightPx) p.LineHeight = num(t.style.lineHeightPx / t.style.fontSize);
+    if (t.style.lineHeightPx) p.LineHeight = num2(t.style.lineHeightPx / t.style.fontSize);
     if (t.autoResize === "WIDTH_AND_HEIGHT" || t.autoResize === "TRUNCATE") p.Wrap = "false";
     const line = t.style.lineHeightPx || t.style.fontSize * 1.25;
     if (this.o.responsive !== "off" && n.height < line * 1.6 && !t.characters.includes("\n")) p.Wrap = "false";
@@ -1696,15 +1909,15 @@ var Converter = class {
     const t = n.text;
     const p = {};
     this.place(p, n, place);
-    const lh = t.style.lineHeightPx ? `line-height:${num(t.style.lineHeightPx)}px;` : "";
+    const lh = t.style.lineHeightPx ? `line-height:${num2(t.style.lineHeightPx)}px;` : "";
     const spans = t.segments.map((s) => {
       const st = s.style;
       const deco = [st.underline && "underline", st.strike && "line-through"].filter(Boolean).join(" ");
-      const css = `font-family:${cssFontStack(st.fontFamily)};font-size:${num(st.fontSize)}px;font-weight:${st.fontWeight};color:${cssColor(st.color, op)};` + (st.italic ? "font-style:italic;" : "") + (deco ? `text-decoration:${deco};` : "") + (st.lineHeightPx ? `line-height:${num(st.lineHeightPx)}px;` : "");
+      const css = `font-family:${cssFontStack(st.fontFamily)};font-size:${num2(st.fontSize)}px;font-weight:${st.fontWeight};color:${cssColor(st.color, op)};` + (st.italic ? "font-style:italic;" : "") + (deco ? `text-decoration:${deco};` : "") + (st.lineHeightPx ? `line-height:${num2(st.lineHeightPx)}px;` : "");
       return `<span style='${css}'>${escHtml(applyCase(s.characters, st.textCase)).replace(/\n/g, "<br>")}</span>`;
     }).join("");
     const align = { LEFT: "left", CENTER: "center", RIGHT: "right", JUSTIFIED: "justify" }[t.alignH];
-    const html = `<div style='margin:0 0 -8px 0;height:${num(n.height)}px;overflow:hidden;text-align:${align};${lh}'>${spans}</div>`;
+    const html = `<div style='margin:0 0 -8px 0;height:${num2(n.height)}px;overflow:hidden;text-align:${align};${lh}'>${spans}</div>`;
     p.HtmlText = bind.get(n.id) ?? `"${html.replace(/"/g, '""')}"`;
     this.zeroPadding(p);
     if (t.alignV !== "TOP") this.warn(`"${n.name}": mixed-style text is top aligned in an HTML text control.`, n, "Nothing to do, or split it into one text layer per style to keep the alignment.", "info");
@@ -1748,13 +1961,15 @@ var Converter = class {
     p.ImagePosition = position;
     p.Fill = "RGBA(0, 0, 0, 0)";
   }
-  imageFill(n, place, op) {
+  imageFill(n, place, op, bind) {
     this.count("image");
     const f = n.fills.find((x) => x.kind === "image");
     const p = {};
     this.place(p, n, place);
     const pos = { FILL: "ImagePosition.Fill", CROP: "ImagePosition.Fill", FIT: "ImagePosition.Fit", TILE: "ImagePosition.Tile", STRETCH: "ImagePosition.Stretch" }[f.scaleMode];
     this.imageProps(p, n, this.assets.imageFills.get(f.ref), pos);
+    const bound = bind?.get(n.id);
+    if (bound) p.Image = bound;
     if (f.scaleMode === "CROP") this.warn(`"${n.name}": cropped image fills are shown as Fill; adjust the crop in Power Apps if needed.`, n, "Set the image fill to Fill or Fit, or export the cropped picture as its own image.");
     this.border(p, n, op);
     this.radius(p, n);
@@ -1801,11 +2016,11 @@ var Converter = class {
     if (auto) {
       variant = "AutoLayout";
       p.LayoutDirection = auto.mode === "HORIZONTAL" ? "LayoutDirection.Horizontal" : "LayoutDirection.Vertical";
-      p.LayoutGap = auto.primary === "SPACE_BETWEEN" ? "0" : this.v(n, "gap") ?? num(auto.gap);
-      p.PaddingTop = this.v(n, "paddingTop") ?? num(auto.padding.top);
-      p.PaddingRight = this.v(n, "paddingRight") ?? num(auto.padding.right);
-      p.PaddingBottom = this.v(n, "paddingBottom") ?? num(auto.padding.bottom);
-      p.PaddingLeft = this.v(n, "paddingLeft") ?? num(auto.padding.left);
+      p.LayoutGap = auto.primary === "SPACE_BETWEEN" ? "0" : this.v(n, "gap") ?? num2(auto.gap);
+      p.PaddingTop = this.v(n, "paddingTop") ?? num2(auto.padding.top);
+      p.PaddingRight = this.v(n, "paddingRight") ?? num2(auto.padding.right);
+      p.PaddingBottom = this.v(n, "paddingBottom") ?? num2(auto.padding.bottom);
+      p.PaddingLeft = this.v(n, "paddingLeft") ?? num2(auto.padding.left);
       p.LayoutJustifyContent = {
         MIN: "LayoutJustifyContent.Start",
         CENTER: "LayoutJustifyContent.Center",
@@ -1904,12 +2119,12 @@ var Converter = class {
       p.PaddingRight = "0";
     } else if (tx.x + t.width / 2 < n.width / 2) {
       p.Align = "Align.Left";
-      p.PaddingLeft = num(tx.x);
+      p.PaddingLeft = num2(tx.x);
       p.PaddingRight = "0";
     } else {
       p.Align = "Align.Right";
       p.PaddingLeft = "0";
-      p.PaddingRight = num(n.width - tx.x - t.width);
+      p.PaddingRight = num2(n.width - tx.x - t.width);
     }
     p.PaddingTop = "0";
     p.PaddingBottom = "0";
@@ -1957,7 +2172,7 @@ var Converter = class {
       p.HintText = bind.get(t.id) ?? this.v(t, "characters") ?? fxString2(t.text.characters);
       this.textProps(p, t.text.style, op, t);
       p.Color = `ColorFade(${rgba(t.text.style.color, op)}, -55%)`;
-      p.PaddingLeft = num(this.offsetIn(n, t).x);
+      p.PaddingLeft = num2(this.offsetIn(n, t).x);
     } else p.PaddingLeft = "12";
     p.PaddingRight = "8";
     p.PaddingTop = "0";
@@ -2001,6 +2216,14 @@ var Converter = class {
     if (track) p.TrueFill = this.solidFill(track, op) ?? "RGBA(0, 120, 212, 1)";
     p.ShowLabel = "false";
     if (toggleIsOn(n)) p.Default = "true";
+    const theme = this.o.variables?.theme;
+    if (theme && /theme|dark|light|appearance/i.test(`${stripDataName(n.name)} ${n.componentName ?? ""}`)) {
+      const on = theme.dark ?? theme.modes.find((m) => m !== theme.initial) ?? theme.initial;
+      const off = on === theme.initial ? theme.modes.find((m) => m !== on) ?? on : theme.initial;
+      p.Default = `${theme.variable} = ${fxString2(on)}`;
+      p.OnChange = `Set(${theme.variable}, If(Self.Value, ${fxString2(on)}, ${fxString2(off)}))`;
+      this.count("themeToggle");
+    }
     return { name: this.makeName("tgl", n, "Toggle"), control: CONTROL.toggle, props: p, children: [] };
   }
   // ----- more input controls -----
@@ -2044,7 +2267,7 @@ var Converter = class {
       const xs = texts.map((t) => pos(t).x), ys = texts.map((t) => pos(t).y);
       const horizontal = texts.length > 1 && Math.max(...xs) - Math.min(...xs) > Math.max(...ys) - Math.min(...ys);
       p.Layout = horizontal ? "Layout.Horizontal" : "Layout.Vertical";
-      if (circles[0]) p.RadioSize = num(Math.max(...circles.map((c) => c.width)));
+      if (circles[0]) p.RadioSize = num2(Math.max(...circles.map((c) => c.width)));
       this.zeroPadding(p);
       return { name: this.makeName("rad", n, "Radio"), control: CONTROL.radio, props: p, children: [] };
     }
@@ -2056,7 +2279,7 @@ var Converter = class {
       const value2 = knob ? vertical ? 1 - (this.offsetIn(n, knob).y + knob.height / 2) / len : (this.offsetIn(n, knob).x + knob.width / 2) / len : 0.5;
       p.Min = "0";
       p.Max = "100";
-      p.Default = num(Math.round(Math.max(0, Math.min(1, value2)) * 100));
+      p.Default = num2(Math.round(Math.max(0, Math.min(1, value2)) * 100));
       p.Layout = vertical ? "Layout.Vertical" : "Layout.Horizontal";
       p.ShowValue = "false";
       if (bars[0]) p.RailFill = rgba(solid(bars[0]), op);
@@ -2114,21 +2337,42 @@ var Converter = class {
     const tFlat = per[0];
     const fields = [];
     const used = /* @__PURE__ */ new Set();
+    const listRef = parseDataName(parent.name) ?? parseDataName(template.name);
+    const sources = /* @__PURE__ */ new Set();
+    const named = /* @__PURE__ */ new Set();
+    tFlat.forEach((node, idx) => {
+      const ref = parseDataName(node.name);
+      if (!ref?.field || idx === 0) return;
+      if (tFlat.some((a, j) => named.has(j) && descendants(a).includes(node))) return;
+      const role = classify(node, this.o);
+      const kind = node.type === "TEXT" ? "text" : role === "vector" ? "image" : role === "image" ? "imagefill" : "fill";
+      let name = ref.field;
+      for (let i = 2; used.has(name.toLowerCase()); i++) name = ref.field + i;
+      used.add(name.toLowerCase());
+      fields.push({ name, kind, idx });
+      named.add(idx);
+      sources.add(ref.source);
+    });
+    const source = listRef?.source ?? [...sources][0] ?? null;
+    if (sources.size > 1 || listRef && sources.size && !sources.has(listRef.source))
+      this.warn(`"${parent.name}": its rows name fields of several sources (${[...new Set([listRef?.source, ...sources].filter(Boolean))].join(", ")}); the gallery lists ${source}, so look the others up (LookUp) in Power Apps.`, parent, "Name every field in a row after the same source.");
     const fieldName = (n, fb) => {
-      let b = (GENERIC.test(n.name) ? fb : n.name).replace(/[^A-Za-z0-9]/g, "") || fb;
+      let b = (GENERIC2.test(n.name) ? fb : n.name).replace(/[^A-Za-z0-9]/g, "") || fb;
       if (/^[0-9]/.test(b)) b = "F" + b;
       let name = b;
       let i = 2;
-      while (used.has(name)) name = b + i++;
-      used.add(name);
+      while (used.has(name.toLowerCase())) name = b + i++;
+      used.add(name.toLowerCase());
       return name;
     };
     tFlat.forEach((node, idx) => {
+      const own = named.has(idx) ? fields.find((f) => f.idx === idx) : void 0;
+      if (own && node.type !== "TEXT" || tFlat.some((a, j) => named.has(j) && a !== node && descendants(a).includes(node))) return;
       if (node.type === "TEXT") {
-        let base = null;
+        let base = own?.name ?? null;
         const once = () => base ??= fieldName(node, "Text");
         const vals = per.map((f) => f[idx]?.text?.characters ?? "");
-        if (new Set(vals).size > 1) fields.push({ name: once(), kind: "text", idx });
+        if (!own && new Set(vals).size > 1) fields.push({ name: once(), kind: "text", idx });
         const colors = per.map((f) => rgba(f[idx]?.text?.style.color, op));
         if (new Set(colors).size > 1) fields.push({ name: once() + "Color", kind: "color", idx });
       } else if (classify(node, this.o) !== "vector") {
@@ -2141,7 +2385,7 @@ var Converter = class {
       }
     });
     const bind = /* @__PURE__ */ new Map();
-    for (const f of fields) if (f.kind !== "color") bind.set(tFlat[f.idx].id + (f.kind === "fill" ? "#fill" : ""), `ThisItem.${f.name}`);
+    for (const f of fields) if (f.kind !== "color") bind.set(tFlat[f.idx].id + (f.kind === "fill" ? "#fill" : ""), `ThisItem.${fxIdent(f.name)}`);
     const selIdx = selectedRow(items, parent.name);
     for (const it of items) {
       this.selection.delete(it.id);
@@ -2157,7 +2401,7 @@ var Converter = class {
         fields.push(keyField);
       }
       const keyOf = (row) => keyField.idx < 0 ? String(row + 1) : applyCase(per[row][keyField.idx].text.characters, per[row][keyField.idx].text.style.textCase);
-      const cond = `Coalesce(${variable}, ${fxString2(keyOf(selIdx))}) = ThisItem.${keyField.name}`;
+      const cond = `Coalesce(${variable}, ${fxString2(keyOf(selIdx))}) = ThisItem.${fxIdent(keyField.name)}`;
       tFlat.forEach((node, idx) => {
         const a = per[selIdx][idx];
         const b = per[other][idx];
@@ -2174,28 +2418,31 @@ var Converter = class {
           }
         }
       });
-      this.extraActions.set(template.id, [`UpdateContext({${variable}: ThisItem.${keyField.name}})`]);
+      this.extraActions.set(template.id, [`UpdateContext({${variable}: ThisItem.${fxIdent(keyField.name)}})`]);
     }
     if (bind.size === 0) bind.set("__gallery__", "true");
     const rows = per.map((f, row) => {
-      const cols = fields.map((fd) => {
+      const cols2 = fields.map((fd) => {
         if (fd.idx < 0) return `${fd.name}: ${fxString2(String(row + 1))}`;
         const node = f[fd.idx];
-        const v = fd.kind === "text" ? fxString2(applyCase(node.text.characters, node.text.style.textCase)) : fd.kind === "fill" ? this.solidFill(node, op) ?? "RGBA(0, 0, 0, 0)" : fd.kind === "color" ? rgba(node.text.style.color, op) : this.img(this.assets.nodes.get(node.id) ?? "", node.name);
-        return `${fd.name}: ${v}`;
+        const imgRef = node?.fills.find((x) => x.kind === "image")?.ref;
+        const v = !node ? '""' : fd.kind === "text" ? fxString2(applyCase(node.text.characters, node.text.style.textCase)) : fd.kind === "fill" ? this.solidFill(node, op) ?? "RGBA(0, 0, 0, 0)" : fd.kind === "color" ? rgba(node.text.style.color, op) : fd.kind === "imagefill" ? this.img((imgRef && this.assets.imageFills.get(imgRef)) ?? "", node.name) : this.img(this.assets.nodes.get(node.id) ?? "", node.name);
+        return `${fxIdent(fd.name)}: ${v}`;
       });
-      return `{${cols.length ? " " + cols.join(", ") + " " : " Index: 0 "}}`;
+      return `{${cols2.length ? " " + cols2.join(", ") + " " : " Index: 0 "}}`;
     });
-    const itemsFx = `Table(
+    let itemsFx = `Table(
 ${rows.map((r) => "  " + r).join(",\n")}
 )`;
+    if (source) itemsFx = `${fxComment(`Sample rows from Figma. For live data replace this with ${fxIdent(source)}`)}
+${itemsFx}`;
     const span = vertical ? items.reduce((s, i) => s + i.height, 0) + layout.gap * (items.length - 1) : items.reduce((s, i) => s + i.width, 0) + layout.gap * (items.length - 1);
     const cross = Math.max(...items.map((i) => vertical ? i.width : i.height));
     const box = { ...template, width: vertical ? cross : span, height: vertical ? span : cross, child: { ...template.child, grow: 0 } };
     const p = {};
     this.place(p, box, { kind: "auto", parent: layout });
     p.Items = itemsFx;
-    p.TemplateSize = num((vertical ? template.height : template.width) + layout.gap);
+    p.TemplateSize = num2((vertical ? template.height : template.width) + layout.gap);
     p.TemplatePadding = "0";
     p.ShowScrollbar = "false";
     p.ShowNavigation = "false";
@@ -2216,12 +2463,22 @@ ${rows.map((r) => "  " + r).join(",\n")}
       } else if (!vertical && span >= innerW - 1 && items.length > 1) {
         p.FillPortions = "1";
         p.LayoutMinWidth = "0";
-        p.TemplateSize = `(Self.Width + ${num(layout.gap)}) / ${items.length}`;
-        item.props.Width = `Parent.TemplateWidth - ${num(layout.gap)}`;
+        p.TemplateSize = `(Self.Width + ${num2(layout.gap)}) / ${items.length}`;
+        item.props.Width = `Parent.TemplateWidth - ${num2(layout.gap)}`;
       }
     }
+    const galName = this.makeName("gal", parent, "List");
+    const cols = fields.map((f) => f.name).join(", ");
+    this.data.push({
+      control: galName,
+      property: "Items",
+      source,
+      field: null,
+      todo: source ? `Set Items to ${fxIdent(source)}${cols ? ` (the rows show ${cols})` : ""}.` : `Set Items to your data source${cols ? ` and rename the columns ${cols} in the row controls to its fields` : ""}. Name the list {Source} in Figma to skip this.`
+    });
+    if (source) this.warn(`Data: ${galName} shows sample rows; set its Items to ${fxIdent(source)} for live data.`, parent, void 0, "info");
     return {
-      name: this.makeName("gal", parent, "List"),
+      name: galName,
       control: CONTROL.gallery,
       variant: vertical ? "Vertical" : "Horizontal",
       props: p,
@@ -2229,6 +2486,18 @@ ${rows.map((r) => "  " + r).join(",\n")}
     };
   }
 };
+function dataRun(kids) {
+  let best = null;
+  let i = 0;
+  while (i < kids.length) {
+    const sig = signature(kids[i]);
+    let j = i + 1;
+    while (j < kids.length && signature(kids[j]) === sig) j++;
+    if (isContainer(kids[i]) && (!best || j - i > best.end - best.start)) best = { start: i, end: j };
+    i = j;
+  }
+  return best;
+}
 function cssFontStack(family) {
   const f = family.replace(/['"]/g, "").trim();
   return /^segoe ui$/i.test(f) ? "Segoe UI,sans-serif" : `${f},Segoe UI,sans-serif`;
@@ -2317,7 +2586,7 @@ var ROLE_WORDS = {
   lin: ["line", "divider", "separator", "lin"]
 };
 var TEXT_NAMED = /* @__PURE__ */ new Set(["btn", "txt", "drp", "chk", "tgl", "dte"]);
-var isGenericName = (name) => name.trim() === "" || GENERIC.test(name.trim());
+var isGenericName = (name) => name.trim() === "" || GENERIC2.test(name.trim());
 function words(s) {
   return s.normalize("NFKD").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/\b\w+\s*=\s*/g, " ").replace(/[^A-Za-z0-9]+/g, " ").split(" ").filter(Boolean);
 }
@@ -2450,11 +2719,12 @@ function screensYaml(results) {
 }
 
 // src/core/variables.ts
+var THEME_VAR = "gblThemeMode";
 var RESERVED = new Set(
   "Color Font Text Value Align Icon Self Parent ThisItem App Screen Theme Width Height Size Fill Border Today Now Blank If Switch Table Record true false Left Right Mid Len Sum Max Min Abs Round Char Back Navigate Launch Set Collect Patch Filter Sort Search Lookup LookUp First Last Index Concat Concatenate Date Time Year Month Day Hour Minute Second Weekday Language User Param Host Notify Reset Select Visible Error Errors Not And Or Mod Power Sqrt Pi Rand Int Trunc Upper Lower Proper Trim Substitute Replace Split Find IsBlank IsEmpty Coalesce With Sequence Shuffle Distinct GroupBy Ungroup AddColumns DropColumns RenameColumns ShowColumns ColorValue ColorFade RGBA FontWeight Transparent DropShadow BorderStyle LayoutDirection ImagePosition TextMode VerticalAlign DisplayMode ScreenTransition DesignWidth DesignHeight ActiveScreen MinScreenHeight MinScreenWidth SizeBreakpoints StudioVersion Testing".split(" ").map((s) => s.toLowerCase())
 );
 var pascal2 = (s) => s.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("");
-var fxStr = (s) => `"${s.replace(/"/g, '""')}"`;
+var fxStr2 = (s) => `"${s.replace(/"/g, '""')}"`;
 function literal(type, v) {
   if (v == null) return null;
   if (typeof v === "object" && v.type === "VARIABLE_ALIAS") return null;
@@ -2466,15 +2736,16 @@ function literal(type, v) {
     case "FLOAT":
       return String(Math.round(Number(v) * 1e3) / 1e3);
     case "STRING":
-      return fxStr(String(v));
+      return fxStr2(String(v));
     case "BOOLEAN":
       return v ? "true" : "false";
   }
   return null;
 }
-function buildVariables(meta, preferred) {
+function buildVariables(meta, preferred, opts = {}) {
   const byId = /* @__PURE__ */ new Map();
-  if (!meta || !meta.variables) return { byId, formulas: "", count: 0 };
+  if (!meta || !meta.variables) return { byId, formulas: "", count: 0, theme: null };
+  let theme = null;
   const vars = Object.values(meta.variables);
   const cols = meta.variableCollections ?? {};
   const base = /* @__PURE__ */ new Map();
@@ -2534,8 +2805,17 @@ function buildVariables(meta, preferred) {
       while (used.has(modeVar.toLowerCase())) modeVar += "_";
       used.add(modeVar.toLowerCase());
       const defName = modes.find((m) => m.modeId === def)?.name ?? modes[0].name;
-      lines.push(`// Modes: ${modes.map((m) => m.name).join(", ")}. Change ${modeVar} to switch every value below.`);
-      lines.push(`${modeVar} = ${fxStr(defName)};`);
+      const themed = opts.themeSwitch !== false && modes.some((m) => /\b(dark|light)\b/i.test(m.name));
+      if (themed) {
+        const dark = modes.find((m) => /dark/i.test(m.name))?.name ?? null;
+        theme ??= { variable: THEME_VAR, modes: modes.map((m) => m.name), initial: defName, dark };
+        lines.push(`// Modes: ${modes.map((m) => m.name).join(", ")}. Switch the theme while the app runs with`);
+        lines.push(`// Set(${THEME_VAR}, ${fxStr2(dark ?? modes.find((m) => m.name !== defName).name)}); App.OnStart sets it to ${fxStr2(defName)}.`);
+        lines.push(`${modeVar} = Coalesce(${THEME_VAR}, ${fxStr2(defName)});`);
+      } else {
+        lines.push(`// Modes: ${modes.map((m) => m.name).join(", ")}. Change ${modeVar} to switch every value below.`);
+        lines.push(`${modeVar} = ${fxStr2(defName)};`);
+      }
     }
     for (const v of list) {
       const name = byId.get(v.id).name;
@@ -2546,18 +2826,24 @@ function buildVariables(meta, preferred) {
         continue;
       }
       const others = modes.filter((m) => m.modeId !== def).map((m) => [m.name, valueFx(v, m.modeId)]).filter(([, x]) => x !== dv);
-      lines.push((others.length ? `${name} = Switch(${modeVar}, ${others.map(([m, x]) => `${fxStr(m)}, ${x}`).join(", ")}, ${dv});` : `${name} = ${dv};`) + mark);
+      lines.push((others.length ? `${name} = Switch(${modeVar}, ${others.map(([m, x]) => `${fxStr2(m)}, ${x}`).join(", ")}, ${dv});` : `${name} = ${dv};`) + mark);
     }
   }
-  return { byId, formulas: lines.join("\n") + "\n", count: vars.length };
+  return { byId, formulas: lines.join("\n") + "\n", count: vars.length, theme };
+}
+function themeOnStart(formulas) {
+  const m = (formulas ?? "").match(new RegExp(`Coalesce\\(${THEME_VAR}, ("(?:[^"]|"")*")\\)`));
+  return m ? `Set(${THEME_VAR}, ${m[1]})` : null;
 }
 function appYaml(formulas) {
   const body = formulas.trimEnd().split("\n").map((l, i) => "      " + (i === 0 ? "=" : "") + l).join("\n");
+  const start = themeOnStart(formulas);
   return `App:
   Properties:
     Formulas: |-
 ${body}
-`;
+` + (start ? `    OnStart: =${start}
+` : "");
 }
 
 // src/core/formulas.ts
@@ -2714,6 +3000,7 @@ function convertBreakpointScreen(roots, assets, o, usedNames, mediaPool) {
   const issues = [];
   const stats = {};
   let media = [];
+  const data = [];
   let screenProps = {};
   const labels = /* @__PURE__ */ new Set();
   const context = o.context ?? buildContext(roots);
@@ -2725,6 +3012,7 @@ function convertBreakpointScreen(roots, assets, o, usedNames, mediaPool) {
     issues.push(...r.issues);
     for (const [k, v] of Object.entries(r.stats)) stats[k] = (stats[k] ?? 0) + v;
     media = r.media;
+    data.push(...r.data ?? []);
     for (const d of r.components ?? []) components.set(d.name, d);
     let label2 = deviceLabel(root.name, root.width);
     if (labels.has(label2)) label2 += Math.round(root.width);
@@ -2767,6 +3055,7 @@ function convertBreakpointScreen(roots, assets, o, usedNames, mediaPool) {
     issues,
     stats,
     media,
+    data,
     components: [...components.values()]
   };
 }
@@ -7813,6 +8102,9 @@ function appSource(formulas, start) {
   if (f) {
     out += "    Formulas: |-\n" + f.split("\n").map((l, i) => "      " + (i === 0 ? "=" : "") + l).join("\n") + "\n";
   }
+  const onStart = themeOnStart(formulas);
+  if (onStart) out += `    OnStart: =${onStart}
+`;
   out += `    StartScreen: =${start}
 `;
   out += "    Theme: =PowerAppsTheme\n";
@@ -8134,6 +8426,13 @@ function checklistItems(results) {
     const visit = (c, gallery, parent) => {
       const add = (property, todo, done = false) => items.push({ screen, control: c.name, kind: KIND[c.control] ?? c.control, property, todo, done, ...gallery ? { inGallery: gallery } : {} });
       const p = c.props;
+      const known = r.data?.find((d) => d.control === c.name && (d.source || d.field));
+      if (known && c.control !== CONTROL.gallery) {
+        add(known.property, known.todo);
+        const inner2 = gallery;
+        c.children.forEach((k) => visit(k, inner2, c));
+        return;
+      }
       switch (c.control) {
         case CONTROL.gallery: {
           const cols = /* @__PURE__ */ new Set();
@@ -8145,7 +8444,7 @@ function checklistItems(results) {
           const list = [...cols];
           add(
             "Items",
-            list.length ? `Replace the sample Table with your data source. The rows read the columns ${list.join(", ")}: rename them in the labels (ThisItem.\u2026) to match your columns.` : "Replace the sample Table with your data source, then point the row controls at its columns with ThisItem."
+            known?.source ? known.todo : list.length ? `Replace the sample Table with your data source. The rows read the columns ${list.join(", ")}: rename them in the labels (ThisItem.\u2026) to match your columns.` : "Replace the sample Table with your data source, then point the row controls at its columns with ThisItem."
           );
           break;
         }
@@ -8165,8 +8464,9 @@ function checklistItems(results) {
         case CONTROL.button: {
           const on = p.OnSelect;
           const nav = on ? navTarget(on) : null;
-          const over = p.Text === '""' && parent ? parent.children.find((s) => s !== c)?.name : null;
-          const what = over ? ` (the click area over ${over})` : "";
+          const overlay = p.Text === '""' || p.Fill === "RGBA(0, 0, 0, 0)" && p.Color === "RGBA(0, 0, 0, 0)";
+          const over2 = overlay && parent ? parent.children.find((s) => s !== c)?.name : null;
+          const what = over2 ? ` (the click area over ${over2})` : "";
           if (!on) add("OnSelect", `Say what the click does${what}: Patch or SubmitForm to save, Navigate to move, or Set/UpdateContext for state.`);
           else if (nav) add("OnSelect", `Already ${nav}${what}; add any save or data step before it.`, true);
           else add("OnSelect", `Already set from the design${what}; check it does what you want.`, true);
@@ -8251,6 +8551,8 @@ Options
                        output and embedded images, <name>.msapp is written: in Power Apps, Apps >
                        Import app > From file opens the whole app.
   --no-app             Do not write the .msapp app file
+  --no-theme-switch    Keep variable modes fixed instead of following gblThemeMode at run time
+  --no-accessibility   Skip screen reader labels, keyboard focus and contrast checks
   --check              Design check only: list what will not convert the way it looks in Figma,
                        per layer with a fix, and write <out>/design-check.md
   --list               List frames and exit
@@ -8333,7 +8635,7 @@ async function main() {
   const out = a.out || "powerapps";
   const formulasPath = typeof a.formulas === "string" ? a.formulas : join(out, "App.Formulas.txt");
   const existingFormulas = existsSync(formulasPath) ? readFileSync(formulasPath, "utf8") : "";
-  const variables = buildVariables(variablesMeta, formulaNamesById(existingFormulas));
+  const variables = buildVariables(variablesMeta, formulaNamesById(existingFormulas), { themeSwitch: !a["no-theme-switch"] });
   let frames = topFrames(file);
   if (a.page) frames = frames.filter((f) => f.page === a.page);
   if (typeof a.frames === "string") {
@@ -8357,7 +8659,8 @@ async function main() {
     variables: variables.count ? variables : null,
     responsive: a.responsive === "off" || a.responsive === "constraints" ? a.responsive : "smart",
     mergeBreakpoints: !a["no-breakpoints"],
-    controlSet: a.modern ? "modern" : "classic"
+    controlSet: a.modern ? "modern" : "classic",
+    accessibility: !a["no-accessibility"]
   };
   const refs = frames.map((f, i) => ({ id: f.id, name: f.name, width: f.node.absoluteBoundingBox?.width ?? 0, context: f.page, i }));
   const groups = o.output === "screen" && o.mergeBreakpoints ? groupBreakpoints(refs) : refs.map((r) => [r]);
@@ -8450,7 +8753,7 @@ async function main() {
     "Steps in Power Apps Studio:",
     "",
     o.responsive === "off" ? "1. Set the screen size to the design size (Settings > Display > Size)." : "1. Once per app: set App layout to Responsive (Settings > Display; older Studio: turn off Scale to fit) so screens follow the device size.",
-    formulas ? "2. Select App in the Tree view and replace its Formulas property with App.Formulas.txt." : "2. (No Figma variables were found.)",
+    formulas ? "2. Select App in the Tree view and replace its Formulas property with App.Formulas.txt." + (themeOnStart(formulas) ? ` Light/Dark switch at run time: also set App.OnStart to ${themeOnStart(formulas)} (any Set(gblThemeMode, "Dark") then switches the theme).` : "") : "2. (No Figma variables were found.)",
     media.size ? "3. Upload every file in media/ (Media > Upload), keeping the file names." : "3. Pictures are embedded in the YAML; nothing to upload.",
     results.length > 1 && o.output === "screen" ? "4. Open AllScreens.pa.yaml, copy it, right-click in the Tree view and Paste: every screen arrives at once." : "4. Paste each screen file: open it, copy, right-click in the Tree view, Paste.",
     ""

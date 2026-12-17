@@ -36,3 +36,5 @@ export * from './msapp';
 export * from './snapshot';
 export * from './designcheck';
 export * from './checklist';
+export * from './databind';
+export * from './a11y';
