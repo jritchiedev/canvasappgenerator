@@ -1,0 +1,31 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc -p .
+      - run: npm test
+      - name: Built files are up to date
+        run: git diff --exit-code -- dist || (echo "Run npm run build and commit dist/." && exit 1)
+      - run: npx playwright install --with-deps chromium
+      - run: npm run fidelity
+      - run: npm run web-check

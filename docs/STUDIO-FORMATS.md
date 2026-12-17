@@ -1,0 +1,90 @@
+# How Studio stores data sources, connections and solution parts
+
+Notes taken from a real app exported from Power Apps in September 2026 (Studio document version 1.349, `MSAppStructureVersion` 2.4.0): a canvas app inside a solution, reading four SharePoint lists, Office 365 Users, Office 365 Groups and a Power Automate flow, with environment variables for the site and lists. Names, addresses and ids below are placeholders. Microsoft does not document these JSON files and says they can change between Studio versions, so the converter only writes what has been seen here and checked by importing into Studio.
+
+## Inside the .msapp
+
+### References/DataSources.json
+
+`{"DataSources": [ ... ]}`, one entry per data source in the Data panel.
+
+SharePoint list (`Type: ConnectedDataSourceInfo`):
+
+| Key | Example | Notes |
+| --- | --- | --- |
+| `Name` | `Orders` | The name formulas use |
+| `Type` | `ConnectedDataSourceInfo` | |
+| `ApiId` | `/providers/microsoft.powerapps/apis/shared_sharepointonline` | |
+| `DatasetName` | `https://contoso.sharepoint.com/sites/Example` | The site address |
+| `TableName` | list GUID | Not the list's title |
+| `EncodeDataset` | `true` | |
+| `IsSampleData`, `IsWritable` | `false`, `true` | |
+| `CdpRevision` | `{"RevisionNumber":1,"BaseUrl":"/","LastChangedTimeString":"…Z"}` | |
+| `DataEntityMetadataJson` | `{"<list GUID>": "<JSON text>"}` | The SharePoint connector's table description, as a string: `name`, `title`, `x-ms-permission`, `x-ms-capabilities` (sort and filter limits, paging), `schema.items.properties` (one per column, with `type`, `format`, `x-ms-permission`, `x-ms-sort`, `x-ms-capabilities.filterFunctions`), `x-ms-relationships`, `x-ms-displayFormat`, `referencedEntities`, `webUrl`. 15 to 45 KB per list |
+| `ConnectedDataSourceInfoNameMapping` | `{"Due_x0020_Date": "Due Date", ...}` | Internal column name to display name |
+
+Column shapes in `schema.items.properties`:
+
+| SharePoint column | Shape |
+| --- | --- |
+| Single line of text | `type: string`, `maxLength: 255`, filter `eq`, `startswith` |
+| Multiple lines | `type: string`, sort `none` |
+| Number | `type: number`, `format: double` |
+| Date only | `type: string`, `format: date` |
+| Date and time | `type: string`, `format: date-time` |
+| Yes/No | `type: boolean` |
+| Choice | `type: object` with `Value` and `Id`, `x-ms-capabilities.x-ms-sp.IsChoice: true`, `Value` has `x-ms-dynamic-values` (operation `GetEntityValues`), plus a hidden `<Column>#Id` integer |
+| Person | `type: object` with `Claims`, `DisplayName`, `Email`, `Picture`, `Department`, `JobTitle`, plus a hidden `<Column>#Claims` string and a `referencedEntities` entry |
+| Attachments | `{Attachments}`, `format: x-ms-containedMediaEntity` |
+
+System columns present on every list: `ID`, `Title`, `Modified`, `Created`, `Author`, `Editor`, and the braced ones (`{Identifier}`, `{IsFolder}`, `{Thumbnail}`, `{Link}`, `{Name}`, `{FilenameWithExtension}`, `{Path}`, `{FullPath}`, `{ModerationStatus}`, `{ModerationComment}`, `{ContentType}`, `{HasAttachments}`, `{Attachments}`, `{VersionNumber}`, `{TriggerWindowStartToken}`, `{TriggerWindowEndToken}`).
+
+Action connectors (Office 365 Users, Groups, a flow): `Type: ServiceInfo`, `ServiceKind: ConnectedWadl`, `ApiId` (`.../shared_office365users`, `.../shared_office365groups`, `.../shared_logicflows`) and a large `WadlMetadata` object. A flow also has `FlowNameId` and `WorkflowEntityId`.
+
+Sample tables Studio adds for galleries and combo boxes: `Type: StaticDataSourceInfo` with `Schema` (`*[Value1:s, Value2:n]`), `Data` and `IsSampleData: true`.
+
+### Properties.json: LocalConnectionReferences
+
+A JSON string. One entry per connection, keyed by a GUID:
+
+```json
+{
+  "<guid>": {
+    "id": "<guid>",
+    "connectionInstanceId": "/providers/microsoft.powerapps/apis/shared_sharepointonline/connections/<connection id>",
+    "dataSources": ["Orders", "Customers"],
+    "datasets": {
+      "<site url>_<site env var name>": {
+        "datasetOverride": { "name": "<site url>", "environmentVariableName": "<prefix>_Site" },
+        "dataSources": {
+          "Orders": { "tableName": "<list guid>", "tableNameOverride": { "name": "<list guid>", "environmentVariableName": "<prefix>_OrdersList" } }
+        }
+      }
+    },
+    "dependencies": {},
+    "dependents": [],
+    "connectionRef": { "id": "/providers/microsoft.powerapps/apis/shared_sharepointonline", "displayName": "SharePoint", "apiTier": "Standard", "iconUri": "…", "parameterHints": {}, "parameterHintsV2": {} },
+    "appActions": []
+  }
+}
+```
+
+Without environment variables the dataset key is just the site address and the overrides are absent (to be confirmed with an export of an app outside a solution).
+
+Other keys seen: `AppDescription`, `DocumentType: "App"`, `AppCreationSource: "AppFromScratch"`, `DefaultConnectedDataSourceMaxGetRowsCount: 500` (Settings > data row limit), `EnableInstrumentation`, `ConnectionString` (Application Insights).
+
+### Src/App.pa.yaml
+
+No `DataSources` section was written by Studio for this app, even though the public pa.yaml v3 schema has one. Data sources live only in the JSON above.
+
+### Forms
+
+Studio wrote `Form@2.4.4` with `TypedDataCard@1.0.7` cards. Card variants seen: `ClassicTextualEdit`, `ClassicTextualView`, `ClassicNumberEdit`, `ClassicDateEdit`, `ClassicComboBoxEdit`, `ClassicAttachmentsEdit`. Each card has `DataField` (internal column name in quotes) and `Update` (for example `=Value(DataCardValue18.Text)` or `=DataCardValue2.Selected`). Also `Attachments@2.3.0` and `Classic/DatePicker@2.6.0` (the converter writes 2.5.0, which Studio still accepts).
+
+## In the solution .zip
+
+- `CanvasApps/<prefix>_<name>_DocumentUri.msapp`, `..._BackgroundImageUri` (the tile picture), `..._AdditionalUris0_identity.json`.
+- `customizations.xml` has a `<CanvasApp>` element: `Name`, `DisplayName`, `Description`, `BackgroundColor`, `AppVersion`, `Tags` (JSON with `primaryDeviceWidth`, `primaryDeviceHeight`, `primaryFormFactor`...), `ConnectionReferences` (the same JSON as LocalConnectionReferences, with `dataSets`), `CdsDependencies` (the flows and environment variables the app needs, `componenttype` 29 for a flow and 380 for an environment variable definition), `DocumentUri`, `BackgroundImageUri`.
+- `customizations.xml` `<connectionreferences>`: `connectionreferencelogicalname`, `connectionreferencedisplayname`, `connectorid` (`/providers/Microsoft.PowerApps/apis/shared_sharepointonline`), `iscustomizable`, `promptingbehavior`, `statecode`, `statuscode`.
+- `environmentvariabledefinitions/<schema name>/environmentvariabledefinition.xml`: data source variables have `type` 100000004, `apiid` (the connector), `parameterkey` (`dataset` for the site, `table` for a list) and a list variable names its site variable in `parentdefinitionid`. Values, when exported, go in `environmentvariablevalues.json`.
+- `solution.xml`: `UniqueName`, `Version`, `Managed`, `Publisher` with `CustomizationPrefix` and `CustomizationOptionValuePrefix`, and the root components.

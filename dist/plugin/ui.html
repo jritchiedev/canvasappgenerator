@@ -39,7 +39,8 @@
   .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 0 14px 12px; }
   .opts label { display: flex; align-items: center; gap: 6px; }
   .opts .wide { grid-column: 1 / -1; display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; }
-  .opts select, .opts .num { border: 1px solid var(--border); border-radius: 4px; background: var(--bg); padding: 3px 4px; }
+  .opts select, .opts .num, .opts input[type=text] { border: 1px solid var(--border); border-radius: 4px; background: var(--bg); padding: 3px 4px; }
+  .opts input[type=color] { width: 40px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); }
   .num { width: 60px; }
   .sub { color: var(--fg2); }
   .pad { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 6px; }
@@ -93,6 +94,19 @@
       <select id="orientation"><option value="auto">From the size</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
     <label class="wide" title="Automatic: locked for phone and fixed apps.">Lock orientation
       <select id="lockOrientation"><option value="auto">Automatic</option><option value="on">On</option><option value="off">Off</option></select></label>
+  </div>
+</details>
+<details id="appDetails">
+  <summary>App details</summary>
+  <div class="opts">
+    <label class="wide" title="Shown under the app's name on the Apps list.">Description
+      <input type="text" id="appDescription" maxlength="2000" placeholder="Optional" /></label>
+    <label class="wide" title="Colour of the app's tile on the Apps list and in Teams.">Tile colour
+      <input type="color" id="appColor" value="#00b0f0" /></label>
+    <label class="wide" title="Language and region, for example en-GB. Empty keeps en-US.">Language
+      <input type="text" id="appLocale" placeholder="en-US" /></label>
+    <label title="Shows a plain message when something fails and records the error for Monitor and Application Insights."><input type="checkbox" id="appErrors" /> Report errors</label>
+    <label title="People are asked before they leave the app."><input type="checkbox" id="appExit" /> Ask before leaving</label>
   </div>
 </details>
 <details>
@@ -211,6 +225,13 @@
     controlSet: $('modernControls').checked ? 'modern' : 'classic',
     fontScale: parseFloat($('fontScale').value) || 0.75,
     existingFormulas: $('existingFormulas').value,
+    app: {
+      description: $('appDescription').value.trim() || undefined,
+      color: $('appColor').value.toLowerCase() === '#00b0f0' ? undefined : $('appColor').value,
+      locale: $('appLocale').value.trim() || undefined,
+      errors: $('appErrors').checked ? 'report' : 'default',
+      confirmExit: $('appExit').checked,
+    },
   });
 
   const tabText = () => {
@@ -411,6 +432,12 @@
       if (o.imageMode) $('imageMode').value = o.imageMode;
       if (o.responsive && o.responsive !== 'off') $('responsive').value = o.responsive;
       const l = o.layout || (o.responsive === 'off' ? { fit: 'fixed' } : {});
+      const ap = o.app || {};
+      $('appDescription').value = ap.description || '';
+      if (ap.color) $('appColor').value = ap.color;
+      $('appLocale').value = ap.locale || '';
+      $('appErrors').checked = ap.errors === 'report';
+      $('appExit').checked = !!ap.confirmExit;
       if (l.device) $('device').value = l.device;
       if (l.fit) $('fit').value = l.fit;
       if (l.orientation) $('orientation').value = l.orientation;

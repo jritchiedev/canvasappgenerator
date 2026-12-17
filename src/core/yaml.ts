@@ -16,7 +16,7 @@ const yamlString = (s: string) => JSON.stringify(yamlText(s));
 const key = (k: string) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(k) ? k : yamlString(k));
 
 /** Formula value: plain `=expr` when safe, otherwise a `|-` block so the YAML parser never sees `: `, `#` or braces. */
-function formula(k: string, expr: string, indent: number): string {
+export function formula(k: string, expr: string, indent: number): string {
   expr = yamlText(expr);
   const v = '=' + expr;
   // Plain only for printable ASCII with nothing YAML could read as structure; everything else goes in a

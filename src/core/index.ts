@@ -39,3 +39,4 @@ export * from './designcheck';
 export * from './checklist';
 export * from './databind';
 export * from './a11y';
+export * from './appsettings';

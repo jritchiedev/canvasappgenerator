@@ -3065,6 +3065,38 @@ function screensYaml(results) {
   return out;
 }
 
+// src/core/appsettings.ts
+var defaultAppSettings = { errors: "default", confirmExit: false };
+function hexToRgba(hex) {
+  const m = (hex ?? "").trim().match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (!m) return null;
+  let h = m[1];
+  if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+  const n = parseInt(h, 16);
+  return `RGBA(${n >> 16 & 255},${n >> 8 & 255},${n & 255},1)`;
+}
+function cleanLocale(s) {
+  const t = (s ?? "").trim();
+  return /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|\d{3}))?$/.test(t) ? t : null;
+}
+var ON_ERROR_REPORT = 'Trace(\n    "Unhandled error: " & FirstError.Message,\n    TraceSeverity.Error,\n    {Source: FirstError.Source, Observed: FirstError.Observed}\n);\nNotify(\n    "Something went wrong. " & FirstError.Message,\n    NotificationType.Error\n)';
+function appSettingsProps(s) {
+  const p = {};
+  if (s?.errors === "report") p.OnError = ON_ERROR_REPORT;
+  if (s?.confirmExit) p.ConfirmExit = "true";
+  return p;
+}
+function appPropsYaml(p) {
+  return Object.keys(p).sort((a, b) => a.localeCompare(b)).map((k) => formula(k, p[k].replace(/^=/, ""), 4)).join("");
+}
+function appSettingsSteps(s) {
+  const out = [];
+  if (s?.description) out.push(`Settings > General > Description: ${s.description}`);
+  if (s?.errors === "report") out.push("Select App in the Tree view and set OnError to the formula in App.pa.yaml (it reports unhandled errors).");
+  if (s?.confirmExit) out.push("Select App and set ConfirmExit to true.");
+  return out;
+}
+
 // src/core/variables.ts
 var THEME_VAR = "gblThemeMode";
 var RESERVED = new Set(
@@ -3182,15 +3214,13 @@ function themeOnStart(formulas) {
   const m = (formulas ?? "").match(new RegExp(`Coalesce\\(${THEME_VAR}, ("(?:[^"]|"")*")\\)`));
   return m ? `Set(${THEME_VAR}, ${m[1]})` : null;
 }
-function appYaml(formulas) {
+function appYaml(formulas, extra = {}) {
   const body = yamlText(formulas).trimEnd().split("\n").map((l, i) => "      " + (i === 0 ? "=" : "") + l).join("\n");
   const start = themeOnStart(formulas);
-  return `App:
-  Properties:
-    Formulas: |-
+  return "App:\n  Properties:\n" + (formulas.trim() ? `    Formulas: |-
 ${body}
-` + (start ? `    OnStart: =${start}
-` : "");
+` : "") + (start ? `    OnStart: =${start}
+` : "") + appPropsYaml(extra);
 }
 
 // src/core/formulas.ts
@@ -8624,8 +8654,7 @@ function appSource(formulas, start, extra = {}) {
   out += `    StartScreen: =${start}
 `;
   out += "    Theme: =PowerAppsTheme\n";
-  for (const [k, v] of Object.entries(extra)) out += `    ${k}: ${v}
-`;
+  out += appPropsYaml(extra);
   return SRC_HEADER + out;
 }
 function msappFiles(o) {
@@ -8657,12 +8686,17 @@ function msappFiles(o) {
   props2.DocumentLayoutOrientation = layout.orientation;
   props2.DocumentAppType = "DesktopOrTablet";
   props2.ControlCount = {};
+  if (o.settings?.description) props2.AppDescription = o.settings.description.slice(0, 2e3);
   files["Properties.json"] = JSON.stringify(props2);
   const pub = JSON.parse(files["Resources/PublishInfo.json"]);
   pub.AppName = o.appName;
+  const tile = hexToRgba(o.settings?.color);
+  if (tile) pub.BackgroundColor = tile;
+  const locale = cleanLocale(o.settings?.locale);
+  if (locale) pub.UserLocale = locale;
   files["Resources/PublishInfo.json"] = JSON.stringify(pub);
   for (const k of Object.keys(files)) if (k.startsWith("Controls/") && k !== "Controls/1.json") delete files[k];
-  files["Src/App.pa.yaml"] = appSource(o.formulas, first.name, layoutAppProps(layout));
+  files["Src/App.pa.yaml"] = appSource(o.formulas, first.name, { ...layoutAppProps(layout), ...appSettingsProps(o.settings) });
   const known = new Set(screens.map((s) => s.name));
   const fixNav = (y) => y.replace(/Navigate\(([A-Za-z_][A-Za-z0-9_]*), ScreenTransition\.None\)/g, (m, t) => known.has(t) ? m : `Notify("Add the ${t} screen to make this work.", NotificationType.Information)`);
   const defs = /* @__PURE__ */ new Map();
@@ -9076,6 +9110,7 @@ export {
   FOCUS_COLOR,
   HUGE_IMAGE_PX,
   MODERN,
+  ON_ERROR_REPORT,
   OVERLAY_VAR,
   SELECTED_WORD,
   SHADOW_PRESETS,
@@ -9084,6 +9119,9 @@ export {
   STATE_WORDS,
   TAG_RE,
   THEME_VAR,
+  appPropsYaml,
+  appSettingsProps,
+  appSettingsSteps,
   appYaml,
   applyAccessibility,
   baseName,
@@ -9093,6 +9131,7 @@ export {
   buildVariables,
   checklistItems,
   classify,
+  cleanLocale,
   cleanPropName,
   componentDefYaml,
   componentsYaml,
@@ -9110,6 +9149,7 @@ export {
   dataChecklist,
   dataUri,
   defaultAppLayout,
+  defaultAppSettings,
   defaultOptions,
   descendants,
   designCheck,
@@ -9120,6 +9160,7 @@ export {
   findSelectionGroups,
   fitFrameToLayout,
   forcedRole,
+  formula,
   formulaNamesById,
   frameFitsDevice,
   frameNameMap,
@@ -9133,6 +9174,7 @@ export {
   groupScreenSource,
   guessConstraint,
   hasClick,
+  hexToRgba,
   humanize,
   indexInstances,
   isContainer,

@@ -4,6 +4,7 @@ import {
   toYaml, formulaNamesById, screensYaml, buildMsapp, dataChecklist, type ScreenResult, type ConvertOptions, type Assets, type MediaFile,
   type VariablesMeta, contextFromRest, contextAssetRoots,
   pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, type AppLayout,
+  appSettingsProps, appSettingsSteps, type AppSettings,
 } from '../core';
 import type { FileApi } from './figma';
 
@@ -26,6 +27,8 @@ export interface WebOptions {
   controlSet?: 'classic' | 'modern';
   /** Device, size and orientation of the app. Without it, responsive 'off' means a fixed app. */
   layout?: Partial<AppLayout>;
+  /** Description, tile colour, language, error handling and exit prompt of the app. */
+  appSettings?: AppSettings;
 }
 
 export interface OutFile { name: string; kind: 'screen' | 'all' | 'formulas' | 'report'; text: string; label: string; warnings: string[] }
@@ -127,10 +130,13 @@ export async function convert(input: ConvertInput, log: (s: string) => void): Pr
   if (o.output === 'screen' && results.length > 1) {
     files.unshift({ name: 'AllScreens.pa.yaml', kind: 'all', text: screensYaml(results), label: 'All screens', warnings: [] });
   }
+  const settingProps = appSettingsProps(w.appSettings);
   if (variables.count || existingFormulas.trim()) {
     const merged = mergeFormulas(existingFormulas, variables.count ? variables.formulas : '');
     files.push({ name: 'App.Formulas.txt', kind: 'formulas', text: merged.text, label: 'App.Formulas', warnings: [] });
-    files.push({ name: 'App.pa.yaml', kind: 'formulas', text: appYaml(merged.text), label: 'App.pa.yaml', warnings: [] });
+    files.push({ name: 'App.pa.yaml', kind: 'formulas', text: appYaml(merged.text, settingProps), label: 'App.pa.yaml', warnings: [] });
+  } else if (Object.keys(settingProps).length) {
+    files.push({ name: 'App.pa.yaml', kind: 'formulas', text: appYaml('', settingProps), label: 'App.pa.yaml', warnings: [] });
   }
   if (o.output === 'screen' && results.length) {
     const appName = String(file?.name || 'the app');
@@ -140,10 +146,11 @@ export async function convert(input: ConvertInput, log: (s: string) => void): Pr
   if (o.output === 'screen' && o.imageMode !== 'media' && results.length) {
     const name = String(file?.name || 'Figma app').replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 60) || 'Figma app';
     const merged = mergeFormulas(existingFormulas, variables.count ? variables.formulas : '');
-    app = { name, bytes: buildMsapp({ appName: name, screens: results, formulas: merged.text, layout }) };
+    app = { name, bytes: buildMsapp({ appName: name, screens: results, formulas: merged.text, layout, settings: w.appSettings }) };
   }
   const steps: Step[] = [];
   for (const t of layoutSteps(layout)) steps.push({ text: t });
+  for (const t of appSettingsSteps(w.appSettings)) steps.push({ text: t });
   if (variables.count) steps.push({ text: 'Copy App.Formulas. In the Tree view select App, then paste into its Formulas property, replacing what is there.', copy: 'App.Formulas.txt' });
   const start = themeOnStart(variables.formulas);
   if (start) steps.push({ text: `For the light and dark theme, set App.OnStart to ${start}` });

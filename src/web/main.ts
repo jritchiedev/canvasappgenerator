@@ -1,4 +1,4 @@
-import { emptyAssets, SIZE_PRESETS, type VariablesMeta, type AppLayout } from '../core';
+import { emptyAssets, SIZE_PRESETS, cleanLocale, type VariablesMeta, type AppLayout } from '../core';
 import { Figma, parseFigmaUrl, parseTeamUrl, type FrameInfo } from './figma';
 import { convert, framesOf, type Output, type OutFile } from './pipeline';
 import { Penpot } from './sources/penpot';
@@ -717,6 +717,12 @@ function fillSettings() {
   $<HTMLInputElement>('s-merge').checked = settings.mergeBreakpoints;
   $<HTMLInputElement>('s-hidden').checked = settings.includeHidden;
   $<HTMLInputElement>('s-font').value = String(settings.fontScale);
+  const a = settings.appSettings ?? {};
+  $<HTMLInputElement>('s-description').value = a.description ?? '';
+  $<HTMLInputElement>('s-color').value = a.color ?? '#00b0f0';
+  $<HTMLInputElement>('s-locale').value = a.locale ?? '';
+  $<HTMLInputElement>('s-errors').checked = a.errors === 'report';
+  $<HTMLInputElement>('s-exit').checked = !!a.confirmExit;
 }
 function readSettings() {
   const v = (n: string) => document.querySelector<HTMLInputElement>(`input[name=${n}]:checked`)?.value;
@@ -730,6 +736,13 @@ function readSettings() {
     mergeBreakpoints: $<HTMLInputElement>('s-merge').checked,
     includeHidden: $<HTMLInputElement>('s-hidden').checked,
     fontScale: parseFloat($<HTMLInputElement>('s-font').value) || 0.75,
+    appSettings: {
+      description: $<HTMLInputElement>('s-description').value.trim() || undefined,
+      color: $<HTMLInputElement>('s-color').value.toLowerCase() === '#00b0f0' ? undefined : $<HTMLInputElement>('s-color').value,
+      locale: cleanLocale($<HTMLInputElement>('s-locale').value) ?? undefined,
+      errors: $<HTMLInputElement>('s-errors').checked ? 'report' : 'default',
+      confirmExit: $<HTMLInputElement>('s-exit').checked,
+    },
   };
   saveSettings();
 }
@@ -790,7 +803,7 @@ function wire() {
       const p = new Penpot(base, token);
       penpotUser = await p.me();
       penpot = p;
-      store.setPenpot({ base: p.base, token });
+      store.setPenpot($<HTMLInputElement>('penpot-remember').checked ? { base: p.base, token } : null);
       $<HTMLInputElement>('penpot-token').value = '';
       renderSide();
       if (!design) goHome();

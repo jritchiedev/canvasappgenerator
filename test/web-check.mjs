@@ -46,6 +46,7 @@ const b = await chromium.launch();
 const pg = await b.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 const errors = [];
 pg.on('pageerror', (e) => errors.push(e.message));
+pg.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) errors.push(m.text()); });
 await pg.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
 await pg.route('https://img.test/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: png }));
 await pg.route('https://api.figma.com/**', (r) => {
@@ -118,6 +119,7 @@ if (errors.length) fail('page errors: ' + errors.join(' | '));
 
 const pg2 = await b.newPage({ viewport: { width: 1440, height: 900 } });
 pg2.on('pageerror', (e) => errors.push(e.message));
+pg2.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) errors.push(m.text()); });
 await pg2.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
 await pg2.goto(base);
 await pg2.setInputFiles('#file-input', { name: 'wireframe.excalidraw', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(read('./sources/wireframe.excalidraw'))) });
@@ -134,6 +136,7 @@ if (errors.length) fail('page errors: ' + errors.join(' | '));
 
 const pg3 = await b.newPage({ viewport: { width: 1440, height: 900 } });
 pg3.on('pageerror', (e) => errors.push(e.message));
+pg3.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) errors.push(m.text()); });
 await pg3.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
 await pg3.goto(base);
 await pg3.setInputFiles('#file-input', { name: 'profile.sketch', mimeType: 'application/zip', buffer: readFileSync(new URL('./sources/profile.sketch', import.meta.url)) });
@@ -158,6 +161,7 @@ const penpotFile = { id: 'PF1', name: 'Booking flow', data: { pages: ['pg1'], pa
 } } } } };
 const pg4 = await b.newPage({ viewport: { width: 1440, height: 900 } });
 pg4.on('pageerror', (e) => errors.push(e.message));
+pg4.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) errors.push(m.text()); });
 await pg4.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
 await pg4.route('https://penpot.test/api/rpc/command/**', (r) => {
   const cmd = r.request().url().split('/').pop();

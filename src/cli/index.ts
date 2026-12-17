@@ -2,7 +2,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { themeOnStart, fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, designCheck, dataChecklist, type Finding, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta, contextFromRest, contextAssetRoots, pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, layoutSummary, SIZE_PRESETS, type AppLayout } from '../core';
+import { themeOnStart, fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, designCheck, dataChecklist, type Finding, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta, contextFromRest, contextAssetRoots, pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, layoutSummary, SIZE_PRESETS, type AppLayout, appSettingsProps, appSettingsSteps, hexToRgba, cleanLocale, type AppSettings } from '../core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
@@ -59,6 +59,12 @@ Options
                        output and embedded images, <name>.msapp is written: in Power Apps, Apps >
                        Import app > From file opens the whole app.
   --no-app             Do not write the .msapp app file
+  --description <text> App description, shown on the Apps list
+  --app-color <#hex>   Tile colour of the app on the Apps list (default Power Apps blue)
+  --locale <tag>       Language and region of the app, e.g. en-GB (default en-US)
+  --report-errors      App.OnError records unhandled errors with Trace (Monitor, Application
+                       Insights) and shows a plain message
+  --confirm-exit       Ask before the user leaves the app
   --no-theme-switch    Keep variable modes fixed instead of following gblThemeMode at run time
   --no-accessibility   Skip screen reader labels, keyboard focus and contrast checks
   --check              Design check only: list what will not convert the way it looks in Figma,
@@ -88,7 +94,7 @@ function args(argv: string[]) {
     if (v.startsWith('--')) {
       const k = v.slice(2);
       const next = argv[i + 1];
-      if (['token', 'frames', 'page', 'out', 'output', 'font-scale', 'input', 'images', 'variables', 'formulas', 'responsive', 'app-name', 'device', 'fit', 'size', 'orientation', 'lock-orientation'].includes(k) && next !== undefined) {
+      if (['token', 'frames', 'page', 'out', 'output', 'font-scale', 'input', 'images', 'variables', 'formulas', 'responsive', 'app-name', 'device', 'fit', 'size', 'orientation', 'lock-orientation', 'description', 'app-color', 'locale'].includes(k) && next !== undefined) {
         a[k] = next;
         i++;
       } else a[k] = true;
@@ -276,10 +282,21 @@ async function main() {
     console.error(`✓ all ${results.length} screens -> ${all} (one paste in the Tree view)`);
   }
   let formulas = '';
+  const settings: AppSettings = {
+    description: a.description ? String(a.description) : undefined,
+    color: a['app-color'] ? String(a['app-color']) : undefined,
+    locale: a.locale ? String(a.locale) : undefined,
+    errors: a['report-errors'] ? 'report' : 'default',
+    confirmExit: !!a['confirm-exit'],
+  };
+  if (settings.color && !hexToRgba(settings.color)) throw new Error(`--app-color ${settings.color}: use a colour like #1F6FEB.`);
+  if (settings.locale && !cleanLocale(settings.locale)) throw new Error(`--locale ${settings.locale}: use a language tag like en-GB.`);
+  const settingProps = appSettingsProps(settings);
+  if (Object.keys(settingProps).length && !(variables.count || existingFormulas)) writeFileSync(join(out, 'App.pa.yaml'), appYaml('', settingProps));
   if (variables.count || existingFormulas) {
     const merged = mergeFormulas(existingFormulas, variables.count ? variables.formulas : '');
     formulas = merged.text;
-    writeFileSync(join(out, 'App.pa.yaml'), appYaml(formulas));
+    writeFileSync(join(out, 'App.pa.yaml'), appYaml(formulas, settingProps));
     writeFileSync(join(out, 'App.Formulas.txt'), formulas);
     const how = existingFormulas ? ` (merged with ${formulasPath}: ${merged.added.length} added, ${merged.updated.length} updated)` : '';
     console.error(`✓ ${variables.count} variables -> ${join(out, 'App.Formulas.txt')}${how} (paste into App > Formulas, replacing what is there)`);
@@ -288,7 +305,7 @@ async function main() {
   if (o.output === 'screen' && o.imageMode !== 'media' && !a['no-app']) {
     const appName = String(a['app-name'] || file.name || 'Figma app').slice(0, 60);
     appFile = join(out, appName.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.msapp');
-    writeFileSync(appFile, buildMsapp({ appName, screens: results, formulas, layout }));
+    writeFileSync(appFile, buildMsapp({ appName, screens: results, formulas, layout, settings }));
     console.error(`✓ whole app -> ${appFile} (Power Apps: Apps > Import app > From file)`);
   }
   if (media.size) {
@@ -306,7 +323,8 @@ async function main() {
     media.size ? '3. Upload every file in media/ (Media > Upload), keeping the file names.' : '3. Pictures are embedded in the YAML; nothing to upload.',
     results.length > 1 && o.output === 'screen'
       ? '4. Open AllScreens.pa.yaml, copy it, right-click in the Tree view and Paste: every screen arrives at once.'
-      : '4. Paste each screen file: open it, copy, right-click in the Tree view, Paste.', '');
+      : '4. Paste each screen file: open it, copy, right-click in the Tree view, Paste.',
+    ...appSettingsSteps(settings).map((t, i) => `${5 + i}. ${t}`), '');
   writeFileSync(join(out, 'conversion-report.md'), report.join('\n'));
   if (o.output === 'screen') {
     writeFileSync(join(out, 'DataChecklist.md'), dataChecklist(results, String(a['app-name'] || file.name || 'the app')));

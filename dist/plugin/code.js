@@ -3181,6 +3181,37 @@ ${lines.join("\n")}
     return out;
   }
 
+  // src/core/appsettings.ts
+  function hexToRgba(hex) {
+    const m = (hex != null ? hex : "").trim().match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (!m) return null;
+    let h = m[1];
+    if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+    const n = parseInt(h, 16);
+    return `RGBA(${n >> 16 & 255},${n >> 8 & 255},${n & 255},1)`;
+  }
+  function cleanLocale(s) {
+    const t = (s != null ? s : "").trim();
+    return /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|\d{3}))?$/.test(t) ? t : null;
+  }
+  var ON_ERROR_REPORT = 'Trace(\n    "Unhandled error: " & FirstError.Message,\n    TraceSeverity.Error,\n    {Source: FirstError.Source, Observed: FirstError.Observed}\n);\nNotify(\n    "Something went wrong. " & FirstError.Message,\n    NotificationType.Error\n)';
+  function appSettingsProps(s) {
+    const p = {};
+    if ((s == null ? void 0 : s.errors) === "report") p.OnError = ON_ERROR_REPORT;
+    if (s == null ? void 0 : s.confirmExit) p.ConfirmExit = "true";
+    return p;
+  }
+  function appPropsYaml(p) {
+    return Object.keys(p).sort((a, b) => a.localeCompare(b)).map((k) => formula(k, p[k].replace(/^=/, ""), 4)).join("");
+  }
+  function appSettingsSteps(s) {
+    const out = [];
+    if (s == null ? void 0 : s.description) out.push(`Settings > General > Description: ${s.description}`);
+    if ((s == null ? void 0 : s.errors) === "report") out.push("Select App in the Tree view and set OnError to the formula in App.pa.yaml (it reports unhandled errors).");
+    if (s == null ? void 0 : s.confirmExit) out.push("Select App and set ConfirmExit to true.");
+    return out;
+  }
+
   // src/core/variables.ts
   var THEME_VAR = "gblThemeMode";
   var RESERVED = new Set(
@@ -3301,15 +3332,13 @@ ${lines.join("\n")}
     const m = (formulas != null ? formulas : "").match(new RegExp(`Coalesce\\(${THEME_VAR}, ("(?:[^"]|"")*")\\)`));
     return m ? `Set(${THEME_VAR}, ${m[1]})` : null;
   }
-  function appYaml(formulas) {
+  function appYaml(formulas, extra = {}) {
     const body = yamlText(formulas).trimEnd().split("\n").map((l, i) => "      " + (i === 0 ? "=" : "") + l).join("\n");
     const start = themeOnStart(formulas);
-    return `App:
-  Properties:
-    Formulas: |-
+    return "App:\n  Properties:\n" + (formulas.trim() ? `    Formulas: |-
 ${body}
-` + (start ? `    OnStart: =${start}
-` : "");
+` : "") + (start ? `    OnStart: =${start}
+` : "") + appPropsYaml(extra);
   }
 
   // src/core/formulas.ts
@@ -8743,12 +8772,11 @@ ${body}
     out += `    StartScreen: =${start}
 `;
     out += "    Theme: =PowerAppsTheme\n";
-    for (const [k, v] of Object.entries(extra)) out += `    ${k}: ${v}
-`;
+    out += appPropsYaml(extra);
     return SRC_HEADER + out;
   }
   function msappFiles(o) {
-    var _a, _b, _c, _d;
+    var _a, _b, _c, _d, _e, _f, _g;
     if (!o.screens.length) throw new Error("No screens to put in the app.");
     const screens = o.screens.filter((s) => s.kind === "screen");
     if (screens.length !== o.screens.length) throw new Error("A whole app needs Screen output, not Container.");
@@ -8777,16 +8805,21 @@ ${body}
     props2.DocumentLayoutOrientation = layout.orientation;
     props2.DocumentAppType = "DesktopOrTablet";
     props2.ControlCount = {};
+    if ((_d = o.settings) == null ? void 0 : _d.description) props2.AppDescription = o.settings.description.slice(0, 2e3);
     files["Properties.json"] = JSON.stringify(props2);
     const pub = JSON.parse(files["Resources/PublishInfo.json"]);
     pub.AppName = o.appName;
+    const tile = hexToRgba((_e = o.settings) == null ? void 0 : _e.color);
+    if (tile) pub.BackgroundColor = tile;
+    const locale = cleanLocale((_f = o.settings) == null ? void 0 : _f.locale);
+    if (locale) pub.UserLocale = locale;
     files["Resources/PublishInfo.json"] = JSON.stringify(pub);
     for (const k of Object.keys(files)) if (k.startsWith("Controls/") && k !== "Controls/1.json") delete files[k];
-    files["Src/App.pa.yaml"] = appSource(o.formulas, first.name, layoutAppProps(layout));
+    files["Src/App.pa.yaml"] = appSource(o.formulas, first.name, __spreadValues(__spreadValues({}, layoutAppProps(layout)), appSettingsProps(o.settings)));
     const known = new Set(screens.map((s) => s.name));
     const fixNav = (y) => y.replace(/Navigate\(([A-Za-z_][A-Za-z0-9_]*), ScreenTransition\.None\)/g, (m, t) => known.has(t) ? m : `Notify("Add the ${t} screen to make this work.", NotificationType.Information)`);
     const defs = /* @__PURE__ */ new Map();
-    for (const s of screens) for (const d of (_d = s.components) != null ? _d : []) defs.set(d.name, d);
+    for (const s of screens) for (const d of (_g = s.components) != null ? _g : []) defs.set(d.name, d);
     for (const s of screens) files[`Src/${s.name}.pa.yaml`] = SRC_HEADER + fixNav(toYaml(__spreadProps(__spreadValues({}, s), { components: [] }), false));
     for (const d of defs.values()) files[`Src/Components/${d.name}.pa.yaml`] = SRC_HEADER + "ComponentDefinitions:\n" + fixNav(componentDefYaml(d));
     files["Src/_EditorState.pa.yaml"] = SRC_HEADER + "EditorState:\n  ScreensOrder:\n" + screens.map((s) => `    - ${s.name}
@@ -9531,7 +9564,7 @@ ${body}
     figma.viewport.scrollAndZoomIntoView(figma.currentPage.selection);
   }
   async function convertSelection(options, snapshot = false) {
-    var _a, _b, _c, _d;
+    var _a, _b, _c, _d, _e;
     const sel = figma.currentPage.selection.filter((n) => FRAMEISH.has(n.type));
     if (sel.length === 0) {
       figma.ui.postMessage({ type: "empty" });
@@ -9653,9 +9686,11 @@ ${body}
     else yaml = results.map((r) => r.controls.map((c) => controlYaml(c, 0)).join("")).join("");
     let msapp = null;
     const appName = (figma.root.name || "Figma app").slice(0, 60);
+    const settings = (_d = options.app) != null ? _d : {};
+    const settingProps = appSettingsProps(settings);
     if (o.output === "screen" && o.imageMode !== "media") {
       try {
-        msapp = buildMsapp({ appName, screens: results, formulas, layout });
+        msapp = buildMsapp({ appName, screens: results, formulas, layout, settings });
       } catch (e) {
         console.warn("App file failed", e);
       }
@@ -9664,12 +9699,12 @@ ${body}
     const findings = groupIssues(results.flatMap((r) => r.issues));
     const checklist = dataChecklist(results, appName);
     const stats = {};
-    for (const r of results) for (const [k, v] of Object.entries(r.stats)) stats[k] = ((_d = stats[k]) != null ? _d : 0) + v;
+    for (const r of results) for (const [k, v] of Object.entries(r.stats)) stats[k] = ((_e = stats[k]) != null ? _e : 0) + v;
     figma.ui.postMessage({
       type: "result",
       yaml,
       formulas,
-      appYaml: formulas ? appYaml(formulas) : "",
+      appYaml: formulas || Object.keys(settingProps).length ? appYaml(formulas, settingProps) : "",
       media: [...media.values()],
       warnings,
       findings,
@@ -9677,7 +9712,7 @@ ${body}
       formulaNote,
       stats,
       layout,
-      layoutSteps: layoutSteps(layout),
+      layoutSteps: [...layoutSteps(layout), ...appSettingsSteps(settings)],
       frames: results.map((r) => ({ name: r.name, width: Math.round(r.width), height: Math.round(r.height) })),
       fileName: (results.length === 1 ? results[0].name : "Screens") + ".pa.yaml",
       msapp,
