@@ -174,7 +174,9 @@ test('modern controls option: Fluent controls, classic click layers stay', () =>
   assert.doesNotMatch(m.yaml, /Layout: =Layout\./);
   // Fluent radio items need about 40 px each; classic point sizes become pixels.
   const radio = m.yaml.slice(m.yaml.indexOf('Control: ModernRadio')).split(/\n\s+- /)[0];
-  assert.match(radio, /Height: =80\n/);
+  assert.match(radio, /Height: =96\n/);
+  assert.match(radio, /AccessibleLabel: =/);
+  assert.match(del, /AccessibleLabel: ="Delete"/);
   assert.match(radio, /\n\s+Size: =14\n/);
   // Component definitions are modernized too.
   assert.ok(m.results.some((r) => (r.components ?? []).length));

@@ -123,7 +123,7 @@ function radio(c: Control): Control {
   // Fluent radio items are about 40 px tall; a shorter box clips the list behind a scroll bar.
   const items = (p.Items?.match(/^\[(.*)\]$/s)?.[1].match(/"(?:[^"]|"")*"/g) ?? []).length;
   const h = Number(p.Height);
-  if (items && !(p.Layout ?? '').endsWith('Horizontal') && Number.isFinite(h)) out.Height = String(Math.max(h, items * 40));
+  if (items && !(p.Layout ?? '').endsWith('Horizontal') && Number.isFinite(h)) out.Height = String(Math.max(h, items * 40 + 16));
   if (brand(p.RadioSelectionFill)) out.BasePaletteColor = p.RadioSelectionFill;
   return { ...c, control: MODERN.radio, props: out };
 }
@@ -157,6 +157,12 @@ const BY_TYPE: Record<string, (c: Control) => Control | null> = {
   Rating: rating,
 };
 
+/** "sldPriceSlider" -> "Price slider", "cmbAssigneeComboBox" -> "Assignee combo box". */
+function spoken(name: string): string {
+  const words = name.replace(/^[a-z]{2,4}(?=[A-Z])/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+  return (words.charAt(0).toUpperCase() + words.slice(1)).replace(/"/g, '""');
+}
+
 /**
  * Classic Size is in points, modern Size in pixels. Fonts that aren't one of Power Apps' Font
  * values (a Figma font such as "Inter") are dropped so the Fluent theme font applies; a modern
@@ -164,6 +170,11 @@ const BY_TYPE: Record<string, (c: Control) => Control | null> = {
  */
 function fluentText(c: Control): Control {
   const p = c.props;
+  // Modern controls are checked for AccessibleLabel (classic buttons were read by their Text).
+  if (!p.AccessibleLabel || p.AccessibleLabel === '""') {
+    const words = p.Text && p.Text !== '""' ? p.Text : p.Label && p.Label !== '""' ? p.Label : `"${spoken(c.name)}"`;
+    p.AccessibleLabel = words;
+  }
   const pt = Number(p.Size);
   if (p.Size != null && Number.isFinite(pt)) p.Size = String(Math.round((pt * 4) / 3));
   if (p.Font != null && !p.Font.startsWith('Font.')) delete p.Font;

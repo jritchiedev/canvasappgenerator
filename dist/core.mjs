@@ -270,7 +270,7 @@ function radio(c) {
   out.ItemDisplayText = "ThisItem.Value";
   const items = (p.Items?.match(/^\[(.*)\]$/s)?.[1].match(/"(?:[^"]|"")*"/g) ?? []).length;
   const h = Number(p.Height);
-  if (items && !(p.Layout ?? "").endsWith("Horizontal") && Number.isFinite(h)) out.Height = String(Math.max(h, items * 40));
+  if (items && !(p.Layout ?? "").endsWith("Horizontal") && Number.isFinite(h)) out.Height = String(Math.max(h, items * 40 + 16));
   if (brand(p.RadioSelectionFill)) out.BasePaletteColor = p.RadioSelectionFill;
   return { ...c, control: MODERN.radio, props: out };
 }
@@ -300,8 +300,16 @@ var BY_TYPE = {
   "Classic/Slider": slider,
   Rating: rating
 };
+function spoken(name) {
+  const words2 = name.replace(/^[a-z]{2,4}(?=[A-Z])/, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
+  return (words2.charAt(0).toUpperCase() + words2.slice(1)).replace(/"/g, '""');
+}
 function fluentText(c) {
   const p = c.props;
+  if (!p.AccessibleLabel || p.AccessibleLabel === '""') {
+    const words2 = p.Text && p.Text !== '""' ? p.Text : p.Label && p.Label !== '""' ? p.Label : `"${spoken(c.name)}"`;
+    p.AccessibleLabel = words2;
+  }
   const pt = Number(p.Size);
   if (p.Size != null && Number.isFinite(pt)) p.Size = String(Math.round(pt * 4 / 3));
   if (p.Font != null && !p.Font.startsWith("Font.")) delete p.Font;
