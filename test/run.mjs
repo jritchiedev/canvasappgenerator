@@ -350,6 +350,47 @@ test('fidelity fixes: per-row colors in galleries, unnamed search box, shadow st
   assert.ok(Object.keys(screens[0].result.sources).length > 20);
 });
 
+test('fidelity fixes: gradients as pictures, kit field families, gradient buttons, see-through variables', () => {
+  const grad = { type: 'GRADIENT_LINEAR', gradientHandlePositions: [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }, { x: 0, y: 1 }], gradientStops: [{ color: { r: 0, g: 0, b: 0, a: 1 }, position: 0 }, { color: { r: 0, g: 0, b: 0, a: 0 }, position: 1 }] };
+  const txt = (id, name, chars, x, y, w, h) => ({ id, name, type: 'TEXT', visible: true, absoluteBoundingBox: { x, y, width: w, height: h }, characters: chars, fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 } }], style: { fontFamily: 'Segoe UI', fontWeight: 400, fontSize: 14, textAlignHorizontal: 'LEFT', textAlignVertical: 'CENTER' }, children: [] });
+  const circle = (id, x, y) => ({ id, name: 'Circle', type: 'ELLIPSE', visible: true, absoluteBoundingBox: { x, y, width: 20, height: 20 }, fills: [], strokes: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }], strokeWeight: 1, children: [] });
+  const f = fr('g0', 'Home', 400, 600, [
+    fr('g1', 'Hero', 400, 200, [txt('g1t', 'Title', 'Welcome', 20, 20, 200, 30)], { fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.2, a: 1 } }, grad] }),
+    { ...fr('g2', 'Toggle, CheckBox, Radio / DataCard', 360, 140, [
+      txt('g2l', 'Label', 'Select a meal', 20, 210, 200, 24),
+      fr('g2r', 'Radio', 300, 100, [circle('c1', 20, 250), txt('o1', 'Option', 'Pie', 50, 250, 100, 20), circle('c2', 20, 280), txt('o2', 'Option', 'Salad', 50, 280, 100, 20)], { absoluteBoundingBox: { x: 20, y: 240, width: 300, height: 100 }, fills: [] }),
+    ], { absoluteBoundingBox: { x: 20, y: 200, width: 360, height: 140 } }) },
+    { ...fr('g3', 'Sign in', 200, 48, [txt('g3t', 'Label', 'Sign in', 70, 412, 60, 24)], { absoluteBoundingBox: { x: 100, y: 400, width: 200, height: 48 }, fills: [grad], cornerRadius: 8, layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'CENTER', counterAxisAlignItems: 'CENTER' }) },
+    box('g4', 'Scrim', 0, 0, 400, 600, { opacity: 0.4, fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0.3, a: 1 }, boundVariables: { color: { type: 'VARIABLE_ALIAS', id: 'V:1' } } }] }),
+  ]);
+  const variables = core.buildVariables({
+    variableCollections: { C: { id: 'C', name: 'Colors', modes: [{ modeId: 'm', name: 'Default' }], defaultModeId: 'm' } },
+    variables: { 'V:1': { id: 'V:1', name: 'Navy', variableCollectionId: 'C', resolvedType: 'COLOR', valuesByMode: { m: { r: 0, g: 0, b: 0.3, a: 1 } } } },
+  });
+  const { yaml: y, result } = core.convertFrame(core.fromRest(f), core.emptyAssets(), { output: 'screen', variables });
+  assert.ok(validate(YAML.parse(y)), JSON.stringify(validate.errors?.slice(0, 3)));
+  // the hero gradient is an SVG picture behind the content, not its first color
+  const pics = [...y.matchAll(/data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)/g)].map((m) => Buffer.from(m[1], 'base64').toString());
+  assert.ok(pics.some((s) => /<linearGradient id="g" gradientUnits="objectBoundingBox" x1="0" y1="0.5" x2="1" y2="0.5">/.test(s)), pics.join('\n'));
+  assert.ok(!result.warnings.some((w) => /approximated with its first color/.test(w)), result.warnings.join('; '));
+  assert.match(y, /ImagePosition: =ImagePosition.Stretch/);
+  // a "Toggle, CheckBox, Radio" field family is a label plus a radio, not one radio with the label as an option
+  const radio = Object.entries(propsOf(y, 'radRadio') ?? {});
+  assert.ok(radio.length, 'radio control');
+  assert.doesNotMatch(String(propsOf(y, 'radRadio').Items), /Select a meal/);
+  assert.match(y, /Text: ="Select a meal"/);
+  // a gradient button: the picture sits behind a transparent button
+  const btn = propsOf(y, 'btnSignIn');
+  assert.equal(btn.Fill, '=RGBA(0, 0, 0, 0)');
+  assert.equal(String(btn.Width).replace(/\s/g, ''), '=Parent.Width');
+  // icon-font glyphs (private use area) are exported as pictures
+  const glyph = core.fromRest(txt('ic', 'Bell', '\uf131', 0, 0, 16, 16));
+  assert.equal(core.classify(glyph, core.defaultOptions), 'vector');
+  assert.equal(core.classify(core.fromRest(txt('t', 'T', 'Bell', 0, 0, 16, 16)), core.defaultOptions), 'label');
+  // a see-through layer keeps its color with the opacity rather than the (opaque) variable
+  assert.match(String(propsOf(y, 'recScrim').Fill), /RGBA\(0, 0, 77, 0\.4\)/);
+});
+
 if (failures) {
   console.log(`\n${failures} failed`);
   process.exit(1);

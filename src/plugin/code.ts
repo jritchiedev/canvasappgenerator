@@ -21,13 +21,27 @@ function noteAliases(x: J) {
   else Object.values(x).forEach(noteAliases);
 }
 
+/** REST-style gradient handles (start, end, width) in 0..1 layer space from the plugin's gradientTransform,
+ *  which maps layer space to gradient space where the handles sit at (0, .5), (1, .5) and (0, 1). */
+function gradientHandles(t: Transform | undefined): { x: number; y: number }[] | undefined {
+  if (!t) return undefined;
+  const [[a, b, c], [d, e, f]] = t;
+  const det = a * e - b * d;
+  if (Math.abs(det) < 1e-9) return undefined;
+  const inv = (u: number, v: number) => ({ x: (e * (u - c) - b * (v - f)) / det, y: (a * (v - f) - d * (u - c)) / det });
+  return [inv(0, 0.5), inv(1, 0.5), inv(0, 1)];
+}
+
 function paint(p: Paint): J {
   const bv = (p as J).boundVariables;
   if (bv) noteAliases(bv);
   const base = { type: p.type, visible: p.visible !== false, opacity: p.opacity ?? 1, boundVariables: bv };
   if (p.type === 'SOLID') return { ...base, color: { ...p.color, a: 1 } };
   if (p.type === 'IMAGE') return { ...base, imageRef: p.imageHash, scaleMode: p.scaleMode };
-  if (p.type.startsWith('GRADIENT')) return { ...base, gradientStops: (p as GradientPaint).gradientStops };
+  if (p.type.startsWith('GRADIENT')) {
+    const g = p as GradientPaint;
+    return { ...base, gradientStops: g.gradientStops, gradientHandlePositions: gradientHandles(g.gradientTransform) };
+  }
   return { ...base, type: 'OTHER' };
 }
 
@@ -40,7 +54,22 @@ function lineHeightPx(lh: LineHeight, size: number): { lineHeightPx?: number; li
 }
 
 function textFields(n: TextNode): J {
-  const segs = n.getStyledTextSegments(['fontName', 'fontSize', 'fontWeight', 'fills', 'textDecoration', 'textCase', 'lineHeight', 'letterSpacing']);
+  let segs = n.getStyledTextSegments(['fontName', 'fontSize', 'fontWeight', 'fills', 'textDecoration', 'textCase', 'lineHeight', 'letterSpacing']);
+  // An empty text layer has no segments; describe it with the layer's own (unmixed) style.
+  if (!segs.length) {
+    const pick = <T,>(v: T | typeof figma.mixed, d: T): T => (v === figma.mixed ? d : (v as T));
+    segs = [{
+      characters: '', start: 0, end: 0,
+      fontName: pick(n.fontName, { family: 'Inter', style: 'Regular' }),
+      fontSize: pick(n.fontSize, 14),
+      fontWeight: pick(n.fontWeight, 400),
+      fills: pick(n.fills, []),
+      textDecoration: pick(n.textDecoration, 'NONE'),
+      textCase: pick(n.textCase, 'ORIGINAL'),
+      lineHeight: pick(n.lineHeight, { unit: 'AUTO' } as LineHeight),
+      letterSpacing: pick(n.letterSpacing, { unit: 'PIXELS', value: 0 } as LetterSpacing),
+    }] as unknown as typeof segs;
+  }
   const styleOf = (s: (typeof segs)[number]) => ({
     fontFamily: s.fontName.family,
     fontWeight: s.fontWeight,
@@ -172,7 +201,8 @@ async function serialize(n: SceneNode): Promise<J> {
       if (main.description) o.description = main.description;
     }
     try {
-      o.componentProperties = a.componentProperties;
+      // Only types and values are read; instance-swap preferredValues can list hundreds of icons.
+      o.componentProperties = Object.fromEntries(Object.entries(a.componentProperties as Record<string, J>).map(([k, v]) => [k, { type: v.type, value: v.value }]));
     } catch {
       /* not readable on some instances */
     }
@@ -224,27 +254,45 @@ async function readVariables(): Promise<VariablesMeta> {
 
 const MAX_INLINE_IMAGE = 150 * 1024;
 
-/** Re-exports the first leaf layer filled with image `ref` as a JPEG at up to 2x its on-canvas size. */
+/**
+ * Re-exports image `ref` smaller: the whole picture (not one layer's crop, and without that layer's
+ * other fills or children), at up to 2x the largest size it is shown at under `root`. A temporary
+ * rectangle filled with the picture is exported and removed again.
+ */
 async function downscale(root: SceneNode, ref: string): Promise<Uint8Array | null> {
+  const img = figma.getImageByHash(ref);
+  if (!img) return null;
+  const size = await img.getSizeAsync();
+  // Scale at which the picture covers its largest layer (Fill), so it stays sharp there.
+  let need = 0;
   const stack: SceneNode[] = [root];
   while (stack.length) {
     const n = stack.pop()!;
     const fills = 'fills' in n && Array.isArray(n.fills) ? (n.fills as readonly Paint[]) : [];
-    const hasRef = fills.some((f) => f.type === 'IMAGE' && f.visible !== false && f.imageHash === ref);
-    if (hasRef && !('children' in n && n.children.length)) {
-      // Figma's JPEG export is high quality, so step down from 2x until it fits.
-      let best: Uint8Array | null = null;
-      for (const s of [2, 1.5, 1]) {
-        const scale = Math.min(s, 2400 / Math.max(n.width, n.height, 1));
-        const out = await n.exportAsync({ format: 'JPG', constraint: { type: 'SCALE', value: scale } });
-        if (!best || out.length < best.length) best = out;
-        if (out.length <= MAX_INLINE_IMAGE) break;
-      }
-      return best;
-    }
+    if (fills.some((f) => f.type === 'IMAGE' && f.visible !== false && f.imageHash === ref)) need = Math.max(need, n.width / size.width, n.height / size.height);
     if ('children' in n) stack.push(...(n.children as SceneNode[]));
   }
-  return null;
+  if (!need) return null;
+  let rect: RectangleNode | null = null;
+  try {
+    rect = figma.createRectangle();
+    rect.resize(size.width, size.height);
+    rect.fills = [{ type: 'IMAGE', imageHash: ref, scaleMode: 'FILL' }];
+    // Figma's JPEG export is high quality, so step down from 2x until it fits.
+    let best: Uint8Array | null = null;
+    for (const s of [2, 1.5, 1]) {
+      const scale = Math.min(need * s, 1, 2400 / Math.max(size.width, size.height));
+      const out = await rect.exportAsync({ format: 'JPG', constraint: { type: 'SCALE', value: scale } });
+      if (!best || out.length < best.length) best = out;
+      if (out.length <= MAX_INLINE_IMAGE) break;
+    }
+    return best;
+  } catch (e) {
+    console.warn('Image downscale failed', ref, e);
+    return null;
+  } finally {
+    rect?.remove();
+  }
 }
 
 /** The top-level frame or section a frame sits in, if it is nested (a board of screens). */
@@ -431,6 +479,7 @@ async function convertSelection(options: Partial<ConvertOptions>, snapshot = fal
       }
     }
     for (const ref of plan.imageRefs) {
+      if (assets.imageFills.has(ref)) continue; // already exported for an earlier frame
       const img = figma.getImageByHash(ref);
       if (!img) continue;
       try {

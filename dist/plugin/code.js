@@ -92,11 +92,17 @@
     const placeholder = lum > 0.45 && lum < 0.85;
     return stroke && light && t.alignH === "LEFT" && placeholder && !t.characters.includes("\n");
   }
+  var CONTROL_WORDS = [/date ?picker/i, /combo ?box/i, /drop-?down/i, /radio/i, /slider/i, /rating/i, /toggle|switch/i, /check ?box/i, /text ?input|text ?field|textbox|\binput\b/i];
+  function isControlFamily(n) {
+    const l = label(n);
+    return CONTROL_WORDS.filter((re) => re.test(l)).length >= 2;
+  }
   function classify(n, o) {
     if (!o.includeHidden && !n.visible) return "skip";
     if (n.width <= 0 && n.height <= 0) return "skip";
     if (n.type === "TEXT") {
       const t = n.text;
+      if (/^[\uE000-\uF8FF\s]+$/.test(t.characters) && t.characters.trim()) return "vector";
       const distinct = new Set(t.segments.map((s) => styleKey(s.style)));
       return distinct.size > 1 ? "richtext" : "label";
     }
@@ -116,7 +122,7 @@
     }
     if (rotated || n.blurred || n.children.some((c) => c.isMask)) return "vector";
     if (isIconLike(n)) return "vector";
-    if (o.detectComponents) {
+    if (o.detectComponents && !isControlFamily(n)) {
       const texts = textDescendants(n);
       if (matches(n, /date ?picker|datepicker|calendar input/i) && n.height <= 72) return "datepicker";
       if (matches(n, /combo ?box|multi[ -]?select|auto-?complete|people ?picker|tag ?(input|picker)/i) && n.height <= 72 && texts.length <= 3) return "combobox";
@@ -493,7 +499,8 @@
       } else if (p.type === "IMAGE") {
         out.push({ kind: "image", ref: (_b = p.imageRef) != null ? _b : p.imageHash, scaleMode: (_c = p.scaleMode) != null ? _c : "FILL", opacity: op });
       } else if (typeof p.type === "string" && p.type.startsWith("GRADIENT")) {
-        out.push({ kind: "gradient", stops: ((_d = p.gradientStops) != null ? _d : []).map((s) => ({ color: col(s.color, op), position: s.position })) });
+        const handles = Array.isArray(p.gradientHandlePositions) ? p.gradientHandlePositions.map((h) => ({ x: h.x, y: h.y })) : void 0;
+        out.push({ kind: "gradient", type: p.type.slice("GRADIENT_".length), handles, stops: ((_d = p.gradientStops) != null ? _d : []).map((s) => ({ color: col(s.color, op), position: s.position })) });
       }
     }
     return out;
@@ -1143,6 +1150,26 @@
     return s;
   }
   var escHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/'/g, "&#39;").replace(/"/g, "&quot;");
+  function gradientPicture(g, w, h, op = 1) {
+    var _a;
+    const r = (v) => Math.round(v * 1e3) / 1e3;
+    const [a, b, c] = g.handles && g.handles.length >= 2 ? g.handles : [{ x: 0.5, y: 0 }, { x: 0.5, y: 1 }, { x: 0, y: 0 }];
+    const stops = g.stops.map((s) => `<stop offset="${r(s.position)}" stop-color="rgb(${Math.round(s.color.r)},${Math.round(s.color.g)},${Math.round(s.color.b)})" stop-opacity="${r(s.color.a * op)}"/>`).join("");
+    const type = (_a = g.type) != null ? _a : "LINEAR";
+    let def;
+    if (type === "LINEAR") {
+      def = `<linearGradient id="g" gradientUnits="objectBoundingBox" x1="${r(a.x)}" y1="${r(a.y)}" x2="${r(b.x)}" y2="${r(b.y)}">${stops}</linearGradient>`;
+    } else {
+      const c2 = c != null ? c : { x: a.x - (b.y - a.y), y: a.y + (b.x - a.x) };
+      const m = [b.x - a.x, b.y - a.y, c2.x - a.x, c2.y - a.y, a.x, a.y].map(r).join(" ");
+      def = `<radialGradient id="g" gradientUnits="objectBoundingBox" cx="0" cy="0" r="1" gradientTransform="matrix(${m})">${stops}</radialGradient>`;
+    }
+    const W = Math.max(1, Math.round(w)), H = Math.max(1, Math.round(h));
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs>${def}</defs><rect width="${W}" height="${H}" fill="url(#g)"/></svg>`;
+    const bytes = new Uint8Array(svg.length);
+    for (let i = 0; i < svg.length; i++) bytes[i] = svg.charCodeAt(i);
+    return dataUri(bytes, "image/svg+xml");
+  }
   var cssColor = (c, op) => c ? `rgba(${Math.round(c.r)},${Math.round(c.g)},${Math.round(c.b)},${Math.round(c.a * op * 1e3) / 1e3})` : "inherit";
   var GENERIC2 = /^(frame|group|rectangle|ellipse|vector|line|text|container|component|instance|union|subtract|intersect|exclude|polygon|star|image|auto layout|section)\s*\d*$/i;
   var Converter = class {
@@ -1304,8 +1331,14 @@
           controls = [c];
         } else {
           controls = this.children(root, null, op, /* @__PURE__ */ new Map());
-          const bg = this.backgroundImage(root, op);
-          if (bg) controls.unshift(bg);
+          if (this.needsFillLayers(root)) {
+            const { base, layers } = this.fillLayers(root, op);
+            screenProps.Fill = base != null ? base : "RGBA(255, 255, 255, 1)";
+            controls.unshift(...layers);
+          } else {
+            const bg = this.backgroundImage(root, op);
+            if (bg) controls.unshift(bg);
+          }
         }
       } else {
         const c = this.container(root, { kind: "root" }, op, /* @__PURE__ */ new Map(), this.o.name);
@@ -1637,6 +1670,21 @@
               if (v !== cf.default) differs.add(ck);
             }
             bind.set(d.id + "#color", `${defName}.${cf.name}`);
+            for (const [suffix, want, read] of [
+              ["size", "size", (t) => num2(t.text.style.fontSize * this.o.fontScale)],
+              ["weight", "weight", (t) => String(t.text.style.fontWeight)]
+            ]) {
+              const k = vk0 + suffix + ":" + (label2 || sid(d.id));
+              const sf = field(k, "number", `${label2 || "Text"} ${want}`, read(d));
+              for (const x of maps) {
+                const t = twin(x);
+                if (!(t == null ? void 0 : t.text)) continue;
+                const v = read(t);
+                sf.values.set(x.i.id, v);
+                if (v !== sf.default) differs.add(k);
+              }
+              bind.set(d.id + "#" + suffix, `${defName}.${sf.name}`);
+            }
           } else if (!isRoot && classify(__spreadProps(__spreadValues({}, d), { visible: true }), this.o) === "vector") {
             const src = this.assets.nodes.get(d.id);
             const key = vk0 + "i:" + (label2 || sid(d.id));
@@ -1701,7 +1749,7 @@
       const customProps = [];
       if (bases.size > 1)
         customProps.push({ name: "Variant", dataType: "Text", default: fxString2(defaultLabel), description: `Which variant shows: ${[...bases.keys()].join(" | ")}` });
-      const TYPE = { text: "Text", bool: "Boolean", image: "Image", fill: "Color", color: "Color" };
+      const TYPE = { text: "Text", bool: "Boolean", image: "Image", fill: "Color", color: "Color", number: "Number" };
       for (const f of keep2) customProps.push({ name: f.name, dataType: TYPE[f.kind], default: f.default });
       const def = {
         name: defName,
@@ -1777,6 +1825,14 @@
         case "line":
           return this.line(n, place, eff);
         case "image":
+          if (this.needsFillLayers(n) && !bind.get(n.id)) {
+            const { base, layers } = this.fillLayers(n, eff);
+            const w = this.wrap(n, place, layers);
+            if (base) w.props.Fill = base;
+            this.radius(w.props, n);
+            this.border(w.props, n, eff);
+            return w;
+          }
           return this.imageFill(n, place, eff, bind);
         case "vector":
           return this.vector(n, place, eff, bind);
@@ -1898,9 +1954,21 @@
     solidFillOf(n) {
       return this.solidFill(n, n.opacity);
     }
+    /** A color variable bound to the layer, unless the layer or paint is see-through: Power Fx cannot
+     *  make a named color transparent, so the literal color with its opacity is used instead. */
+    colorVar(n, slot, op, paint3) {
+      const name = this.v(n, slot);
+      if (!name) return void 0;
+      const alpha = (paint3 == null ? void 0 : paint3.kind) === "solid" ? paint3.color.a : 1;
+      if (op * alpha < 0.99) {
+        this.warn(`"${n.name}": the color variable ${name} is see-through here, so its color was written out instead.`, n, "Nothing to do; or make a variable with the transparent color and use it.", "info");
+        return void 0;
+      }
+      return name;
+    }
     solidFill(n, op) {
       var _a;
-      const bound = this.v(n, "fill");
+      const bound = this.colorVar(n, "fill", op, n.fills[n.fills.length - 1]);
       if (bound) return bound;
       const fills = n.fills;
       if (fills.length === 0) return null;
@@ -1917,7 +1985,7 @@
       var _a, _b;
       const s = n.strokes.find((x) => x.kind === "solid");
       if (s && n.strokeWeight > 0) {
-        p.BorderColor = (_a = this.v(n, "stroke")) != null ? _a : rgba(s.color, op);
+        p.BorderColor = (_a = this.colorVar(n, "stroke", op, s)) != null ? _a : rgba(s.color, op);
         p.BorderThickness = (_b = this.v(n, "strokeWeight")) != null ? _b : num2(n.strokeWeight);
         p.BorderStyle = n.strokeDashed ? "BorderStyle.Dashed" : "BorderStyle.Solid";
       } else {
@@ -1955,7 +2023,7 @@
       p.FontWeight = fontWeight(s.fontWeight);
       const sizeVar = n && this.v(n, "fontSize");
       p.Size = sizeVar ? `${sizeVar} * ${this.o.fontScale}` : num2(s.fontSize * this.o.fontScale);
-      p.Color = (_a = n && this.v(n, "textColor")) != null ? _a : rgba(s.color, op);
+      p.Color = (_a = n && this.colorVar(n, "textColor", op, s.color ? { kind: "solid", color: s.color } : void 0)) != null ? _a : rgba(s.color, op);
       if (s.italic) p.Italic = "true";
       if (s.underline) p.Underline = "true";
       if (s.strike) p.Strikethrough = "true";
@@ -1978,6 +2046,10 @@
       this.textProps(p, t.style, op, n);
       const boundColor = bind.get(n.id + "#color");
       if (boundColor) p.Color = boundColor;
+      const boundSize = bind.get(n.id + "#size");
+      if (boundSize) p.Size = boundSize;
+      const boundWeight = bind.get(n.id + "#weight");
+      if (boundWeight) p.FontWeight = `If(${boundWeight} >= 700, FontWeight.Bold, ${boundWeight} >= 600, FontWeight.Semibold, ${boundWeight} <= 300, FontWeight.Lighter, FontWeight.Normal)`;
       p.Align = { LEFT: "Align.Left", CENTER: "Align.Center", RIGHT: "Align.Right", JUSTIFIED: "Align.Justify" }[t.alignH];
       p.VerticalAlign = { TOP: "VerticalAlign.Top", CENTER: "VerticalAlign.Middle", BOTTOM: "VerticalAlign.Bottom" }[t.alignV];
       if (t.style.lineHeightPx) p.LineHeight = num2(t.style.lineHeightPx / t.style.fontSize);
@@ -2081,6 +2153,47 @@
       if (!f) return null;
       return this.imageFill(__spreadProps(__spreadValues({}, n), { name: n.name + " background", x: 0, y: 0, strokes: [], fills: [f], radii: n.radii }), { kind: "manual", x: 0, y: 0 }, op);
     }
+    /** Whether the layer's fills need stacked pictures: a gradient, or a picture with fills over it. */
+    needsFillLayers(n) {
+      if (this.colorVar(n, "fill", 1)) return false;
+      const k = n.fills.findIndex((f) => f.kind !== "solid");
+      return k >= 0 && (n.fills[k].kind === "gradient" || k < n.fills.length - 1);
+    }
+    /**
+     * Power Apps controls have one solid Fill, so a layer whose fills stack a picture and gradients is
+     * drawn as full-size layers: the solid color under the first picture or gradient (as `base`),
+     * then one control per paint above it (pictures, gradients as SVG pictures, solid tints).
+     */
+    fillLayers(n, op) {
+      const k = n.fills.findIndex((f) => f.kind !== "solid");
+      const below = n.fills.slice(0, k).filter((f) => f.kind === "solid");
+      const base = below.length ? rgba(below[below.length - 1].color, op) : null;
+      const layers = [];
+      const full = (c) => {
+        Object.assign(c.props, { X: "0", Y: "0", Width: "Parent.Width", Height: "Parent.Height" });
+        for (const key of ["LayoutMinWidth", "LayoutMinHeight", "FillPortions", "AlignInContainer"]) delete c.props[key];
+        return c;
+      };
+      for (const f of n.fills.slice(k)) {
+        if (f.kind === "image") {
+          layers.push(full(this.imageFill(__spreadProps(__spreadValues({}, n), { name: n.name + " background", x: 0, y: 0, strokes: [], fills: [f], radii: n.radii }), { kind: "manual", x: 0, y: 0 }, op)));
+        } else if (f.kind === "gradient") {
+          this.count("gradient");
+          const p = {};
+          this.imageProps(p, n, gradientPicture(f, n.width, n.height, op), "ImagePosition.Stretch");
+          p.BorderThickness = "0";
+          p.AccessibleLabel = '""';
+          this.radius(p, n);
+          this.zeroPadding(p);
+          layers.push(full({ name: this.makeName("img", null, `${n.name} gradient`), control: CONTROL.image, props: p, children: [] }));
+        } else {
+          const p = { Fill: rgba(f.color, op), BorderThickness: "0", BorderStyle: "BorderStyle.None", DropShadow: "DropShadow.None" };
+          this.radius(p, n);
+          layers.push(full({ name: this.makeName("shp", null, `${n.name} tint`), control: CONTROL.container, variant: "ManualLayout", props: p, children: [] }));
+        }
+      }
+      return { base, layers };
+    }
     container(n, place, op, bind, forcedName) {
       var _a, _b, _c, _d, _e, _f, _g, _h;
       this.count("container");
@@ -2092,7 +2205,8 @@
       if (((_a = n.layout) == null ? void 0 : _a.counter) === "BASELINE") this.warn(`"${n.name}": baseline alignment is not available; items are top aligned.`, n, "Align the items to Top or Center.");
       const p = {};
       this.place(p, n, place);
-      const fill = this.solidFill(n, op);
+      const stacked = !bind.get(n.id + "#fill") && this.needsFillLayers(n) ? this.fillLayers(n, op) : null;
+      const fill = stacked ? stacked.base : this.solidFill(n, op);
       p.Fill = (_c = (_b = bind.get(n.id + "#fill")) != null ? _b : fill) != null ? _c : "RGBA(0, 0, 0, 0)";
       this.border(p, n, op);
       this.radius(p, n);
@@ -2131,6 +2245,20 @@
         props: p,
         children
       };
+      if (stacked) {
+        if (!auto) {
+          self.children.unshift(...stacked.layers);
+          return self;
+        }
+        const layers = [...stacked.layers];
+        if (stacked.base) {
+          const bp = { X: "0", Y: "0", Width: "Parent.Width", Height: "Parent.Height", Fill: stacked.base, BorderThickness: "0", BorderStyle: "BorderStyle.None", DropShadow: "DropShadow.None" };
+          this.radius(bp, n);
+          layers.unshift({ name: this.makeName("shp", null, `${n.name} fill`), control: CONTROL.container, variant: "ManualLayout", props: bp, children: [] });
+        }
+        self.props.Fill = "RGBA(0, 0, 0, 0)";
+        return this.wrap(n, place, [...layers, this.reposition(self)]);
+      }
       const bgFill = n.fills.find((x) => x.kind === "image");
       if (bgFill && !auto) self.children.unshift(this.backgroundImage(n, op));
       if (bgFill && auto) {
@@ -2177,7 +2305,7 @@
       return { name: this.makeName("btn", n, "Button"), control: CONTROL.button, props: p, children: [] };
     }
     button(n, place, op, bind) {
-      var _a, _b, _c;
+      var _a, _b, _c, _d;
       const t = textDescendants(n)[0];
       const others = descendants(n).filter((d) => d !== t && d.children.length === 0 && d.type !== "TEXT" && classify(d, this.o) !== "skip");
       const hasExtras = others.some((d) => !(d.type === "RECTANGLE" && d.width >= n.width - 1 && d.height >= n.height - 1));
@@ -2193,9 +2321,10 @@
       this.place(p, n, place);
       p.Text = (_b = (_a = bind.get(t.id)) != null ? _a : this.v(t, "characters")) != null ? _b : fxString2(applyCase(t.text.characters, s.textCase));
       this.textProps(p, s, op, t);
-      const bgRect = descendants(n).find((d) => d.type === "RECTANGLE" && d.width >= n.width - 1 && d.height >= n.height - 1);
-      const bgNode = n.fills.length || !bgRect ? n : __spreadProps(__spreadValues({}, n), { fills: bgRect.fills, strokes: bgRect.strokes, strokeWeight: bgRect.strokeWeight, radii: bgRect.radii });
-      p.Fill = (_c = this.solidFill(bgNode, op)) != null ? _c : "RGBA(0, 0, 0, 0)";
+      const bgRect = descendants(n).find((d) => d.type !== "TEXT" && d.fills.length > 0 && d.width >= n.width - 1 && d.height >= n.height - 1);
+      const bgNode = n.fills.length || !bgRect ? n : __spreadProps(__spreadValues({}, n), { fills: bgRect.fills, strokes: bgRect.strokes, strokeWeight: bgRect.strokeWeight, radii: bgRect.radii, vars: bgRect.vars });
+      const stacked = this.needsFillLayers(bgNode) ? this.fillLayers(bgNode, op) : null;
+      p.Fill = stacked ? (_c = stacked.base) != null ? _c : "RGBA(0, 0, 0, 0)" : (_d = this.solidFill(bgNode, op)) != null ? _d : "RGBA(0, 0, 0, 0)";
       this.border(p, bgNode, op);
       this.radius(p, bgNode);
       const tx = this.offsetIn(n, t);
@@ -2225,7 +2354,17 @@
       p.PressedBorderColor = "Self.BorderColor";
       p.FocusedBorderThickness = p.BorderThickness;
       if (n.shadow) this.warn(`"${n.name}": buttons cannot have drop shadows in Power Apps; the shadow was dropped.`, n, "Remove the shadow, or put the button in a frame that has the shadow.");
-      return { name: this.makeName("btn", n, "Button"), control: CONTROL.button, props: p, children: [] };
+      const btn = { name: this.makeName("btn", n, "Button"), control: CONTROL.button, props: p, children: [] };
+      if (!stacked) return btn;
+      if (stacked.base) {
+        const bp = { X: "0", Y: "0", Width: "Parent.Width", Height: "Parent.Height", Fill: stacked.base, BorderThickness: "0", BorderStyle: "BorderStyle.None", DropShadow: "DropShadow.None" };
+        this.radius(bp, bgNode);
+        stacked.layers.unshift({ name: this.makeName("shp", null, `${n.name} fill`), control: CONTROL.container, variant: "ManualLayout", props: bp, children: [] });
+      }
+      p.Fill = "RGBA(0, 0, 0, 0)";
+      p.HoverFill = "RGBA(255, 255, 255, 0.1)";
+      p.PressedFill = "RGBA(0, 0, 0, 0.1)";
+      return this.wrap(n, place, [...stacked.layers, this.reposition(btn)]);
     }
     /** Position of a descendant relative to an ancestor. */
     offsetIn(ancestor, target) {
@@ -8671,6 +8810,14 @@ ${body}
     if (x.type === "VARIABLE_ALIAS" && typeof x.id === "string") seenVarIds.add(x.id);
     else Object.values(x).forEach(noteAliases);
   }
+  function gradientHandles(t) {
+    if (!t) return void 0;
+    const [[a, b, c], [d, e, f]] = t;
+    const det = a * e - b * d;
+    if (Math.abs(det) < 1e-9) return void 0;
+    const inv = (u, v) => ({ x: (e * (u - c) - b * (v - f)) / det, y: (a * (v - f) - d * (u - c)) / det });
+    return [inv(0, 0.5), inv(1, 0.5), inv(0, 1)];
+  }
   function paint2(p) {
     var _a;
     const bv = p.boundVariables;
@@ -8678,7 +8825,10 @@ ${body}
     const base = { type: p.type, visible: p.visible !== false, opacity: (_a = p.opacity) != null ? _a : 1, boundVariables: bv };
     if (p.type === "SOLID") return __spreadProps(__spreadValues({}, base), { color: __spreadProps(__spreadValues({}, p.color), { a: 1 }) });
     if (p.type === "IMAGE") return __spreadProps(__spreadValues({}, base), { imageRef: p.imageHash, scaleMode: p.scaleMode });
-    if (p.type.startsWith("GRADIENT")) return __spreadProps(__spreadValues({}, base), { gradientStops: p.gradientStops });
+    if (p.type.startsWith("GRADIENT")) {
+      const g = p;
+      return __spreadProps(__spreadValues({}, base), { gradientStops: g.gradientStops, gradientHandlePositions: gradientHandles(g.gradientTransform) });
+    }
     return __spreadProps(__spreadValues({}, base), { type: "OTHER" });
   }
   var paints2 = (v) => Array.isArray(v) ? v.map(paint2) : [];
@@ -8688,7 +8838,23 @@ ${body}
     return { lineHeightUnit: "AUTO" };
   }
   function textFields(n) {
-    const segs = n.getStyledTextSegments(["fontName", "fontSize", "fontWeight", "fills", "textDecoration", "textCase", "lineHeight", "letterSpacing"]);
+    let segs = n.getStyledTextSegments(["fontName", "fontSize", "fontWeight", "fills", "textDecoration", "textCase", "lineHeight", "letterSpacing"]);
+    if (!segs.length) {
+      const pick = (v, d) => v === figma.mixed ? d : v;
+      segs = [{
+        characters: "",
+        start: 0,
+        end: 0,
+        fontName: pick(n.fontName, { family: "Inter", style: "Regular" }),
+        fontSize: pick(n.fontSize, 14),
+        fontWeight: pick(n.fontWeight, 400),
+        fills: pick(n.fills, []),
+        textDecoration: pick(n.textDecoration, "NONE"),
+        textCase: pick(n.textCase, "ORIGINAL"),
+        lineHeight: pick(n.lineHeight, { unit: "AUTO" }),
+        letterSpacing: pick(n.letterSpacing, { unit: "PIXELS", value: 0 })
+      }];
+    }
     const styleOf = (s) => __spreadProps(__spreadValues({
       fontFamily: s.fontName.family,
       fontWeight: s.fontWeight,
@@ -8815,7 +8981,7 @@ ${body}
         if (main.description) o.description = main.description;
       }
       try {
-        o.componentProperties = a.componentProperties;
+        o.componentProperties = Object.fromEntries(Object.entries(a.componentProperties).map(([k, v]) => [k, { type: v.type, value: v.value }]));
       } catch (e) {
       }
     }
@@ -8861,24 +9027,37 @@ ${body}
   }
   var MAX_INLINE_IMAGE = 150 * 1024;
   async function downscale(root, ref) {
+    const img = figma.getImageByHash(ref);
+    if (!img) return null;
+    const size = await img.getSizeAsync();
+    let need = 0;
     const stack = [root];
     while (stack.length) {
       const n = stack.pop();
       const fills = "fills" in n && Array.isArray(n.fills) ? n.fills : [];
-      const hasRef = fills.some((f) => f.type === "IMAGE" && f.visible !== false && f.imageHash === ref);
-      if (hasRef && !("children" in n && n.children.length)) {
-        let best = null;
-        for (const s of [2, 1.5, 1]) {
-          const scale = Math.min(s, 2400 / Math.max(n.width, n.height, 1));
-          const out = await n.exportAsync({ format: "JPG", constraint: { type: "SCALE", value: scale } });
-          if (!best || out.length < best.length) best = out;
-          if (out.length <= MAX_INLINE_IMAGE) break;
-        }
-        return best;
-      }
+      if (fills.some((f) => f.type === "IMAGE" && f.visible !== false && f.imageHash === ref)) need = Math.max(need, n.width / size.width, n.height / size.height);
       if ("children" in n) stack.push(...n.children);
     }
-    return null;
+    if (!need) return null;
+    let rect = null;
+    try {
+      rect = figma.createRectangle();
+      rect.resize(size.width, size.height);
+      rect.fills = [{ type: "IMAGE", imageHash: ref, scaleMode: "FILL" }];
+      let best = null;
+      for (const s of [2, 1.5, 1]) {
+        const scale = Math.min(need * s, 1, 2400 / Math.max(size.width, size.height));
+        const out = await rect.exportAsync({ format: "JPG", constraint: { type: "SCALE", value: scale } });
+        if (!best || out.length < best.length) best = out;
+        if (out.length <= MAX_INLINE_IMAGE) break;
+      }
+      return best;
+    } catch (e) {
+      console.warn("Image downscale failed", ref, e);
+      return null;
+    } finally {
+      rect == null ? void 0 : rect.remove();
+    }
   }
   function boardOf(n) {
     let p = n.parent;
@@ -9050,6 +9229,7 @@ ${body}
         }
       }
       for (const ref of plan.imageRefs) {
+        if (assets.imageFills.has(ref)) continue;
         const img = figma.getImageByHash(ref);
         if (!img) continue;
         try {

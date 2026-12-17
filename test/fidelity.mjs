@@ -75,7 +75,10 @@ function geometry(result, figma, rendered) {
     if (!r) row = { control, layer: f.name, id, missing: true, delta: Infinity };
     else {
       const d = { dx: r.x - f.x, dy: r.y - f.y, dw: r.width - f.width, dh: r.height - f.height };
-      const delta = Math.max(...Object.values(d).map(Math.abs));
+      // A text box that fills the rest of its row is wider than Figma's hug-width box but starts in
+      // the same place; where its text lands is the pixel check's job, so only narrower counts.
+      const wide = f.type === 'TEXT' && d.dw > 0 && Math.abs(d.dx) <= GEOMETRY_TOLERANCE;
+      const delta = Math.max(...Object.entries(d).map(([k, v]) => (k === 'dw' && wide ? 0 : Math.abs(v))));
       row = { control, type: r.type, layer: f.name, id, ...Object.fromEntries(Object.entries(d).map(([k, v]) => [k, Math.round(v * 10) / 10])), delta: Math.round(delta * 10) / 10 };
     }
     const prev = byLayer.get(id);

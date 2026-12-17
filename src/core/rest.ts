@@ -140,7 +140,8 @@ export function paints(list: J[] | undefined): Paint[] {
     } else if (p.type === 'IMAGE') {
       out.push({ kind: 'image', ref: p.imageRef ?? p.imageHash, scaleMode: p.scaleMode ?? 'FILL', opacity: op });
     } else if (typeof p.type === 'string' && p.type.startsWith('GRADIENT')) {
-      out.push({ kind: 'gradient', stops: (p.gradientStops ?? []).map((s: J) => ({ color: col(s.color, op), position: s.position })) });
+      const handles = Array.isArray(p.gradientHandlePositions) ? p.gradientHandlePositions.map((h: J) => ({ x: h.x, y: h.y })) : undefined;
+      out.push({ kind: 'gradient', type: p.type.slice('GRADIENT_'.length), handles, stops: (p.gradientStops ?? []).map((s: J) => ({ color: col(s.color, op), position: s.position })) });
     }
   }
   return out;

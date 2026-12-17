@@ -98,12 +98,24 @@ function looksLikeInput(n: IRNode): boolean {
   return stroke && light && t.alignH === 'LEFT' && placeholder && !t.characters.includes('\n');
 }
 
+const CONTROL_WORDS: RegExp[] = [/date ?picker/i, /combo ?box/i, /drop-?down/i, /radio/i, /slider/i, /rating/i, /toggle|switch/i, /check ?box/i, /text ?input|text ?field|textbox|\binput\b/i];
+
+/** A wrapper named after several kinds of control, such as a UI kit's "Toggle, CheckBox, Radio / DataCard":
+ *  it is a family of fields holding a label and one of those controls, not a control itself. */
+function isControlFamily(n: IRNode): boolean {
+  const l = label(n);
+  return CONTROL_WORDS.filter((re) => re.test(l)).length >= 2;
+}
+
 export function classify(n: IRNode, o: ClassifyOptions): Role {
   if (!o.includeHidden && !n.visible) return 'skip';
   if (n.width <= 0 && n.height <= 0) return 'skip';
 
   if (n.type === 'TEXT') {
     const t = n.text!;
+    // Icon fonts (Font Awesome, Line Awesome...) put glyphs in the Unicode private use area; Power Apps
+    // doesn't have the font, so the glyph is exported as a picture like any other icon.
+    if (/^[\uE000-\uF8FF\s]+$/.test(t.characters) && t.characters.trim()) return 'vector';
     const distinct = new Set(t.segments.map((s) => styleKey(s.style)));
     return distinct.size > 1 ? 'richtext' : 'label';
   }
@@ -127,7 +139,7 @@ export function classify(n: IRNode, o: ClassifyOptions): Role {
   // Containers
   if (rotated || n.blurred || n.children.some((c) => c.isMask)) return 'vector';
   if (isIconLike(n)) return 'vector';
-  if (o.detectComponents) {
+  if (o.detectComponents && !isControlFamily(n)) {
     const texts = textDescendants(n);
     if (matches(n, /date ?picker|datepicker|calendar input/i) && n.height <= 72) return 'datepicker';
     if (matches(n, /combo ?box|multi[ -]?select|auto-?complete|people ?picker|tag ?(input|picker)/i) && n.height <= 72 && texts.length <= 3) return 'combobox';
