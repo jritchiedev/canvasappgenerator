@@ -422,6 +422,51 @@ test('fidelity fixes: gradients as pictures, kit field families, gradient button
   assert.match(String(propsOf(y, 'recScrim').Fill), /RGBA\(0, 0, 77, 0\.4\)/);
 });
 
+test('control detection: buttons, badges, text boxes, captioned fields, clicks and [tags]', () => {
+  const ink = { r: 0.1, g: 0.1, b: 0.1, a: 1 };
+  const t = (id, name, chars, x, y, w, h, extra = {}) => ({ id, name, type: 'TEXT', visible: true, absoluteBoundingBox: { x, y, width: w, height: h }, characters: chars, fills: [{ type: 'SOLID', color: ink }], style: { fontFamily: 'Segoe UI', fontWeight: 400, fontSize: 14, textAlignHorizontal: 'LEFT', textAlignVertical: 'CENTER', textAutoResize: 'WIDTH_AND_HEIGHT' }, children: [], ...extra });
+  const at = (n, x, y, w, h, extra = {}) => ({ ...n, absoluteBoundingBox: { x, y, width: w, height: h }, ...extra });
+  const blue = [{ type: 'SOLID', color: { r: 0.2, g: 0.3, b: 0.9, a: 1 } }];
+  const line = [{ type: 'SOLID', color: { r: 0.8, g: 0.8, b: 0.8, a: 1 } }];
+  const icon = (id, x, y) => ({ id, name: 'Vector', type: 'VECTOR', visible: true, absoluteBoundingBox: { x, y, width: 18, height: 18 }, fills: blue, children: [] });
+  const role = (n) => core.classify(core.fromRest(n), core.defaultOptions);
+  // an outlined, rounded box with an icon and a short centered text is a button, whatever its name
+  assert.equal(role(at(fr('b1', 'Another Step login', 0, 0, [icon('b1i', 80, 15), t('b1t', 'Google', 'Continue with Google', 106, 14, 144, 20)], { fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 } }], strokes: line, strokeWeight: 1, cornerRadius: 10, layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'CENTER' }), 0, 0, 327, 48)), 'button');
+  // a small pill with a word and nothing to press is a badge
+  assert.notEqual(role(at(fr('b2', 'Frame 7', 0, 0, [t('b2t', 'NEW', 'NEW', 8, 4, 25, 16)], { fills: blue, cornerRadius: 4, layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'CENTER' }), 0, 0, 41, 24)), 'button');
+  assert.notEqual(role(at(fr('b3', 'District code badge', 0, 0, [t('b3t', 'D', 'D66', 8, 8, 30, 20)], { fills: blue, cornerRadius: 6, layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'CENTER' }), 0, 0, 46, 36)), 'button');
+  // ... unless it has a click
+  assert.equal(role(at(fr('b4', 'Frame 8', 0, 0, [t('b4t', 'NEW', 'NEW', 8, 4, 25, 16)], { fills: blue, cornerRadius: 4, reactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'BACK' }] }] }), 0, 0, 41, 24)), 'button');
+  // a stepper (icons both sides of a number) is not one button
+  assert.notEqual(role(at(fr('s1', 'Frame 9', 0, 0, [icon('s1a', 8, 13), t('s1t', 'Qty', '3', 54, 12, 9, 20), icon('s1b', 91, 13)], { fills: blue, cornerRadius: 8, layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'SPACE_BETWEEN' }), 0, 0, 117, 44)), 'button');
+  // a frame around one text is a Label carrying the frame's fill, with the text placed by padding
+  const nav = at(fr('n1', 'Menu Item / Default', 0, 0, [t('n1t', 'Label', 'Pricing', 112, 4, 40, 20)], { fills: [], type: 'INSTANCE' }), 100, 0, 64, 28);
+  assert.equal(role(nav), 'label');
+  // ... and a link: text with a click is a button drawn like the text
+  assert.equal(role(t('l1', 'Help', 'Help', 0, 0, 30, 20, { reactions: [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'URL', url: 'https://example.com' }] }] })), 'button');
+  // a field with its caption above: the box is the input, the caption a label
+  const field = at(fr('f1', 'Input Field', 0, 0, [
+    at(fr('f1c', 'Title', 0, 0, [t('f1ct', 'Email', 'Email', 0, 201, 30, 19)], { fills: [] }), 0, 200, 30, 21),
+    at(fr('f1b', 'Input Area', 0, 0, [t('f1bt', 'Value', 'lois@example.com', 14, 236, 200, 21)], { fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 } }], strokes: line, strokeWeight: 1, cornerRadius: 10 }), 0, 223, 327, 46),
+  ], { fills: [], layoutMode: 'VERTICAL' }), 0, 200, 327, 69);
+  assert.equal(role(field), 'container');
+  assert.equal(role(field.children[1]), 'input');
+  // a [tag] in the layer name decides
+  assert.equal(role(at(fr('g1', 'Status [button]', 0, 0, [t('g1t', 'S', 'Open', 0, 0, 40, 20)], { fills: [] }), 0, 0, 40, 20)), 'button');
+  assert.equal(role(at(fr('g2', 'Sign in [label]', 0, 0, [t('g2t', 'S', 'Sign in', 50, 10, 60, 20)], { fills: blue, cornerRadius: 8, layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'CENTER' }), 0, 0, 160, 40)), 'label');
+  // converted: the nav item is one Label, the tag stays out of control names
+  const f = fr('p0', 'Home', 400, 300, [nav, at(fr('g3', 'Sign in [button]', 0, 0, [t('g3t', 'S', 'Go', 0, 100, 40, 20)], { fills: [] }), 0, 100, 40, 20)]);
+  const { yaml: y } = core.convertFrame(core.fromRest(f), core.emptyAssets(), { output: 'screen' });
+  assert.ok(validate(YAML.parse(y)), JSON.stringify(validate.errors?.slice(0, 3)));
+  const lbl = propsOf(y, 'lblPricing');
+  assert.ok(lbl, y);
+  assert.equal(lbl.Text, '="Pricing"');
+  assert.equal(lbl.X, '=100');
+  assert.equal(lbl.Width, '=64');
+  assert.match(y, /- btnSignIn:/);
+  assert.doesNotMatch(y, /\[button\]|BtnButton|SignInButton/);
+});
+
 if (failures) {
   console.log(`\n${failures} failed`);
   process.exit(1);

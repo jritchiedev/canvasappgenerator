@@ -1,0 +1,92 @@
+{
+ "3:5137": {
+  "frame": "Login Version 1",
+  "layer": "Button",
+  "control": "Button"
+ },
+ "28:4023": {
+  "frame": "Login Version 1",
+  "layer": "or",
+  "control": "Container"
+ },
+ "28:4028": {
+  "frame": "Login Version 1",
+  "layer": "Another Step login",
+  "control": "Button"
+ },
+ "28:4029": {
+  "frame": "Login Version 1",
+  "layer": "Another Step login",
+  "control": "Button"
+ },
+ "3:16714": {
+  "frame": "Login Version 1",
+  "layer": "Sign Up",
+  "control": "Container"
+ },
+ "3:16736": {
+  "frame": "Login Version 1",
+  "layer": "Native / Status Bar",
+  "control": "Container"
+ },
+ "42:3465": {
+  "frame": "Sign Up Version 2",
+  "layer": "Sign Up",
+  "control": "Container"
+ },
+ "42:3471": {
+  "frame": "Sign Up Version 2",
+  "layer": "Phone Form",
+  "control": "Container"
+ },
+ "I42:3471;3:6096": {
+  "frame": "Sign Up Version 2",
+  "layer": "Title",
+  "control": "Label"
+ },
+ "I42:3471;3:6098": {
+  "frame": "Sign Up Version 2",
+  "layer": "Input Area",
+  "control": "TextInput"
+ },
+ "42:1840": {
+  "frame": "Sign Up Version 2",
+  "layer": "Button",
+  "control": "Button"
+ },
+ "42:1848": {
+  "frame": "Sign Up Version 2",
+  "layer": "Native / Status Bar",
+  "control": "Container"
+ },
+ "24:3357": {
+  "frame": "Login Version 6",
+  "layer": "Native / Status Bar",
+  "control": "Container"
+ },
+ "24:3457": {
+  "frame": "Login Version 6",
+  "layer": "Sign Up",
+  "control": "Container"
+ },
+ "24:3409": {
+  "frame": "Login Version 6",
+  "layer": "Field",
+  "control": "Container"
+ },
+ "24:3410": {
+  "frame": "Login Version 6",
+  "layer": "Input Field",
+  "control": "TextInput"
+ },
+ "24:3411": {
+  "frame": "Login Version 6",
+  "layer": "Input Field",
+  "control": "TextInput"
+ },
+ "24:3417": {
+  "frame": "Login Version 6",
+  "layer": "Buttons",
+  "control": "Button"
+ }
+}

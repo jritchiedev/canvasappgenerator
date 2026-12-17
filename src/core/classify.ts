@@ -66,21 +66,116 @@ function matches(n: IRNode, re: RegExp) {
   return re.test(n.name) || (n.componentName != null && re.test(n.componentName));
 }
 
+/** Prototype actions that make a layer something you press (a variant switch is a component state, not this). */
+export const hasClick = (n: IRNode) => (n.reactions ?? []).some((r) => r.kind !== 'changeTo' && r.kind !== 'scrollTo');
+
+/** The layer's own box, or a background layer inside it that covers it, if either is visibly drawn. */
+function backgroundOf(n: IRNode): IRNode | null {
+  if (hasVisibleBox(n)) return n;
+  return descendants(n).find((d) => d.type !== 'TEXT' && d.width >= n.width - 1 && d.height >= n.height - 1 && hasVisibleBox(d)) ?? null;
+}
+
+/** Names that say "this shows something", which short boxed text often is: a badge, a tag, a status pill. */
+const DISPLAY_WORDS = /badge|\btag\b|chip|pill|status|avatar|label|caption|title|heading|counter|indicator|notification|price|amount|\bbar\b|header|toolbar|footer|banner|\bnav\b|navigation|card|\brow\b|\bcell\b/i;
+
 function looksLikeButton(n: IRNode): boolean {
   const texts = textDescendants(n);
   if (texts.length !== 1) return false;
   if (n.height > 88 || n.height < 16) return false;
+  const t = texts[0].text!;
+  if (t.characters.includes('\n') || t.characters.trim().length > 40) return false;
   if (matches(n, /\b(button|btn|cta)\b|button/i)) return true;
-  // Unnamed: an auto-layout box with a fill/stroke, rounded, holding just one short text.
-  const onlyText = visibleChildren(n, { detectComponents: true, includeHidden: false }).every((c) => c.type === 'TEXT');
-  return (
-    onlyText &&
-    n.layout != null &&
-    hasVisibleBox(n) &&
-    Math.max(...n.radii) > 0 &&
-    texts[0].text!.characters.length <= 30 &&
-    !texts[0].text!.characters.includes('\n')
-  );
+  // Besides the text, a button holds at most a background and an icon or two.
+  const bg = backgroundOf(n);
+  const leaves = descendants(n).filter((d) => d.children.length === 0 && d.type !== 'TEXT');
+  const iconParts = leaves.filter((d) => d !== bg && !(d.width >= n.width - 1 && d.height >= n.height - 1));
+  if (iconParts.some((d) => !VECTORISH.has(d.type) || hasPaint(d, 'image') || Math.max(d.width, d.height) > 40)) return false;
+  // A box holding a field (a phone number box inside a form row) is that field, not a button.
+  if (descendants(n).some((d) => isContainer(d) && /input|field|text ?box/i.test(d.name))) return false;
+  if (hasClick(n)) return true; // a prototype click is the strongest sign
+  if (!bg || DISPLAY_WORDS.test(label(n))) return false;
+  // Buttons have rounded corners; square boxes with a word in them are bars, cells and headers.
+  if (Math.max(...bg.radii) <= 0) return false;
+  // Small pills with a word in them and nothing to press are badges and tags.
+  if (n.height < 32 && iconParts.length === 0) return false;
+  // A sentence in a box (an announcement, a tooltip) is a message; button words are short.
+  if (iconParts.length === 0 && t.characters.trim().split(/\s+/).length > 3) return false;
+  // Button text sits in the middle; a field's text starts at the left.
+  const tx = offsetIn(n, texts[0]);
+  // Icons on both sides of the text (minus 1 plus) are a stepper, not one button.
+  const sides = new Set(iconParts.map((d) => (offsetIn(n, d).x + d.width / 2 < tx.x + texts[0].width / 2 ? 'L' : 'R')));
+  if (sides.size > 1) return false;
+  // A wide, fixed, left-aligned text is a field's value.
+  if (t.alignH === 'LEFT' && t.autoResize !== 'WIDTH_AND_HEIGHT' && texts[0].width > n.width * 0.5) return false;
+  const centered = Math.abs(tx.x + texts[0].width / 2 - n.width / 2) <= n.width * 0.2 || n.layout?.primary === 'CENTER' || t.alignH === 'CENTER';
+  return centered && (n.layout != null || bg !== n || iconParts.length > 0);
+}
+
+/** Position of a descendant relative to an ancestor. */
+function offsetIn(ancestor: IRNode, target: IRNode): { x: number; y: number } {
+  const path: IRNode[] = [];
+  const find = (n: IRNode): boolean => {
+    if (n === target) return true;
+    for (const c of n.children) if (find(c)) { path.push(c); return true; }
+    return false;
+  };
+  find(ancestor);
+  return path.reduce((acc, n) => ({ x: acc.x + n.x, y: acc.y + n.y }), { x: 0, y: 0 });
+}
+
+/** A frame around a single run of plain text: Power Apps draws it as one Label, with the frame's
+ *  background, border and padding. A classic Label has no rounded corners or shadow, so rounded
+ *  or shadowed boxes stay a container with a label inside. */
+export function isTextBox(n: IRNode): boolean {
+  if (!isContainer(n)) return false;
+  const kids = n.children.filter((c) => c.visible);
+  if (kids.length !== 1 || kids[0].type !== 'TEXT') return false;
+  const t = kids[0];
+  if (t.isMask || Math.abs(t.rotation) > 0.5 || t.opacity < 1 || t.blurred || t.shadow) return false;
+  if (/^[\uE000-\uF8FF\s]+$/.test(t.text!.characters)) return false;
+  if (new Set(t.text!.segments.map((s) => styleKey(s.style))).size > 1) return false;
+  if (n.fills.some((p) => p.kind !== 'solid') || n.shadow || n.blurred || n.innerShadow) return false;
+  if (hasVisibleBox(n) && Math.max(...n.radii) > 0.5) return false;
+  if ((n.reactions ?? []).some((r) => r.kind === 'changeTo')) return false;
+  // A variant with states (tabs, selected menu items) is a component whose look changes, not a label.
+  if (Object.keys(n.component?.variant ?? {}).some((k) => /state|select|active|current|checked|toggle|hover|press/i.test(k))) return false;
+  // The text must sit inside the frame, or the label would cut it off.
+  return t.x >= -0.5 && t.y >= -0.5 && t.x + t.width <= n.width + 0.5 && t.y + t.height <= n.height + 0.5;
+}
+
+/** A field with its caption above it ("Email" over the box): the caption stays a label and the box
+ *  inside becomes the control, so the wrapper is a container. */
+function hasCaption(n: IRNode): boolean {
+  const ds = descendants(n);
+  const box = ds.find((d) => isContainer(d) && backgroundOf(d) != null && d.width >= n.width * 0.6 && d.height <= n.height - 12);
+  if (!box) return false;
+  const inBox = new Set(descendants(box));
+  const by = offsetIn(n, box).y;
+  return ds.some((d) => d.type === 'TEXT' && !inBox.has(d) && offsetIn(n, d).y + d.height <= by + 2);
+}
+
+/** A control kind named by a tag in the layer name, like "Sign in [button]": the designer's word wins. */
+const TAGS: Record<string, Role> = {
+  button: 'button', btn: 'button',
+  label: 'label', text: 'label',
+  input: 'input', textinput: 'input', field: 'input', textbox: 'input',
+  dropdown: 'dropdown', select: 'dropdown',
+  combobox: 'combobox', checkbox: 'checkbox', toggle: 'toggle', switch: 'toggle',
+  radio: 'radio', slider: 'slider', rating: 'rating', datepicker: 'datepicker', date: 'datepicker',
+  image: 'vector', icon: 'vector', picture: 'vector', svg: 'vector',
+  container: 'container', group: 'container',
+};
+export const TAG_RE = /\s*\[\s*([a-z ]+?)\s*\]\s*/i;
+
+export function forcedRole(n: IRNode): Role | null {
+  const m = TAG_RE.exec(n.name);
+  if (!m) return null;
+  const role = TAGS[m[1].replace(/\s+/g, '').toLowerCase()];
+  if (!role) return null;
+  if (n.type === 'TEXT') return role === 'button' || role === 'vector' ? role : null; // text can be a link-button or a picture
+  if (!isContainer(n)) return role === 'vector' ? role : null;
+  if (role === 'label') return textDescendants(n).length === 1 ? 'label' : null;
+  return role;
 }
 
 /** Unnamed text field: an outlined, light box wider than tall with one left-aligned gray
@@ -95,7 +190,11 @@ function looksLikeInput(n: IRNode): boolean {
   const c = t.style.color;
   const lum = c ? (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255 : 0;
   const placeholder = lum > 0.45 && lum < 0.85;
-  return stroke && light && t.alignH === 'LEFT' && placeholder && !t.characters.includes('\n');
+  // A filled-in example value is darker, but still regular weight and starting at the left.
+  const value = lum <= 0.45 && t.style.fontWeight < 600 && offsetIn(n, texts[0]).x < n.width * 0.4;
+  // Content centered in the box (auto layout CENTER) reads as a button's label, not a field's text.
+  if (n.layout?.primary === 'CENTER' && n.layout.mode === 'HORIZONTAL') return false;
+  return stroke && light && t.alignH === 'LEFT' && (placeholder || value) && !t.characters.includes('\n') && !hasClick(n);
 }
 
 const CONTROL_WORDS: RegExp[] = [/date ?picker/i, /combo ?box/i, /drop-?down/i, /radio/i, /slider/i, /rating/i, /toggle|switch/i, /check ?box/i, /text ?input|text ?field|textbox|\binput\b/i];
@@ -111,13 +210,19 @@ export function classify(n: IRNode, o: ClassifyOptions): Role {
   if (!o.includeHidden && !n.visible) return 'skip';
   if (n.width <= 0 && n.height <= 0) return 'skip';
 
+  const forced = forcedRole(n);
+  if (forced) return forced;
+
   if (n.type === 'TEXT') {
     const t = n.text!;
     // Icon fonts (Font Awesome, Line Awesome...) put glyphs in the Unicode private use area; Power Apps
     // doesn't have the font, so the glyph is exported as a picture like any other icon.
     if (/^[\uE000-\uF8FF\s]+$/.test(t.characters) && t.characters.trim()) return 'vector';
     const distinct = new Set(t.segments.map((s) => styleKey(s.style)));
-    return distinct.size > 1 ? 'richtext' : 'label';
+    if (distinct.size > 1) return 'richtext';
+    // A short line of text you can press (a nav link) is a button drawn like the text.
+    if (o.detectComponents && hasClick(n) && !t.characters.includes('\n') && t.characters.trim().length <= 40) return 'button';
+    return 'label';
   }
 
   const rotated = Math.abs(n.rotation) > 0.5 && Math.abs(Math.abs(n.rotation) - 180) > 0.5;
@@ -141,18 +246,21 @@ export function classify(n: IRNode, o: ClassifyOptions): Role {
   if (isIconLike(n)) return 'vector';
   if (o.detectComponents && !isControlFamily(n)) {
     const texts = textDescendants(n);
-    if (matches(n, /date ?picker|datepicker|calendar input/i) && n.height <= 72) return 'datepicker';
-    if (matches(n, /combo ?box|multi[ -]?select|auto-?complete|people ?picker|tag ?(input|picker)/i) && n.height <= 72 && texts.length <= 3) return 'combobox';
-    if (matches(n, /dropdown|drop-down|select(or)?\b/i) && n.height <= 72 && texts.length <= 2) return 'dropdown';
+    const field = backgroundOf(n) != null;
+    const captioned = hasCaption(n);
+    if (matches(n, /date ?picker|datepicker|calendar input/i) && n.height <= 72 && field && !captioned) return 'datepicker';
+    if (matches(n, /combo ?box|multi[ -]?select|auto-?complete|people ?picker|tag ?(input|picker)/i) && n.height <= 72 && texts.length <= 3 && field && !captioned) return 'combobox';
+    if (matches(n, /dropdown|drop-down|select(or)?\b/i) && n.height <= 72 && texts.length <= 2 && field && !captioned) return 'dropdown';
     if (matches(n, /\bradio\b|radio ?(group|button|list)|option ?group|choice ?group|radio/i) && texts.length >= 1 && n.height <= 400) return 'radio';
     if (matches(n, /\bslider\b|\brange\b|slider/i) && Math.min(n.width, n.height) <= 56 && texts.length === 0) return 'slider';
     if (matches(n, /\brating\b|\bstars?\b|rating/i) && n.height <= 64 && texts.length === 0 && n.children.filter((c) => c.visible).length >= 3) return 'rating';
-    if (matches(n, /toggle|switch/i) && n.height <= 48 && n.width <= 300) return 'toggle';
-    if (matches(n, /check ?box/i) && n.height <= 48) return 'checkbox';
-    if (matches(n, /input|text ?field|textbox|text box|^search$|search ?(bar|box|field|input)|email field|password/i) && n.height <= 72 && texts.length <= 2)
+    if (matches(n, /toggle|switch/i) && n.height <= 56 && n.width <= 300) return 'toggle';
+    if (matches(n, /check ?box/i) && (n.height <= 56 || (n.height <= 100 && texts.length <= 1))) return 'checkbox';
+    if (matches(n, /input|text ?field|textbox|text box|^search$|search ?(bar|box|field|input)|email field|password/i) && n.height <= 72 && texts.length <= 2 && !captioned)
       return 'input';
     if (looksLikeInput(n)) return 'input';
     if (looksLikeButton(n)) return 'button';
+    if (isTextBox(n)) return 'label';
   }
   if (hasPaint(n, 'image') && n.children.length === 0) return 'image';
   return 'container';

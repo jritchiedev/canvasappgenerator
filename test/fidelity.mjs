@@ -38,7 +38,7 @@ function listInputs() {
   const files = [];
   const add = (p, committed) => {
     if (!existsSync(p)) return console.warn('skip missing', p);
-    if (statSync(p).isDirectory()) for (const f of readdirSync(p).sort()) { if (f.endsWith('.json') && f !== 'baseline.json') files.push({ path: join(p, f), committed }); }
+    if (statSync(p).isDirectory()) for (const f of readdirSync(p).sort()) { if (f.endsWith('.json') && !f.endsWith('.controls.json') && f !== 'baseline.json') files.push({ path: join(p, f), committed }); }
     else files.push({ path: p, committed });
   };
   add(corpusDir, true);

@@ -3,7 +3,7 @@
 import { modernize } from './modern';
 import type { Assets, AutoLayout, IRNode, Paint, RGBA, TextStyle, VarSlot, Constraint } from './ir';
 import type { VariableTable } from './variables';
-import { classify, findRepeatRun, isContainer, textDescendants, descendants, signature, type ClassifyOptions, type Role } from './classify';
+import { classify, TAG_RE, findRepeatRun, isContainer, textDescendants, descendants, signature, type ClassifyOptions, type Role } from './classify';
 import { buildContext, type DesignContext } from './context';
 import { findSelectionGroups, stateLooksOf, lookOf, tintBetween, variantLabel, selectedRow, sid, pascal, type Look, type SelectionGroup } from './components';
 import { parseDataName, stripDataName, fxIdent, fxComment, type DataBinding, type DataRef } from './databind';
@@ -317,6 +317,8 @@ export class Converter {
   private media = new Map<string, MediaFile>(); // data URI -> media file
   /** Control name -> the layer it was made from, for accessibility labels. */
   private nodeOf = new Map<string, IRNode>();
+  /** Roles decided from a layer's siblings rather than the layer alone (see sameKindAsSiblings). */
+  private roleOverride = new Map<string, Role>();
   private data: DataBinding[] = [];
   private ctx: DesignContext;
   /** > 0 while drawing a component definition: no nested components, overlays or screen variables there. */
@@ -947,7 +949,7 @@ export class Converter {
   }
 
   private nodeInner(n: IRNode, place: Placement, op: number, bind: Bindings): Control | null {
-    const role: Role = classify(n, this.o);
+    const role: Role = this.roleOverride.get(n.id) ?? classify(n, this.o);
     if (role !== 'skip') this.effectWarnings(n, role);
     const eff = op * n.opacity;
     const switches = (n.reactions ?? []).some((r) => r.kind === 'changeTo');
@@ -956,7 +958,7 @@ export class Converter {
       case 'skip':
         return null;
       case 'label':
-        return this.label(n, place, eff, bind);
+        return n.type === 'TEXT' ? this.label(n, place, eff, bind) : this.textBox(n, place, eff, bind);
       case 'richtext':
         return this.richText(n, place, eff, bind);
       case 'shape':
@@ -994,6 +996,28 @@ export class Converter {
     }
   }
 
+  /** Instances of one component side by side are one kind of control: when the selected option of a
+   *  segmented control (Today | Yesterday | Other) reads as a button, the plain ones are buttons too. */
+  private sameKindAsSiblings(kids: IRNode[]) {
+    if (!this.o.detectComponents) return;
+    const groups = new Map<string, IRNode[]>();
+    for (const k of kids) {
+      // Variants of one set, or components named as one family ("Segment / selected", "Segment / default").
+      const name = k.componentName ?? '';
+      const key = k.component?.setId ?? (name.includes('/') ? name.replace(/\s*\/[^/]*$/, '') : k.component?.key ?? name);
+      if (key && k.type === 'INSTANCE') groups.set(key, [...(groups.get(key) ?? []), k]);
+    }
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      const roles = g.map((k) => classify(k, this.o));
+      if (!roles.includes('button')) continue;
+      g.forEach((k, i) => {
+        if ((roles[i] === 'label' || roles[i] === 'container') && textDescendants(k).length === 1 && Math.abs(k.height - g[roles.indexOf('button')].height) <= 2)
+          this.roleOverride.set(k.id, 'button');
+      });
+    }
+  }
+
   private children(n: IRNode, layout: AutoLayout | null, op: number, bind: Bindings): Control[] {
     // Hidden layers a component property can show are drawn, with Visible bound to that property.
     const kids = n.children
@@ -1004,6 +1028,7 @@ export class Converter {
         this.selection.set(id, g);
         this.extraActions.set(id, [`UpdateContext({${g.variable}: ${fxString(g.key)}})`]);
       }
+    this.sameKindAsSiblings(kids);
     const out: Control[] = [];
     const listRef = parseDataName(n.name);
     const named = !!listRef && !listRef.field && bind.size === 0;
@@ -1212,6 +1237,53 @@ export class Converter {
     if (this.o.responsive !== 'off' && n.height < line * 1.6 && !t.characters.includes('\n')) p.Wrap = 'false';
     this.zeroPadding(p);
     return { name: this.makeName('lbl', n, 'Text'), control: CONTROL.label, props: p, children: [] };
+  }
+
+  /** A frame holding one run of text, drawn as a single Label: the frame gives the box (position,
+   *  size, fill, border) and the text sits in it through padding, where Figma puts it. */
+  private textBox(n: IRNode, place: Placement, op: number, bind: Bindings): Control {
+    const t = textDescendants(n)[0];
+    const others = descendants(n).filter((d) => d !== t && d.children.length === 0 && classify(d, this.o) !== 'skip');
+    if (others.length) this.warn(`"${n.name}": tagged [label], so only its text is kept; the other layers in it were left out.`, n, 'Remove the [label] tag to keep every layer.');
+    const off = this.offsetIn(n, t);
+    // The text layer's own settings with the frame's box, so the label covers the frame.
+    const c = this.label({ ...t, x: n.x, y: n.y, width: n.width, height: n.height, child: n.child, constraints: n.constraints, name: t.name }, place, op * t.opacity, bind);
+    // Named and traced like the frame, which is the box the label draws.
+    this.names.delete(c.name.toLowerCase());
+    this.nodeOf.delete(c.name);
+    delete this.sources[c.name];
+    // A kit's or a generic frame name ("msft_Label", "Frame 12") says less than the words it shows.
+    const byText = isGenericName(n.name) || n.type === 'INSTANCE';
+    c.name = this.makeName('lbl', byText ? { ...t, name: '' } : n, 'Text');
+    this.sources[c.name] = n.id;
+    this.nodeOf.set(c.name, n);
+    const p = c.props;
+    p.Fill = this.solidFill(n, op) ?? 'RGBA(0, 0, 0, 0)';
+    this.border(p, n, op);
+    // Centered text needs no padding on that axis (padding would also stop a shared-width row from
+    // shrinking the label below it); off-center text keeps its place through padding.
+    const hug = t.text!.autoResize === 'WIDTH_AND_HEIGHT';
+    const midX = off.x + t.width / 2;
+    if (Math.abs(midX - n.width / 2) <= 1 && (hug || t.text!.alignH === 'CENTER')) {
+      p.Align = 'Align.Center';
+      p.PaddingLeft = p.PaddingRight = '0';
+    } else {
+      p.PaddingLeft = num(off.x);
+      p.PaddingRight = num(Math.max(0, n.width - off.x - t.width));
+      // A one-line text that hugs its width is placed by the frame's alignment, not its own.
+      if (hug) p.Align = midX < n.width / 2 ? 'Align.Left' : 'Align.Right';
+    }
+    const midY = off.y + t.height / 2;
+    if (Math.abs(midY - n.height / 2) <= 1) {
+      p.VerticalAlign = 'VerticalAlign.Middle';
+      p.PaddingTop = p.PaddingBottom = '0';
+    } else {
+      // The padding leaves exactly the text layer's box, where the text aligns as it does in Figma.
+      p.VerticalAlign = { TOP: 'VerticalAlign.Top', CENTER: 'VerticalAlign.Middle', BOTTOM: 'VerticalAlign.Bottom' }[t.text!.alignV];
+      p.PaddingTop = num(off.y);
+      p.PaddingBottom = num(Math.max(0, n.height - off.y - t.height));
+    }
+    return c;
   }
 
   private richText(n: IRNode, place: Placement, op: number, bind: Bindings): Control {
@@ -1487,10 +1559,11 @@ export class Converter {
   }
 
   private button(n: IRNode, place: Placement, op: number, bind: Bindings): Control {
+    if (n.type === 'TEXT') return this.linkButton(n, place, op, bind);
     const t = textDescendants(n)[0];
     const others = descendants(n).filter((d) => d !== t && d.children.length === 0 && d.type !== 'TEXT' && classify(d, this.o) !== 'skip');
     const hasExtras = others.some((d) => !(d.type === 'RECTANGLE' && d.width >= n.width - 1 && d.height >= n.height - 1));
-    if (hasExtras) {
+    if (hasExtras || !t) {
       // Icon + text buttons: draw the design exactly, then lay a transparent button on top.
       this.count('button');
       const visual = this.container(n, { kind: 'manual', x: 0, y: 0 }, op, bind);
@@ -1551,6 +1624,29 @@ export class Converter {
     p.HoverFill = 'RGBA(255, 255, 255, 0.1)';
     p.PressedFill = 'RGBA(0, 0, 0, 0.1)';
     return this.wrap(n, place, [...stacked.layers, this.reposition(btn)]);
+  }
+
+  /** A text layer with a click (a nav or footer link): a transparent button that looks like the text. */
+  private linkButton(n: IRNode, place: Placement, op: number, bind: Bindings): Control {
+    this.count('button');
+    const t = n.text!;
+    const p: Record<string, string> = {};
+    this.place(p, n, place);
+    p.Text = bind.get(n.id) ?? this.v(n, 'characters') ?? fxString(applyCase(t.characters, t.style.textCase));
+    this.textProps(p, t.style, op, n);
+    p.Align = { LEFT: 'Align.Left', CENTER: 'Align.Center', RIGHT: 'Align.Right', JUSTIFIED: 'Align.Left' }[t.alignH];
+    p.VerticalAlign = { TOP: 'VerticalAlign.Top', CENTER: 'VerticalAlign.Middle', BOTTOM: 'VerticalAlign.Bottom' }[t.alignV];
+    this.zeroPadding(p);
+    p.Fill = 'RGBA(0, 0, 0, 0)';
+    p.HoverFill = 'RGBA(0, 0, 0, 0)';
+    p.PressedFill = 'RGBA(0, 0, 0, 0)';
+    p.HoverColor = 'ColorFade(Self.Color, 25%)';
+    p.PressedColor = 'ColorFade(Self.Color, -20%)';
+    p.BorderStyle = 'BorderStyle.None';
+    p.BorderThickness = '0';
+    p.FocusedBorderThickness = '1';
+    p.RadiusTopLeft = p.RadiusTopRight = p.RadiusBottomLeft = p.RadiusBottomRight = '0';
+    return { name: this.makeName('btn', n, 'Button'), control: CONTROL.button, props: p, children: [] };
   }
 
   /** Position of a descendant relative to an ancestor. */
@@ -2089,6 +2185,7 @@ function textHint(n: IRNode): string {
  * Not unique on its own: Converter.makeName adds a number when a name is taken.
  */
 export function controlName(prefix: string, n: IRNode | null, fallback = ''): string {
+  if (n && TAG_RE.test(n.name)) n = { ...n, name: n.name.replace(TAG_RE, ' ').trim() };
   const drop = new Set(ROLE_WORDS[prefix] ?? []);
   const strip = (x: string) => words(x).filter((w) => !drop.has(w.toLowerCase()));
   let ws: string[] = [];

@@ -1,0 +1,17 @@
+{
+ "1:2": {
+  "frame": "New request (Mobile)",
+  "layer": "Nav bar",
+  "control": "Label"
+ },
+ "1:22": {
+  "frame": "New request (Mobile)",
+  "layer": "Bottom bar",
+  "control": "Container"
+ },
+ "1:23": {
+  "frame": "New request (Mobile)",
+  "layer": "Submit",
+  "control": "Button"
+ }
+}

@@ -133,10 +133,10 @@ test('the .msapp sets gblThemeMode in App.OnStart', () => {
 });
 
 test('click layers read their words to screen readers and show keyboard focus', () => {
-  // transparent button over a clickable card: invisible text instead of ""
+  // a clickable box holding one line of text is a real button showing that text
   const b = ctl('btnCard');
   assert.equal(b.Text, '="Open details"');
-  assert.equal(b.Color, '=RGBA(0, 0, 0, 0)');
+  assert.equal(b.Color, '=RGBA(17, 24, 39, 1)');
   assert.equal(b.TabIndex, '=0');
   assert.equal(b.FocusedBorderThickness, '=2');
   assert.ok(!('AccessibleLabel' in b), 'Classic/Button has no AccessibleLabel');

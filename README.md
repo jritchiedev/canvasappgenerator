@@ -147,14 +147,20 @@ Turn it off with `--no-accessibility` (option `accessibility: false`).
 | Line | Thin `Rectangle` |
 | Image fill | `Image` with the picture embedded as a data URI, fill/fit/tile/stretch kept |
 | Vector, icon, logo, boolean shape, gradient shape, rotated or blurred layers | Exported from Figma as SVG and shown in an `Image` (pixel exact) |
+| Frame holding one plain text (nav item, heading, kit label) | One `Label`: the frame's size, fill and border, with the text placed by padding (rounded or shadowed frames stay a container, since a classic Label has no corners or shadow) |
 | Layer named/instance of Button, single text | `Classic/Button` with hover and pressed states |
-| Button with icon + text | The design drawn exactly, with a transparent button on top |
-| Input / Text field / Search / Password | `Classic/TextInput` with hint text from the placeholder; icons drawn over the field; password mode |
+| Unnamed rounded box with a short centered text, or with an icon and text | `Classic/Button` (icon + text: the design drawn exactly, with a transparent button on top) |
+| Small pill without a click (badge, tag, status), or a box named badge/tag/title/bar/card | Stays a label or container, not a button |
+| Anything with a prototype "On click" | A button: a box with one text becomes a `Classic/Button`, a text link a transparent button drawn like the text |
+| Same component side by side (Today / Yesterday / Other) | One kind of control: if the selected option is a button, so are the others |
+| Input / Text field / Search / Password, or an unnamed outlined box with left-aligned text | `Classic/TextInput` with hint text from the placeholder or example value; icons drawn over the field; password mode. A field with its caption above ("Email" over the box) becomes a label plus the input |
 | Toggle / Switch, Checkbox, Dropdown / Select, Date picker | `Classic/Toggle`, `Classic/CheckBox`, `Classic/DropDown`, `Classic/DatePicker` |
 | 3+ identical siblings in an auto layout list | `Gallery` with an `Items` table holding the texts, icons and fills that differ per row |
 | Drop shadow | `DropShadow.Light/Regular/Bold` (closest preset) |
 
-Detection uses layer names, component names and structure. Naming layers clearly in Figma (for example "Button/Primary", "Email input", "Nav item") gives the best results.
+Detection weighs layer names, component and variant names, the layer's shape and contents, and prototype clicks. Naming layers clearly in Figma (for example "Button/Primary", "Email input", "Nav item") gives the best results.
+
+**Force a control with a tag.** Put the control in square brackets anywhere in the layer name and the converter uses it, whatever the layer looks like: `Sign in [button]`, `Status [label]`, `Email [input]`, `Country [dropdown]`, `Agree [checkbox]`, `Dark mode [toggle]`, `Meal [radio]`, `Volume [slider]`, `Score [rating]`, `Due [datepicker]`, `Logo [image]` (exported as a picture), `Card [container]` (no guessing inside it). The tag is left out of control names and screen reader labels.
 
 ## Known limits
 
@@ -189,5 +195,6 @@ Layout: `src/core` (IR, classification, conversion, YAML), `src/plugin` (Figma p
 `npm run fidelity` checks that converted screens look like the Figma design. For every design in the corpus it converts each frame, draws the result with Power Apps' layout rules (a browser preview of how Studio places controls), and compares it with Figma two ways: each control's box against its Figma layer (within 2 px), and the pixels inside each Figma layer. The report lands in `test/fidelity/out/index.html`: Figma, Power Apps and the difference side by side, plus the layers that sit or look different. It also writes one `.msapp` per design so the same screens can be opened in Studio.
 
 - **Corpus:** `test/corpus/*.json` (public designs, committed; `test/corpus/synthetic.mjs` builds the two synthetic ones) and `test/fixture.json`. `test/corpus/baseline.json` holds each frame's current numbers, and `--check` fails if one gets worse. After a fix that improves things, run `node test/fidelity.mjs --update-baseline`.
+- **Right control per layer:** `node test/controls.mjs` (part of `npm test`) converts the corpus and checks a hand-checked list of layers in `test/corpus/<design>.controls.json`: each Figma layer id with the control it should become (`Button`, `Label`, `TextInput`, `Container`...). `--write` adds the boxes, fields and toggles not listed yet with the control they become today, for a person to review. Private snapshots keep their list beside them as `<snapshot>.controls.json`.
 - **Your own designs:** in the plugin, select frames and use **Fidelity testing > Save test snapshot**. That saves the layers, pictures and Figma's own PNG of each frame. Keep private designs out of this public repo: put the files in any folder and run `node test/fidelity.mjs path/to/folder` (or set `FIDELITY_CORPUS`). A Figma REST file response (`GET /v1/files/:key`) works as input too.
 - **Studio ground truth:** the preview is an approximation. Open the design's `.msapp` from the report folder in Studio, screenshot each screen at 100% zoom, and save them as `<snapshot>.studio/<frame name>.png` next to the snapshot; the next run diffs those against Figma as well.
