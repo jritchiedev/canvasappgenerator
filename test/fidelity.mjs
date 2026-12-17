@@ -29,7 +29,9 @@ const outIdx = args.indexOf('--out');
 const outDir = resolve(outIdx >= 0 ? args[outIdx + 1] : join(here, 'fidelity', 'out'));
 const extra = [...args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--out'), ...(process.env.FIDELITY_CORPUS ?? '').split(/[:;]/).filter(Boolean)];
 const corpusDir = join(here, 'corpus');
-const baselineFile = join(corpusDir, 'baseline.json');
+// Pixel numbers depend on the machine's fonts and anti-aliasing, so each machine that checks keeps its
+// own baseline: FIDELITY_BASELINE=baseline.ci.json on GitHub's runners (see .github/workflows/ci.yml).
+const baselineFile = join(corpusDir, process.env.FIDELITY_BASELINE || 'baseline.json');
 const GEOMETRY_TOLERANCE = 2; // px: a layer within this of Figma on every edge counts as matching
 const PIXEL_THRESHOLD = 48; // summed RGB difference above which a pixel counts as different
 const LOOK_THRESHOLD = 12; // % of a layer's pixels that differ before it is listed as looking different
@@ -38,7 +40,7 @@ function listInputs() {
   const files = [];
   const add = (p, committed) => {
     if (!existsSync(p)) return console.warn('skip missing', p);
-    if (statSync(p).isDirectory()) for (const f of readdirSync(p).sort()) { if (f.endsWith('.json') && !f.endsWith('.controls.json') && f !== 'baseline.json') files.push({ path: join(p, f), committed }); }
+    if (statSync(p).isDirectory()) for (const f of readdirSync(p).sort()) { if (f.endsWith('.json') && !f.endsWith('.controls.json') && !/^baseline(\..+)?\.json$/.test(f)) files.push({ path: join(p, f), committed }); }
     else files.push({ path: p, committed });
   };
   add(corpusDir, true);

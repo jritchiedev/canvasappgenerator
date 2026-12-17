@@ -27,7 +27,7 @@ jobs:
       - name: Built files are up to date
         run: git diff --exit-code -- dist || (echo "Run npm run build and commit dist/." && exit 1)
       - run: npx playwright install --with-deps chromium
-      - name: Fonts the fidelity baseline was rendered with
-        run: sudo apt-get install -y --no-install-recommends fonts-inter fonts-jetbrains-mono fonts-crosextra-carlito fonts-crosextra-caladea && fc-cache -f
       - run: npm run fidelity
+        env:
+          FIDELITY_BASELINE: baseline.ci.json
       - run: npm run web-check
