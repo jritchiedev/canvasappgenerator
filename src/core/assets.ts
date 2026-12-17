@@ -1,3 +1,4 @@
+import { readPieChart } from './charts';
 import type { IRNode } from './ir';
 import { classify, type ClassifyOptions } from './classify';
 
@@ -19,6 +20,13 @@ export function planAssets(root: IRNode, o: ClassifyOptions): AssetPlan {
     }
     for (const p of n.fills) if (p.kind === 'image') refs.add(p.ref);
     // Native input controls draw themselves; nothing inside them is exported.
+    if (role === 'piechart') {
+      // The drawn pie becomes the chart control; the title and legend stay as drawn.
+      const pie = readPieChart(n)?.pie;
+      n.children.forEach((c) => c !== pie && walk(c, false));
+      return;
+    }
+    if (role === 'columnchart') return;
     if (['combobox', 'radio', 'slider', 'rating', 'icon', 'timer', 'progress', 'listbox', 'richeditor', 'camera', 'barcode', 'pen', 'addpicture', 'audio', 'video', 'microphone', 'pdf', 'map', 'address'].includes(role)) return;
     n.children.forEach((c) => walk(c, false));
   };

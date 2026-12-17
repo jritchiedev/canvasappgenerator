@@ -1,6 +1,108 @@
 // src/core/ir.ts
 var emptyAssets = () => ({ nodes: /* @__PURE__ */ new Map(), imageFills: /* @__PURE__ */ new Map() });
 
+// src/core/charts.ts
+var all = (n) => n.children.filter((c) => c.visible).flatMap((c) => [c, ...all(c)]);
+var solid = (n) => {
+  const f = [...n.fills].reverse().find((p) => p.kind === "solid");
+  return f && f.color.a > 0 ? f.color : null;
+};
+var cx = (n) => n.x + n.width / 2;
+var cy = (n) => n.y + n.height / 2;
+function chartNumber(s) {
+  const m = s.trim().match(/^[^\d-]{0,3}(-?\d[\d,]*(?:\.\d+)?)\s*([kKmMbB])?\s*%?$/);
+  if (!m) return null;
+  const v = Number(m[1].replace(/,/g, ""));
+  const mult = { k: 1e3, m: 1e6, b: 1e9 }[(m[2] ?? "").toLowerCase()] ?? 1;
+  return Number.isFinite(v) ? v * mult : null;
+}
+function readColumnChart(n) {
+  const nodes = all(n);
+  const texts = nodes.filter((d) => d.type === "TEXT" && d.text?.characters.trim());
+  const boxes = nodes.filter((d) => d.type !== "TEXT" && d.children.length === 0 && solid(d) && d.width >= 4 && d.width < n.width * 0.4 && d.height >= 2);
+  const bottom = (b) => b.y + b.height;
+  const groups = [];
+  for (const b of [...boxes].sort((a, z) => bottom(a) - bottom(z))) {
+    const g = groups[groups.length - 1];
+    if (g && bottom(b) - bottom(g[g.length - 1]) <= 2) g.push(b);
+    else groups.push([b]);
+  }
+  const best = groups.sort((a, b) => b.length - a.length)[0] ?? [];
+  const bars = best.filter((b) => b.height < n.height * 0.95).sort((a, b) => a.x - b.x);
+  if (bars.length < 3) return null;
+  const widths = bars.map((b) => b.width);
+  if (Math.max(...widths) > Math.min(...widths) * 1.6) return null;
+  const heights = new Set(bars.map((b) => Math.round(b.height)));
+  if (heights.size < 2) return null;
+  const base = Math.max(...bars.map((b) => b.y + b.height));
+  const top = Math.min(...bars.map((b) => b.y));
+  const under = texts.filter((t) => t.y >= base - 2 && t.y <= base + 48);
+  const label2 = (b) => under.filter((t) => Math.abs(cx(t) - cx(b)) <= Math.max(b.width, 24)).sort((a, z) => Math.abs(cx(a) - cx(b)) - Math.abs(cx(z) - cx(b)))[0];
+  const cats = bars.map(label2);
+  if (cats.filter(Boolean).length < bars.length) return null;
+  const over2 = (b) => texts.find((t) => chartNumber(t.text.characters) != null && Math.abs(cx(t) - cx(b)) <= b.width && t.y + t.height <= b.y + 4 && t.y + t.height >= b.y - 32);
+  const overs = bars.map(over2);
+  let values;
+  const valueLabels = overs.every(Boolean);
+  if (valueLabels) values = overs.map((t) => chartNumber(t.text.characters));
+  else {
+    const left = Math.min(...bars.map((b) => b.x));
+    const ticks = texts.filter((t) => t.x + t.width <= left + 2 && chartNumber(t.text.characters) != null && cy(t) >= top - 24 && cy(t) <= base + 12);
+    const fit = ticks.length >= 2 ? ticks.map((t) => [cy(t), chartNumber(t.text.characters)]) : null;
+    if (fit) {
+      const [y1, v1] = fit.reduce((a, b) => b[0] > a[0] ? b : a);
+      const [y2, v2] = fit.reduce((a, b) => b[0] < a[0] ? b : a);
+      const per = y1 !== y2 ? (v2 - v1) / (y1 - y2) : 0;
+      values = per > 0 ? bars.map((b) => Math.round((v1 + (y1 - b.y) * per) * 100) / 100) : bars.map((b) => Math.round(b.height));
+    } else values = bars.map((b) => Math.round(b.height));
+  }
+  const used = new Set([...cats, ...overs].filter(Boolean));
+  const title = texts.filter((t) => !used.has(t) && t.y + t.height <= top && chartNumber(t.text.characters) == null).sort((a, b) => a.y - b.y || a.x - b.x)[0] ?? null;
+  const colors = [];
+  for (const b of bars) {
+    const c = solid(b);
+    if (!colors.some((k) => k.r === c.r && k.g === c.g && k.b === c.b)) colors.push(c);
+  }
+  const lines = nodes.filter((d) => d.type !== "TEXT" && d.height <= 2 && d.width >= (bars[bars.length - 1].x + bars[bars.length - 1].width - bars[0].x) * 0.8);
+  return {
+    title,
+    bars: bars.map((node, i) => ({ node, label: cats[i].text.characters.trim(), value: values[i], color: solid(node) })),
+    colors,
+    axisText: cats[0] ?? null,
+    valueLabels,
+    gridLines: lines.length >= 2
+  };
+}
+function readPieChart(n) {
+  const nodes = all(n);
+  const arcs = nodes.filter((d) => d.type === "ELLIPSE" && d.width >= 48 && Math.abs(d.width - d.height) <= 2);
+  if (arcs.length < 2) return null;
+  const ref = arcs[0];
+  const same = arcs.filter((a) => Math.abs(a.x - ref.x) <= 2 && Math.abs(a.y - ref.y) <= 2 && Math.abs(a.width - ref.width) <= 2);
+  if (same.length < 2) return null;
+  const holds = (p) => same.every((a) => a === p || all(p).includes(a));
+  const pie = [n, ...nodes].filter((p) => p !== n && p.type !== "ELLIPSE" && holds(p)).sort((a, b) => a.width * a.height - b.width * b.height)[0] ?? null;
+  if (!pie || pie.width > ref.width + 8 || pie.height > ref.height + 8) return null;
+  const inPie = /* @__PURE__ */ new Set([pie, ...all(pie)]);
+  const texts = nodes.filter((d) => d.type === "TEXT" && !inPie.has(d) && d.text?.characters.trim());
+  const swatches = nodes.filter((d) => !inPie.has(d) && d.type !== "TEXT" && d.children.length === 0 && solid(d) && d.width <= 24 && d.height <= 24);
+  const rows = [];
+  let legendText = null;
+  for (const s of swatches.sort((a, b) => a.y - b.y)) {
+    const line = texts.filter((t) => Math.abs(cy(t) - cy(s)) <= 8 && t.x >= s.x + s.width - 1).sort((a, b) => a.x - b.x);
+    const name = line.find((t) => chartNumber(t.text.characters) == null);
+    const num3 = line.find((t) => chartNumber(t.text.characters) != null);
+    if (!name || !num3) continue;
+    legendText ??= name;
+    rows.push({ label: name.text.characters.trim(), value: chartNumber(num3.text.characters), color: solid(s) });
+  }
+  if (rows.length < 2 || !legendText) return null;
+  const top = pie.y;
+  const usedTexts = new Set(texts.filter((t) => rows.some((r) => t.text.characters.trim() === r.label)));
+  const title = texts.filter((t) => !usedTexts.has(t) && t.y + t.height <= top && chartNumber(t.text.characters) == null).sort((a, b) => a.y - b.y)[0] ?? null;
+  return { title, pie, slices: rows, legendText };
+}
+
 // src/core/icons.ts
 var BUILTIN_ICONS = [
   ["3D printing", "Printing3D"],
@@ -630,6 +732,12 @@ var TAGS = {
   map: "map",
   address: "address",
   addressinput: "address",
+  chart: "columnchart",
+  columnchart: "columnchart",
+  barchart: "columnchart",
+  piechart: "piechart",
+  pie: "piechart",
+  donut: "piechart",
   container: "container",
   group: "container"
 };
@@ -644,6 +752,7 @@ function forcedRole(n) {
   if (n.type === "TEXT") return role === "button" || role === "vector" ? role : null;
   if (!isContainer(n)) return role === "vector" || role === "spinner" ? "vector" : MEDIA_ROLES.has(role) ? role : null;
   if (role === "label") return textDescendants(n).length === 1 ? "label" : null;
+  if (role === "columnchart" || role === "piechart") return readPieChart(n) ? "piechart" : readColumnChart(n) ? "columnchart" : null;
   return role;
 }
 function looksLikeInput(n) {
@@ -700,6 +809,10 @@ function namedSimple(n, texts) {
   return null;
 }
 function namedMedia(n, texts) {
+  if (matches(n, /\b(chart|graph)s?\b/i)) {
+    if (readPieChart(n)) return "piechart";
+    if (readColumnChart(n)) return "columnchart";
+  }
   if (/\b(card|tile|thumb(nail)?|list|item|row|cell|icon|tab|nav|menu)s?\b/i.test(n.name)) return null;
   const big = n.width >= 120 && n.height >= 80;
   const few = texts.length <= 2;
@@ -810,6 +923,12 @@ function planAssets(root, o) {
       return;
     }
     for (const p of n.fills) if (p.kind === "image") refs.add(p.ref);
+    if (role === "piechart") {
+      const pie = readPieChart(n)?.pie;
+      n.children.forEach((c) => c !== pie && walk2(c, false));
+      return;
+    }
+    if (role === "columnchart") return;
     if (["combobox", "radio", "slider", "rating", "icon", "timer", "progress", "listbox", "richeditor", "camera", "barcode", "pen", "addpicture", "audio", "video", "microphone", "pdf", "map", "address"].includes(role)) return;
     n.children.forEach((c) => walk2(c, false));
   };
@@ -1411,7 +1530,7 @@ var TYPE_MAP = {
   REGULAR_POLYGON: "VECTOR"
 };
 function textStyle(s, fills) {
-  const solid = paints(fills).find((p) => p.kind === "solid");
+  const solid2 = paints(fills).find((p) => p.kind === "solid");
   const auto = !s.lineHeightPx || s.lineHeightUnit === "INTRINSIC_%" || s.lineHeightUnit === "AUTO";
   return {
     fontFamily: s.fontFamily ?? "Segoe UI",
@@ -1420,7 +1539,7 @@ function textStyle(s, fills) {
     italic: !!s.italic,
     underline: s.textDecoration === "UNDERLINE",
     strike: s.textDecoration === "STRIKETHROUGH",
-    color: solid ? solid.color : null,
+    color: solid2 ? solid2.color : null,
     lineHeightPx: auto ? null : s.lineHeightPx,
     letterSpacing: s.letterSpacing ?? 0,
     textCase: s.textCase === "UPPER" || s.textCase === "LOWER" || s.textCase === "TITLE" ? s.textCase : "ORIGINAL"
@@ -1648,9 +1767,9 @@ function contextFromRest(file, irs) {
 function contextAssetRoots(ctx) {
   const roots = [...ctx.overlays.values()];
   const targets = /* @__PURE__ */ new Set();
-  const all = [...ctx.instances.values()].flat();
-  for (const set of ctx.variantSets.values()) all.push(...set);
-  for (const n of all) for (const r of n.reactions ?? []) if (r.kind === "changeTo") targets.add(r.targetId);
+  const all2 = [...ctx.instances.values()].flat();
+  for (const set of ctx.variantSets.values()) all2.push(...set);
+  for (const n of all2) for (const r of n.reactions ?? []) if (r.kind === "changeTo") targets.add(r.targetId);
   for (const set of ctx.variantSets.values()) for (const v of set) if (targets.has(v.id)) roots.push(v);
   return roots;
 }
@@ -2329,7 +2448,9 @@ var CONTROL = {
   microphone: "Microphone@2.2.0",
   pdf: "PDFViewer@2.5.0",
   map: "Map@1.8.27",
-  address: "AddressInput@1.3.21"
+  address: "AddressInput@1.3.21",
+  columnchart: "BarChart@2.4.0",
+  piechart: "PieChart@2.3.0"
 };
 var CANVAS_COMPONENT = "CanvasComponent";
 var allNodes = (n) => n.children.flatMap((c) => [c, ...allNodes(c)]);
@@ -2415,6 +2536,8 @@ var Converter = class {
     this.nodeOf = /* @__PURE__ */ new Map();
     /** Roles decided from a layer's siblings rather than the layer alone (see sameKindAsSiblings). */
     this.roleOverride = /* @__PURE__ */ new Map();
+    /** Drawn pies (by layer id) that become a pie chart control, with the data read from their legend. */
+    this.pieCharts = /* @__PURE__ */ new Map();
     this.data = [];
     this.linkedGalleries = [];
     /** > 0 while drawing a component definition: no nested components, overlays or screen variables there. */
@@ -2509,14 +2632,14 @@ var Converter = class {
           this.dialogFor.set(n.id, name);
           const text = textDescendants(n)[0]?.text?.characters?.trim() ?? (n.type === "TEXT" ? n.text?.characters?.trim() : "");
           const fill = lookFill(n);
-          const solid = fill && !/, 0\)$/.test(fill) && !/RGBA\(25[0-5], 25[0-5], 25[0-5]/.test(fill) ? fill : "RGBA(0, 120, 212, 1)";
-          const color = n.type !== "TEXT" && textDescendants(n)[0]?.text?.style.color && solid !== "RGBA(0, 120, 212, 1)" ? rgba(textDescendants(n)[0].text.style.color, 1) : "RGBA(255, 255, 255, 1)";
+          const solid2 = fill && !/, 0\)$/.test(fill) && !/RGBA\(25[0-5], 25[0-5], 25[0-5]/.test(fill) ? fill : "RGBA(0, 120, 212, 1)";
+          const color = n.type !== "TEXT" && textDescendants(n)[0]?.text?.style.color && solid2 !== "RGBA(0, 120, 212, 1)" ? rgba(textDescendants(n)[0].text.style.color, 1) : "RGBA(255, 255, 255, 1)";
           this.dialogs.push({
             name,
             message: lg.confirm,
             actions: [`UpdateContext({${OVERLAY_VAR}: ""})`, ...parts].join("; "),
             confirmText: text && text.length <= 24 && !text.includes("\n") ? text : "Confirm",
-            fill: solid,
+            fill: solid2,
             color
           });
         }
@@ -2667,12 +2790,12 @@ var Converter = class {
       [CONTROL.datepicker]: "datepicker",
       [CONTROL.radio]: "radio"
     };
-    const all = [];
-    const walk2 = (cs) => cs.forEach((c) => (all.push(c), c.control === CONTROL.gallery ? null : walk2(c.children)));
+    const all2 = [];
+    const walk2 = (cs) => cs.forEach((c) => (all2.push(c), c.control === CONTROL.gallery ? null : walk2(c.children)));
     walk2(controls);
     const firstInput = (c) => KIND2[c.control] ? c : c.children.reduce((f, k) => f ?? firstInput(k), null);
     const byName = /* @__PURE__ */ new Map();
-    for (const c of all) {
+    for (const c of all2) {
       const n = this.nodeOf.get(c.name);
       if (!n) continue;
       const key2 = n.name.trim().toLowerCase();
@@ -2787,12 +2910,12 @@ var Converter = class {
    *  shows when nothing matches. */
   wireLinkedGalleries(controls) {
     if (!this.linkedGalleries.length) return;
-    const all = [];
-    const walk2 = (cs) => cs.forEach((c) => (all.push(c), walk2(c.children)));
+    const all2 = [];
+    const walk2 = (cs) => cs.forEach((c) => (all2.push(c), walk2(c.children)));
     walk2(controls);
-    const search = all.filter((c) => c.control === CONTROL.input && (/search|find|filter/i.test(c.name) || /search|find/i.test(c.props.HintText ?? "")));
+    const search = all2.filter((c) => c.control === CONTROL.input && (/search|find|filter/i.test(c.name) || /search|find/i.test(c.props.HintText ?? "")));
     for (const g of this.linkedGalleries) {
-      const gal = all.find((c) => c.name === g.gallery);
+      const gal = all2.find((c) => c.name === g.gallery);
       if (!gal) continue;
       const list = listIdent(g.link);
       const conds = [];
@@ -2805,7 +2928,7 @@ var Converter = class {
           this.data.push({ control: search[0].name, property: "Default", source: g.link.source, field: null, todo: `Search box: filters ${gal.name} as the user types; starts empty.`, linked: true, done: true });
       } else if (search.length > 1) this.warn(`${gal.name} reads ${listName(g.link)}; the screen has several search boxes, so none was wired to it.`, void 0, `Set its Items to Filter(${list}, StartsWith(Title, YourSearchBox.Text)).`, "info");
       for (const d of this.data.filter((x2) => x2.linked && x2.property === "Items" && x2.field && (x2.source ?? "").toLowerCase() === g.link.source.toLowerCase())) {
-        const dd = all.find((c) => c.name === d.control);
+        const dd = all2.find((c) => c.name === d.control);
         if (!dd || dd.control !== CONTROL.dropdown) continue;
         const cond = pickFilterFx(g.link, d.field, dd.name);
         if (!cond) continue;
@@ -2816,7 +2939,7 @@ var Converter = class {
         d.todo += ` It filters ${gal.name}; left empty, ${gal.name} shows every row.`;
       }
       let items = conds.length ? `Filter(${list}, ${conds.join(", ")})` : list;
-      const sortBtn = all.find((c) => /sort/i.test(c.name) && [CONTROL.button, CONTROL.image, CONTROL.label].includes(c.control) && !c.props.OnSelect);
+      const sortBtn = all2.find((c) => /sort/i.test(c.name) && [CONTROL.button, CONTROL.image, CONTROL.label].includes(c.control) && !c.props.OnSelect);
       const sortCol = g.link.sort ? fieldColumn(g.link, g.link.sort.column) : sortBtn && col2 ? { column: col2, type: "text" } : null;
       if (sortCol && !canSort(sortCol.type, g.link.kind)) {
         this.warn(`${gal.name}: ${g.link.kind === "dataverse" ? "Dataverse" : "SharePoint"} cannot sort ${listName(g.link)} by ${sortCol.column} (a ${sortCol.type} column) on the server, so it was left unsorted.`, void 0, "Sort by a text, number or date column instead.", "info");
@@ -2838,7 +2961,7 @@ var Converter = class {
       gal.props.LoadingSpinner = "LoadingSpinner.Data";
       const gd = this.data.find((x2) => x2.control === gal.name);
       if (gd && notes.length) gd.todo += " " + notes.join(" ");
-      const parent = all.find((c) => c.children.includes(gal));
+      const parent = all2.find((c) => c.children.includes(gal));
       const siblings = parent ? parent.children : controls;
       const emptyName = this.makeName("lbl", null, `${gal.name.replace(/^gal/, "")}Empty`);
       const gp = gal.props;
@@ -2862,8 +2985,8 @@ var Converter = class {
    *  fields show the item in a screen variable (blank for a new item), Save patches them back, and
    *  Delete and Cancel buttons do what they say. A linked gallery's click passes its row along. */
   wireForms(controls) {
-    const all = [];
-    const walk2 = (cs) => cs.forEach((c) => (all.push(c), walk2(c.children)));
+    const all2 = [];
+    const walk2 = (cs) => cs.forEach((c) => (all2.push(c), walk2(c.children)));
     walk2(controls);
     const KIND2 = {
       [CONTROL.input]: "input",
@@ -2877,12 +3000,12 @@ var Converter = class {
     const dialogNames = new Set(this.dialogs.map((d) => d.name));
     const inDialog = /* @__PURE__ */ new Set();
     const mark = (c) => (inDialog.add(c), c.children.forEach(mark));
-    all.filter((c) => dialogNames.has(c.name)).forEach(mark);
+    all2.filter((c) => dialogNames.has(c.name)).forEach(mark);
     const closeFx = `UpdateContext({${OVERLAY_VAR}: ""})`;
     const runsAt = (c) => {
       const m = c.props.OnSelect?.match(new RegExp(`^UpdateContext\\(\\{${OVERLAY_VAR}: "(\\w+)"\\}\\)$`));
       const d = m && this.dialogs.find((x2) => x2.name === m[1]);
-      const layer = d && all.find((x2) => x2.name === d.name);
+      const layer = d && all2.find((x2) => x2.name === d.name);
       const btns = [];
       const grab = (x2) => (x2.control === CONTROL.button && btns.push(x2), x2.children.forEach(grab));
       if (layer) grab(layer);
@@ -2892,21 +3015,21 @@ var Converter = class {
       return { target: ok, then: rest || null, prefix: `${closeFx}; ` };
     };
     for (const g of this.linkedGalleries) {
-      const gal = all.find((c) => c.name === g.gallery);
+      const gal = all2.find((c) => c.name === g.gallery);
       if (!gal) continue;
       const v2 = itemVar(g.link.source);
       const inRow = [];
       const rows = (cs) => cs.forEach((c) => (inRow.push(c), rows(c.children)));
       rows([gal]);
       for (const c of inRow) if (c.props.OnSelect?.includes("Navigate(")) c.props.OnSelect = passItem(c.props.OnSelect, v2, "ThisItem");
-      for (const c of all) {
+      for (const c of all2) {
         if (inRow.includes(c) || !clickable(c) || !says(NEW_RE, c) || !c.props.OnSelect?.includes("Navigate(")) continue;
         c.props.OnSelect = passItem(c.props.OnSelect, v2, "Blank()");
       }
     }
-    const fields = this.data.filter((d) => d.linked && d.field && d.source && all.some((c) => c.name === d.control && KIND2[c.control]));
+    const fields = this.data.filter((d) => d.linked && d.field && d.source && all2.some((c) => c.name === d.control && KIND2[c.control]));
     const sources = [...new Set(fields.map((f) => f.source.toLowerCase()))];
-    const save = all.filter((c) => !inDialog.has(c) && clickable(c) && says(SAVE_RE, c));
+    const save = all2.filter((c) => !inDialog.has(c) && clickable(c) && says(SAVE_RE, c));
     if (!sources.length || !save.length) return;
     if (sources.length > 1 || save.length > 1) {
       this.warn(`This screen has ${sources.length > 1 ? "fields from more than one list or table" : "more than one Save button"}, so no form was wired to it.`, void 0, "Keep one form per screen: fields from one list and one Save button.", "info");
@@ -2918,7 +3041,7 @@ var Converter = class {
     const values = {};
     const used = [];
     for (const f of fields) {
-      const c = all.find((x2) => x2.name === f.control);
+      const c = all2.find((x2) => x2.name === f.control);
       const kind = KIND2[c.control];
       const value = fieldValueFx(link2, f.field, kind, c.name);
       const col2 = patchColumn(link2, f.field);
@@ -2944,14 +3067,14 @@ var Converter = class {
     const sv = runsAt(btn);
     sv.target.props.OnSelect = sv.prefix + saveFx(link2, v, values, sv.then);
     this.data.push({ control: btn.name, property: "OnSelect", source: link2.source, field: null, todo: `Save: writes ${used.map((c) => c.name).join(", ")} to ${listName(link2)}, as a new item when ${v} is blank. Shows a message either way.`, linked: true, done: true });
-    const del = all.find((c) => !inDialog.has(c) && clickable(c) && says(DELETE_RE, c));
+    const del = all2.find((c) => !inDialog.has(c) && clickable(c) && says(DELETE_RE, c));
     if (del) {
       const dl = runsAt(del);
       dl.target.props.OnSelect = dl.prefix + deleteFx(link2, v, dl.then);
       del.props.DisplayMode = `If(IsBlank(${v}), DisplayMode.Disabled, ${del.props.DisplayMode ?? "DisplayMode.Edit"})`;
       this.data.push({ control: del.name, property: "OnSelect", source: link2.source, field: null, todo: `Delete: removes the item being edited from ${listName(link2)}; disabled for a new item.`, linked: true, done: true });
     }
-    const cancel = all.find((c) => !inDialog.has(c) && clickable(c) && says(CANCEL_RE, c) && !c.props.OnSelect);
+    const cancel = all2.find((c) => !inDialog.has(c) && clickable(c) && says(CANCEL_RE, c) && !c.props.OnSelect);
     if (cancel) {
       cancel.props.OnSelect = `${used.map((c) => `Reset(${c.name})`).join("; ")}; Back()`;
       this.data.push({ control: cancel.name, property: "OnSelect", source: link2.source, field: null, todo: "Cancel: undoes the changes and goes back.", linked: true, done: true });
@@ -3518,6 +3641,8 @@ ${propertyFx(link2, `First(${listIdent(link2)})`, ref.field, prop)}`;
     return c;
   }
   nodeInner(n, place, op, bind) {
+    const pie = this.pieCharts.get(n.id);
+    if (pie) return this.pieChart(n, pie, place, op * n.opacity);
     const role = this.roleOverride.get(n.id) ?? classify(n, this.o);
     if (role !== "skip") this.effectWarnings(n, role);
     const eff = op * n.opacity;
@@ -3604,6 +3729,13 @@ ${propertyFx(link2, `First(${listIdent(link2)})`, ref.field, prop)}`;
         return this.addressInput(n, place, eff);
       case "addpicture":
         return this.addPicture(n, place, eff);
+      case "columnchart":
+        return this.columnChart(n, place, eff);
+      case "piechart": {
+        const pc = readPieChart(n);
+        this.pieCharts.set(pc.pie.id, pc);
+        return this.container(n, place, eff, bind);
+      }
       case "attachments": {
         this.count("attachments");
         const c = n.children.length ? this.container(n, place, eff, bind) : this.shape(n, place, eff, bind);
@@ -4327,8 +4459,8 @@ ${propertyFx(link2, `First(${listIdent(link2)})`, ref.field, prop)}`;
    *  share to data later is one formula. */
   progress(n, place, op) {
     this.count("progress");
-    const all = [n, ...descendants(n)];
-    const painted = all.filter((d) => d.fills.some((f) => f.kind === "solid" && f.color.a > 0));
+    const all2 = [n, ...descendants(n)];
+    const painted = all2.filter((d) => d.fills.some((f) => f.kind === "solid" && f.color.a > 0));
     const track = painted.find((d) => d.width >= n.width - 1) ?? null;
     const bar = painted.filter((d) => d !== track && d.width < n.width - 1).sort((a, b) => b.width - a.width)[0] ?? null;
     const share = bar ? Math.max(0, Math.min(1, bar.width / n.width)) : 0;
@@ -4484,6 +4616,73 @@ ${propertyFx(link2, `First(${listIdent(link2)})`, ref.field, prop)}`;
     w.children.push({ name: btnName, control: CONTROL.addmedia, props: bp, children: [] });
     return w;
   }
+  // ----- charts (Phase 6, part 3) -----
+  /** A column chart read back from its bars: categories under the bars, values from the numbers
+   *  over them, the y axis, or the bar heights. The frame keeps its box and title. */
+  columnChart(n, place, op) {
+    this.count("columnchart");
+    const ch = readColumnChart(n);
+    const w = this.wrap(n, place, []);
+    const bg = this.solidFill(n, op);
+    if (bg) w.props.Fill = bg;
+    this.border(w.props, n, op);
+    this.radius(w.props, n);
+    this.shadow(w.props, n);
+    let top = 0;
+    if (ch.title) {
+      const off = this.offsetIn(n, ch.title);
+      const t = this.label({ ...ch.title, x: off.x, y: off.y }, { kind: "manual", x: off.x, y: off.y, pw: n.width, ph: n.height }, op, /* @__PURE__ */ new Map());
+      if (t) w.children.push(t);
+      top = off.y + ch.title.height + 4;
+    }
+    const p = {};
+    const pad2 = 8;
+    p.X = num2(pad2);
+    p.Y = num2(top || pad2);
+    p.Width = `Parent.Width - ${num2(pad2 * 2)}`;
+    p.Height = `Parent.Height - ${num2((top || pad2) + pad2)}`;
+    p.Items = `Table(${ch.bars.map((b) => `{Label: ${fxString2(b.label)}, Value: ${num2(b.value)}}`).join(", ")})`;
+    p["Items.Labels"] = "Label";
+    p["Items.Series1"] = "Value";
+    p.NumberOfSeries = "1";
+    p.ItemColorSet = `[${ch.bars.map((b) => rgba(b.color, op)).join(", ")}]`;
+    p.Markers = ch.valueLabels ? "true" : "false";
+    p.GridStyle = ch.gridLines ? "GridStyle.All" : "GridStyle.None";
+    const pitch = ch.bars.length > 1 ? (ch.bars[ch.bars.length - 1].node.x - ch.bars[0].node.x) / (ch.bars.length - 1) : 0;
+    const gap = pitch - ch.bars[0].node.width;
+    if (gap > 0) p.ItemsGap = num2(Math.round(gap));
+    if (ch.bars.every((b) => b.label.length <= 8)) p.XLabelAngle = "0";
+    if (ch.axisText) {
+      const tp = {};
+      this.textProps(tp, ch.axisText.text.style, op, ch.axisText);
+      p.Font = tp.Font;
+      p.Size = tp.Size;
+      p.Color = tp.Color;
+    }
+    p.BorderThickness = "0";
+    p.AccessibleLabel = fxString2(ch.title?.text?.characters.trim() || "Chart");
+    w.children.push({ name: this.makeName("cht", n, "ColumnChart"), control: CONTROL.columnchart, props: p, children: [] });
+    return w;
+  }
+  /** The pie of a pie chart, with the slices its legend lists. */
+  pieChart(n, pc, place, op) {
+    this.count("piechart");
+    const p = {};
+    this.place(p, n, place);
+    p.Items = `Table(${pc.slices.map((s) => `{Label: ${fxString2(s.label)}, Value: ${num2(s.value)}}`).join(", ")})`;
+    p["Items.Labels"] = "Label";
+    p["Items.Series"] = "Value";
+    p.ItemColorSet = `[${pc.slices.map((s) => rgba(s.color, op)).join(", ")}]`;
+    p.ShowLabels = "false";
+    p.ItemBorderThickness = "0";
+    p.BorderThickness = "0";
+    const tp = {};
+    this.textProps(tp, pc.legendText.text.style, op, pc.legendText);
+    p.Font = tp.Font;
+    p.Size = tp.Size;
+    p.Color = tp.Color;
+    return { name: this.makeName("pie", n, "PieChart"), control: CONTROL.piechart, props: p, children: [] };
+  }
   /** A formatted text editor, starting with the text the design shows. */
   richEditor(n, place, op) {
     this.count("richeditor");
@@ -4500,9 +4699,9 @@ ${propertyFx(link2, `First(${listIdent(link2)})`, ref.field, prop)}`;
     const p = {};
     this.place(p, n, place);
     const texts = textDescendants(n);
-    const all = descendants(n);
+    const all2 = descendants(n);
     const round = (d) => d.type === "ELLIPSE" || d.radii.some((r) => r >= Math.min(d.width, d.height) / 2 - 1) && Math.abs(d.width - d.height) <= 2;
-    const solid = (d) => d.fills.find((f) => f.kind === "solid")?.color ?? null;
+    const solid2 = (d) => d.fills.find((f) => f.kind === "solid")?.color ?? null;
     if (texts[0]) this.textProps(p, texts[0].text.style, op, texts[0]);
     if (role === "combobox") {
       const hint = texts[0]?.text?.characters ?? "";
@@ -4522,13 +4721,13 @@ ${propertyFx(link2, `First(${listIdent(link2)})`, ref.field, prop)}`;
       const items = texts.map((t) => t.text.characters.trim()).filter(Boolean);
       p.Items = `[${items.map(fxString2).join(", ")}]`;
       const pos = (d) => this.offsetIn(n, d);
-      const circles = all.filter((d) => round(d) && d.width <= 32);
+      const circles = all2.filter((d) => round(d) && d.width <= 32);
       const dots = circles.filter((c) => circles.some((o) => o !== c && o.width > c.width + 2 && Math.abs(pos(o).x + o.width / 2 - (pos(c).x + c.width / 2)) < 3 && Math.abs(pos(o).y + o.height / 2 - (pos(c).y + c.height / 2)) < 3));
       if (dots[0]) {
         const d = pos(dots[0]);
         const near = texts.slice().sort((a, b) => Math.hypot(pos(a).x - d.x, pos(a).y - d.y) - Math.hypot(pos(b).x - d.x, pos(b).y - d.y))[0];
         if (near) p.Default = fxString2(near.text.characters.trim());
-        const c = solid(dots[0]);
+        const c = solid2(dots[0]);
         if (c) p.RadioSelectionFill = rgba(c, op);
       }
       const xs = texts.map((t) => pos(t).x), ys = texts.map((t) => pos(t).y);
@@ -4541,28 +4740,28 @@ ${propertyFx(link2, `First(${listIdent(link2)})`, ref.field, prop)}`;
     if (role === "slider") {
       const vertical = n.height > n.width;
       const len = vertical ? n.height : n.width;
-      const knob = all.filter(round).sort((a, b) => b.width - a.width)[0];
-      const bars = all.filter((d) => d !== knob && solid(d) && !round(d)).sort((a, b) => vertical ? b.height - a.height : b.width - a.width);
+      const knob = all2.filter(round).sort((a, b) => b.width - a.width)[0];
+      const bars = all2.filter((d) => d !== knob && solid2(d) && !round(d)).sort((a, b) => vertical ? b.height - a.height : b.width - a.width);
       const value2 = knob ? vertical ? 1 - (this.offsetIn(n, knob).y + knob.height / 2) / len : (this.offsetIn(n, knob).x + knob.width / 2) / len : 0.5;
       p.Min = "0";
       p.Max = "100";
       p.Default = num2(Math.round(Math.max(0, Math.min(1, value2)) * 100));
       p.Layout = vertical ? "Layout.Vertical" : "Layout.Horizontal";
       p.ShowValue = "false";
-      if (bars[0]) p.RailFill = rgba(solid(bars[0]), op);
-      if (bars[1]) p.ValueFill = rgba(solid(bars[1]), op);
-      if (knob && solid(knob)) p.HandleFill = rgba(solid(knob), op);
+      if (bars[0]) p.RailFill = rgba(solid2(bars[0]), op);
+      if (bars[1]) p.ValueFill = rgba(solid2(bars[1]), op);
+      if (knob && solid2(knob)) p.HandleFill = rgba(solid2(knob), op);
       return { name: this.makeName("sld", n, "Slider"), control: CONTROL.slider, props: p, children: [] };
     }
     const stars = n.children.filter((c) => c.visible);
-    const colorOf = (d) => JSON.stringify(solid(d) ?? solid(descendants(d).find((x2) => solid(x2)) ?? d));
+    const colorOf = (d) => JSON.stringify(solid2(d) ?? solid2(descendants(d).find((x2) => solid2(x2)) ?? d));
     const first = colorOf(stars[0]);
     let value = 0;
     while (value < stars.length && colorOf(stars[value]) === first) value++;
     p.Max = String(stars.length);
     p.Default = String(value === stars.length && new Set(stars.map(colorOf)).size === 1 ? stars.length : value);
     p.ShowValue = "false";
-    const fc = solid(stars[0]) ?? solid(descendants(stars[0]).find((x2) => solid(x2)) ?? stars[0]);
+    const fc = solid2(stars[0]) ?? solid2(descendants(stars[0]).find((x2) => solid2(x2)) ?? stars[0]);
     if (fc) p.RatingFill = rgba(fc, op);
     return { name: this.makeName("rtg", n, "Rating"), control: CONTROL.rating, props: p, children: [] };
   }
@@ -10719,10 +10918,10 @@ function zipStore(files, when = /* @__PURE__ */ new Date()) {
   e.setUint16(10, files.length, true);
   e.setUint32(12, size, true);
   e.setUint32(16, offset, true);
-  const all = [...parts, ...central, new Uint8Array(e.buffer)];
-  const out = new Uint8Array(all.reduce((s, p) => s + p.length, 0));
+  const all2 = [...parts, ...central, new Uint8Array(e.buffer)];
+  const out = new Uint8Array(all2.reduce((s, p) => s + p.length, 0));
   let at = 0;
-  for (const p of all) {
+  for (const p of all2) {
     out.set(p, at);
     at += p.length;
   }
@@ -11424,6 +11623,7 @@ export {
   buildVariables,
   builtInIcon,
   canSort,
+  chartNumber,
   checklistItems,
   classify,
   cleanLocale,
@@ -11534,6 +11734,8 @@ export {
   planScreenNames,
   presetById,
   propertyFx,
+  readColumnChart,
+  readPieChart,
   resolveLayout,
   rgba,
   roleCondition,

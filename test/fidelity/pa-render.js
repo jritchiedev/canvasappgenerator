@@ -435,6 +435,25 @@
       } else if (type === 'ModernAttachments') {
         st.border = st.border || '1px dashed #8a8886';
         textBox(str(get('DropZoneText', '')));
+      } else if (type === 'BarChart' || type === 'PieChart') {
+        // Draw the data roughly as Power Apps does: columns from the baseline, or pie slices.
+        const items = get('Items', []);
+        const rows = Array.isArray(items) ? items : [];
+        const vals = rows.map((r) => Number(r?.Value ?? 0));
+        const cols = get('ItemColorSet', []);
+        const colAt = (i) => css(Array.isArray(cols) && cols.length ? cols[i % cols.length] : { r: 0, g: 120, b: 212, a: 1 });
+        const W = size.Width, H = size.Height;
+        let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">`;
+        if (type === 'BarChart') {
+          const max = Math.max(1, ...vals), bw = (W - 40) / Math.max(1, vals.length);
+          vals.forEach((v, i) => { const h = (H - 30) * v / max; svg += `<rect x="${30 + i * bw + bw * 0.2}" y="${H - 20 - h}" width="${bw * 0.6}" height="${h}" fill="${colAt(0)}"/>`; });
+        } else {
+          const sum = vals.reduce((a, b) => a + b, 0) || 1, r = Math.min(W, H) / 2, c = [W / 2, H / 2];
+          let a0 = -Math.PI / 2;
+          vals.forEach((v, i) => { const a1 = a0 + 2 * Math.PI * v / sum; const big = a1 - a0 > Math.PI ? 1 : 0;
+            svg += `<path d="M${c[0]},${c[1]} L${c[0] + r * Math.cos(a0)},${c[1] + r * Math.sin(a0)} A${r},${r} 0 ${big} 1 ${c[0] + r * Math.cos(a1)},${c[1] + r * Math.sin(a1)} Z" fill="${colAt(i)}"/>`; a0 = a1; });
+        }
+        el.innerHTML = svg + '</svg>';
       } else if (type === 'HtmlViewer') {
         font();
         pad();

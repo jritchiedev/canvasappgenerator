@@ -96,3 +96,59 @@ export function buildPhase6MediaFixture() {
     componentSets: {},
   };
 }
+
+// Charts (Phase 6, part 3): a column chart with numbers over the bars, one read from its y axis,
+// a pie with a legend, and a chart whose values can't be read (it stays a drawing).
+export function buildPhase6ChartFixture() {
+  const bars = (prefix, x0, base, heights, labels, color, overNumbers) => heights.flatMap((h, i) => {
+    const x = x0 + i * 48;
+    const out = [
+      node(`${prefix}:b${i}`, 'RECTANGLE', 'Bar', x, base - h, 28, h, { fills: [solid(color)], cornerRadius: 4 }),
+      text(`${prefix}:l${i}`, 'Month', labels[i], x - 6, base + 6, 40, 16, '#6B7280', {}, { fontSize: 12, textAlignHorizontal: 'CENTER' }),
+    ];
+    if (overNumbers) out.push(text(`${prefix}:v${i}`, 'Value', String(overNumbers[i]), x - 6, base - h - 20, 40, 16, '#111827', {}, { fontSize: 12, textAlignHorizontal: 'CENTER' }));
+    return out;
+  });
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May'];
+  const kids = [
+    node('41:1', 'FRAME', 'Revenue chart', 20, 20, 300, 240, { fills: [solid('#FFFFFF')], cornerRadius: 12 }, [
+      text('41:2', 'Title', 'Revenue', 36, 32, 200, 24, '#111827', {}, { fontWeight: 600, fontSize: 16 }),
+      ...bars('41', 56, 220, [60, 90, 120, 75, 140], months, '#2563EB', [12, 18, 24, 15, 28]),
+    ]),
+    node('42:1', 'FRAME', 'Signups chart', 340, 20, 300, 240, { fills: [solid('#FFFFFF')], cornerRadius: 12 }, [
+      text('42:2', 'Title', 'Signups', 356, 32, 200, 24, '#111827', {}, { fontWeight: 600, fontSize: 16 }),
+      text('42:y0', 'Tick', '0', 344, 212, 24, 16, '#9CA3AF', {}, { fontSize: 11 }),
+      text('42:y1', 'Tick', '100', 344, 112, 24, 16, '#9CA3AF', {}, { fontSize: 11 }),
+      ...bars('42', 380, 220, [50, 100, 25, 75, 100], months, '#10B981'),
+    ]),
+    node('43:1', 'FRAME', 'Traffic sources chart', 20, 280, 340, 200, { fills: [solid('#FFFFFF')], cornerRadius: 12 }, [
+      text('43:2', 'Title', 'Traffic sources', 36, 292, 200, 24, '#111827', {}, { fontWeight: 600, fontSize: 16 }),
+      node('43:3', 'GROUP', 'Pie', 36, 330, 128, 128, {}, [
+        node('43:4', 'ELLIPSE', 'Direct', 36, 330, 128, 128, { fills: [solid('#2563EB')] }),
+        node('43:5', 'ELLIPSE', 'Search', 36, 330, 128, 128, { fills: [solid('#F59E0B')] }),
+        node('43:6', 'ELLIPSE', 'Social', 36, 330, 128, 128, { fills: [solid('#10B981')] }),
+      ]),
+      node('43:7', 'ELLIPSE', 'Swatch', 190, 350, 10, 10, { fills: [solid('#2563EB')] }),
+      text('43:8', 'Name', 'Direct', 208, 347, 80, 16, '#374151', {}, { fontSize: 12 }),
+      text('43:9', 'Share', '45%', 300, 347, 40, 16, '#111827', {}, { fontSize: 12 }),
+      node('43:10', 'ELLIPSE', 'Swatch', 190, 380, 10, 10, { fills: [solid('#F59E0B')] }),
+      text('43:11', 'Name', 'Search', 208, 377, 80, 16, '#374151', {}, { fontSize: 12 }),
+      text('43:12', 'Share', '35%', 300, 377, 40, 16, '#111827', {}, { fontSize: 12 }),
+      node('43:13', 'ELLIPSE', 'Swatch', 190, 410, 10, 10, { fills: [solid('#10B981')] }),
+      text('43:14', 'Name', 'Social', 208, 407, 80, 16, '#374151', {}, { fontSize: 12 }),
+      text('43:15', 'Share', '20%', 300, 407, 40, 16, '#111827', {}, { fontSize: 12 }),
+    ]),
+    // A line chart is a path: its values can't be read, so it stays a drawing.
+    node('44:1', 'FRAME', 'Visits chart', 380, 280, 260, 200, { fills: [solid('#FFFFFF')], cornerRadius: 12 }, [
+      text('44:2', 'Title', 'Visits', 396, 292, 200, 24, '#111827', {}, { fontWeight: 600, fontSize: 16 }),
+      node('44:3', 'VECTOR', 'Line', 396, 330, 220, 120, { strokes: [solid('#2563EB')], strokeWeight: 2 }),
+    ]),
+  ];
+  const frame = node('40:1', 'FRAME', 'Charts', 0, 0, 660, 500, { fills: [solid('#F3F4F6')], clipsContent: true }, kids);
+  return {
+    name: 'Phase 6 chart fixture',
+    document: { id: '0:0', type: 'DOCUMENT', children: [{ id: '0:1', type: 'CANVAS', name: 'Screens', children: [frame] }] },
+    components: {},
+    componentSets: {},
+  };
+}

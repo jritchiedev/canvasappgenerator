@@ -2,6 +2,7 @@
 // name/structure heuristics recognise buttons, inputs, toggles, icons and repeated lists.
 
 import type { IRNode } from './ir';
+import { readColumnChart, readPieChart } from './charts';
 import { builtInIcon } from './icons';
 
 export type Role =
@@ -41,7 +42,9 @@ export type Role =
   | 'microphone'
   | 'pdf'
   | 'map'
-  | 'address';
+  | 'address'
+  | 'columnchart'
+  | 'piechart';
 
 export interface ClassifyOptions {
   detectComponents: boolean;
@@ -195,6 +198,7 @@ const TAGS: Record<string, Role> = {
   attachments: 'attachments', attachment: 'attachments', fileupload: 'attachments',
   audio: 'audio', video: 'video', microphone: 'microphone', mic: 'microphone',
   pdf: 'pdf', pdfviewer: 'pdf', map: 'map', address: 'address', addressinput: 'address',
+  chart: 'columnchart', columnchart: 'columnchart', barchart: 'columnchart', piechart: 'piechart', pie: 'piechart', donut: 'piechart',
   container: 'container', group: 'container',
 };
 /** Controls that replace the whole layer, whatever is drawn inside it. */
@@ -212,6 +216,8 @@ export function forcedRole(n: IRNode): Role | null {
   // A plain box can stand in for a media control: "Map [map]" drawn as a rectangle.
   if (!isContainer(n)) return role === 'vector' || role === 'spinner' ? 'vector' : MEDIA_ROLES.has(role) ? role : null;
   if (role === 'label') return textDescendants(n).length === 1 ? 'label' : null;
+  // [chart] means whichever chart the drawing can be read as; nothing when it can't.
+  if (role === 'columnchart' || role === 'piechart') return readPieChart(n) ? 'piechart' : readColumnChart(n) ? 'columnchart' : null;
   return role;
 }
 
@@ -292,6 +298,11 @@ function namedSimple(n: IRNode, texts: IRNode[]): Role | null {
 /** Media and capture controls: named for what they do, sized like the control, with at most a
  *  caption or placeholder inside (a "Video card" with a title and description stays a card). */
 function namedMedia(n: IRNode, texts: IRNode[]): Role | null {
+  // Charts first: a chart often sits in a card ("Revenue chart card") with its title.
+  if (matches(n, /\b(chart|graph)s?\b/i)) {
+    if (readPieChart(n)) return 'piechart';
+    if (readColumnChart(n)) return 'columnchart';
+  }
   // A card, list row or thumbnail about a video (or a map, a camera...) is not the control itself.
   if (/\b(card|tile|thumb(nail)?|list|item|row|cell|icon|tab|nav|menu)s?\b/i.test(n.name)) return null;
   const big = n.width >= 120 && n.height >= 80;
