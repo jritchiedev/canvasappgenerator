@@ -96,6 +96,17 @@ export function applyAccessibility(controls: Control[], nodeOf: Map<string, IRNo
     } else if (isType(c, 'Classic/CheckBox')) {
       if (p.Text === '""') p.Text = fxStr(labelFor(n, 'text') || 'Check box');
       p.TabIndex = '0';
+    } else if (isType(c, 'ListBox') || isType(c, 'RichTextEditor')) {
+      // Studio's app checker flags both without a label.
+      p.AccessibleLabel = fxStr(labelFor(n) || (isType(c, 'ListBox') ? 'List' : 'Text editor'));
+      p.TabIndex ??= '0';
+    } else if (isType(c, 'Classic/Icon')) {
+      const words = labelFor(n);
+      if (clickable) {
+        p.AccessibleLabel = fxStr(words || 'Icon button');
+        p.TabIndex = '0';
+        focusRing(p);
+      } else p.AccessibleLabel = '""'; // decorative
     } else if (isType(c, 'Gallery')) {
       const ref = parseDataName(n?.name);
       p.AccessibleLabel = fxStr(labelFor(n) || (ref ? humanize(ref.source) : '') || 'List');

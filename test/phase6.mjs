@@ -134,7 +134,7 @@ test('web link: classic text button, modern link', () => {
   assert.equal(b.props.OnSelect, 'Launch("https://example.com/privacy")');
   const m = one(modern, '9:1');
   assert.equal(m.control, 'ModernLink@1.0.1');
-  assert.equal(m.props.Url, '"https://example.com/privacy"');
+  assert.equal(m.props.URL, '"https://example.com/privacy"');
 });
 
 test('whole app file validates', () => {

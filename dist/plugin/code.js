@@ -887,8 +887,9 @@
     const p = c.props;
     const url = (_b = (_a = p.OnSelect) == null ? void 0 : _a.match(/^Launch\(("(?:[^"]|"")*")\)$/)) == null ? void 0 : _b[1];
     if (!url || p.Underline !== "true" || !/^RGBA\(\d+,\s*\d+,\s*\d+,\s*0\)$/.test((_c = p.Fill) != null ? _c : "")) return null;
-    const out = keep(p, [...PLACE, ...TEXT, "Text", "Align", "VerticalAlign", "Italic", "Tooltip"]);
-    out.Url = url;
+    const out = keep(p, [...PLACE, ...TEXT, "Text", "Align", "VerticalAlign", "Italic"]);
+    out.URL = url;
+    for (const side of ["PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight"]) out[side] = "0";
     out.Underline = "true";
     return __spreadProps(__spreadValues({}, c), { control: MODERN.link, props: out });
   }
@@ -1743,7 +1744,7 @@
   }
   function applyAccessibility(controls, nodeOf) {
     const visit = (c, inGallery) => {
-      var _a;
+      var _a, _b;
       const n = nodeOf.get(c.name);
       const p = c.props;
       const clickable = p.OnSelect != null;
@@ -1767,6 +1768,16 @@
       } else if (isType(c, "Classic/CheckBox")) {
         if (p.Text === '""') p.Text = fxStr(labelFor(n, "text") || "Check box");
         p.TabIndex = "0";
+      } else if (isType(c, "ListBox") || isType(c, "RichTextEditor")) {
+        p.AccessibleLabel = fxStr(labelFor(n) || (isType(c, "ListBox") ? "List" : "Text editor"));
+        (_b = p.TabIndex) != null ? _b : p.TabIndex = "0";
+      } else if (isType(c, "Classic/Icon")) {
+        const words2 = labelFor(n);
+        if (clickable) {
+          p.AccessibleLabel = fxStr(words2 || "Icon button");
+          p.TabIndex = "0";
+          focusRing(p);
+        } else p.AccessibleLabel = '""';
       } else if (isType(c, "Gallery")) {
         const ref = parseDataName(n == null ? void 0 : n.name);
         p.AccessibleLabel = fxStr(labelFor(n) || (ref ? humanize(ref.source) : "") || "List");

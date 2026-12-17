@@ -48,8 +48,11 @@ function link(c: Control): Control | null {
   const p = c.props;
   const url = p.OnSelect?.match(/^Launch\(("(?:[^"]|"")*")\)$/)?.[1];
   if (!url || p.Underline !== 'true' || !/^RGBA\(\d+,\s*\d+,\s*\d+,\s*0\)$/.test(p.Fill ?? '')) return null;
-  const out = keep(p, [...PLACE, ...TEXT, 'Text', 'Align', 'VerticalAlign', 'Italic', 'Tooltip']);
-  out.Url = url;
+  // Studio (ModernLink@1.0.1) knows URL, not the Url the docs show, and has no Tooltip.
+  const out = keep(p, [...PLACE, ...TEXT, 'Text', 'Align', 'VerticalAlign', 'Italic']);
+  out.URL = url;
+  // The design's text box has no inner space; the Fluent link pads by 5 and would clip the text.
+  for (const side of ['PaddingTop', 'PaddingBottom', 'PaddingLeft', 'PaddingRight']) out[side] = '0';
   out.Underline = 'true';
   return { ...c, control: MODERN.link, props: out };
 }
