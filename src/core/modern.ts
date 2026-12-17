@@ -20,6 +20,7 @@ export const MODERN = {
   progress: 'ModernProgressBar@1.0.0',
   spinner: 'ModernSpinner@1.1.0',
   link: 'ModernLink@1.0.1',
+  attachments: 'ModernAttachments@1.5.0',
 };
 
 const PLACE = ['X', 'Y', 'Width', 'Height', 'Visible', 'DisplayMode', 'AccessibleLabel', 'AlignInContainer', 'FillPortions', 'LayoutMinWidth', 'LayoutMinHeight', 'LayoutMaxWidth', 'LayoutMaxHeight'];
@@ -187,6 +188,16 @@ function progress(c: Control): Control | null {
   return { ...c, control: MODERN.progress, variant: undefined, props: out, children: [], hint: undefined };
 }
 
+/** The design's upload box becomes the Fluent attachments control (no classic one outside forms). */
+function attachments(c: Control): Control {
+  const out = keep(c.props, [...PLACE, 'Fill', 'BorderColor', 'BorderThickness', 'RadiusTopLeft', 'RadiusTopRight', 'RadiusBottomLeft', 'RadiusBottomRight']);
+  // Studio checked: Font, DropZoneText, NoAttachmentsText and MaxAttachments exist; Text, Color and Size don't.
+  if (c.hintText) out.DropZoneText = `"${c.hintText.replace(/\s+/g, " ").replace(/"/g, `""`)}"`;
+  out.AccessibleLabel ??= '"Attachments"';
+  out.Items = 'Table()';
+  return { ...c, control: MODERN.attachments, variant: undefined, props: out, children: [], hint: undefined, hintText: undefined };
+}
+
 function spinner(c: Control): Control {
   const out = keep(c.props, PLACE);
   out.Label = '""';
@@ -236,7 +247,7 @@ export function modernize(controls: Control[]): Control[] {
   for (let i = 0; i < controls.length; i++) {
     const c = controls[i];
     if (c.children.length) modernize(c.children);
-    const f = c.hint === 'progress' ? progress : c.hint === 'spinner' ? spinner : BY_TYPE[c.control.split('@')[0]];
+    const f = c.hint === 'progress' ? progress : c.hint === 'spinner' ? spinner : c.hint === 'attachments' ? attachments : BY_TYPE[c.control.split('@')[0]];
     const m = f?.(c);
     if (m) controls[i] = fluentText(m);
   }

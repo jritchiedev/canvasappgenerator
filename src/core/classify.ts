@@ -29,7 +29,19 @@ export type Role =
   | 'spinner'
   | 'listbox'
   | 'richeditor'
-  | 'number';
+  | 'number'
+  // media and capture controls (Phase 6, part 2)
+  | 'camera'
+  | 'barcode'
+  | 'pen'
+  | 'addpicture'
+  | 'attachments'
+  | 'audio'
+  | 'video'
+  | 'microphone'
+  | 'pdf'
+  | 'map'
+  | 'address';
 
 export interface ClassifyOptions {
   detectComponents: boolean;
@@ -178,8 +190,15 @@ const TAGS: Record<string, Role> = {
   spinner: 'spinner', loader: 'spinner', listbox: 'listbox', list: 'listbox',
   richtext: 'richeditor', richtexteditor: 'richeditor', editor: 'richeditor',
   number: 'number', numberinput: 'number', numeric: 'number',
+  camera: 'camera', barcode: 'barcode', barcodereader: 'barcode', scanner: 'barcode', qr: 'barcode',
+  pen: 'pen', peninput: 'pen', signature: 'pen', addpicture: 'addpicture', addmedia: 'addpicture', photoupload: 'addpicture',
+  attachments: 'attachments', attachment: 'attachments', fileupload: 'attachments',
+  audio: 'audio', video: 'video', microphone: 'microphone', mic: 'microphone',
+  pdf: 'pdf', pdfviewer: 'pdf', map: 'map', address: 'address', addressinput: 'address',
   container: 'container', group: 'container',
 };
+/** Controls that replace the whole layer, whatever is drawn inside it. */
+export const MEDIA_ROLES = new Set<Role>(['camera', 'barcode', 'pen', 'addpicture', 'attachments', 'audio', 'video', 'microphone', 'pdf', 'map', 'address']);
 export const TAG_RE = /\s*\[\s*([a-z ]+?)\s*\]\s*/i;
 
 export function forcedRole(n: IRNode): Role | null {
@@ -190,7 +209,8 @@ export function forcedRole(n: IRNode): Role | null {
   // "[icon]" asks for the built-in icon named by the layer, and a picture when no icon has that name.
   if (role === 'icon') return iconName(n) ? 'icon' : 'vector';
   if (n.type === 'TEXT') return role === 'button' || role === 'vector' ? role : null; // text can be a link-button or a picture
-  if (!isContainer(n)) return role === 'vector' || role === 'spinner' ? 'vector' : null;
+  // A plain box can stand in for a media control: "Map [map]" drawn as a rectangle.
+  if (!isContainer(n)) return role === 'vector' || role === 'spinner' ? 'vector' : MEDIA_ROLES.has(role) ? role : null;
   if (role === 'label') return textDescendants(n).length === 1 ? 'label' : null;
   return role;
 }
@@ -254,6 +274,10 @@ export function clockSeconds(s: string): number | null {
 /** Roles for the less common controls, read from layer names: timers, progress bars, spinners, list
  *  boxes, rich text editors and number fields. Shapes alone are too ambiguous for these. */
 function namedControl(n: IRNode, texts: IRNode[]): Role | null {
+  return namedSimple(n, texts) ?? namedMedia(n, texts);
+}
+
+function namedSimple(n: IRNode, texts: IRNode[]): Role | null {
   const kids = n.children.filter((c) => c.visible);
   const wide = n.width >= n.height * 3;
   if (matches(n, /\b(timer|countdown|stopwatch)\b/i) && texts.length >= 1 && texts.length <= 2 && n.height <= 120 && texts.some((t) => clockSeconds(t.text!.characters) != null)) return 'timer';
@@ -262,6 +286,27 @@ function namedControl(n: IRNode, texts: IRNode[]): Role | null {
   if (matches(n, /list ?box|listbox|select ?list|multi ?select ?list/i) && texts.length >= 2 && n.height > 48) return 'listbox';
   if (matches(n, /rich ?text ?(editor|field|box|input|area)|wysiwyg|text ?editor/i) && n.height >= 60) return 'richeditor';
   if (matches(n, /number ?(input|field|box|picker)|numeric ?(input|field)|quantity|\bqty\b|stepper|spin ?button|counter ?input/i) && n.height <= 72 && texts.length <= 3 && backgroundOf(n) != null) return 'number';
+  return null;
+}
+
+/** Media and capture controls: named for what they do, sized like the control, with at most a
+ *  caption or placeholder inside (a "Video card" with a title and description stays a card). */
+function namedMedia(n: IRNode, texts: IRNode[]): Role | null {
+  // A card, list row or thumbnail about a video (or a map, a camera...) is not the control itself.
+  if (/\b(card|tile|thumb(nail)?|list|item|row|cell|icon|tab|nav|menu)s?\b/i.test(n.name)) return null;
+  const big = n.width >= 120 && n.height >= 80;
+  const few = texts.length <= 2;
+  if (matches(n, /\b(camera|webcam|viewfinder)\b(?! ?(button|btn))/i) && big && few) return 'camera';
+  if (matches(n, /signature|sign here|pen ?input|drawing ?(pad|area|canvas|board)|sketch ?(pad|area)|ink ?(pad|area)/i) && big && few) return 'pen';
+  if (matches(n, /(pdf|document) ?(viewer|preview|reader)/i) && big && few) return 'pdf';
+  if (matches(n, /\b(map|map ?view|location ?map)\b/i) && !/\bmap ?(pin|marker)\b/i.test(n.name) && big && few) return 'map';
+  if (matches(n, /\bvideo ?(player|preview)?\b|youtube|vimeo|media ?player/i) && !/\b(button|btn|call)\b/i.test(n.name) && big && few) return 'video';
+  if (matches(n, /\baudio ?(player|clip)?\b|podcast ?player|music ?player|sound ?clip/i) && !/\b(button|btn)\b/i.test(n.name) && n.width >= 120 && n.height <= 120 && few) return 'audio';
+  if (matches(n, /(add|upload|choose|select|change) ?(a )?(picture|photo|image)|(picture|photo|image) ?(upload|picker)|add ?media/i) && n.width >= 48 && n.height >= 48 && few) return 'addpicture';
+  if (matches(n, /attachments?\b|file ?(upload|drop|picker)|upload ?files?|drop ?(zone|files?)|drag (and|&|n) ?drop/i) && n.width >= 120 && n.height >= 40 && texts.length <= 3) return 'attachments';
+  if (matches(n, /bar ?code|qr ?(code)? ?(scan|reader)|scan ?(a )?(bar ?code|qr|code)/i) && n.height <= 72 && few) return 'barcode';
+  if (matches(n, /microphone|\bmic\b|record ?(audio|voice|sound)|voice ?(recorder|note|memo)/i) && n.height <= 120 && few) return 'microphone';
+  if (matches(n, /address ?(input|field|search|lookup|autocomplete|finder)/i) && n.height <= 72 && few) return 'address';
   return null;
 }
 

@@ -293,11 +293,17 @@ Turn it off with `--no-accessibility` (option `accessibility: false`).
 | Number / Quantity field / Stepper | `Classic/TextInput` in number format; `ModernNumberInput` in modern mode |
 | Text with an "Open URL" click | Transparent text button running `Launch(url)`; `ModernLink` in modern mode |
 | Icon from a kit (Icon / Search, ic_search_24px, icons/arrow-left), only with "Use Power Apps icons" | `Classic/Icon` with the matching built-in icon and its colour; otherwise exported as SVG |
+| Camera / Webcam, Signature pad / Drawing pad, PDF viewer, Map, Video player, Audio player (a box with at most a caption) | `Camera`, `PenInput`, `PDFViewer`, `Map`, `Video`, `Audio` filling the box, with its fill and border |
+| Scan barcode / QR scanner button | `BarcodeReader` with the button's words, font and corner radius |
+| Record voice / Microphone button | `Microphone` in the button's colours |
+| Add photo / Upload picture | Studio's Add picture: an `Image` showing the picked picture under a see-through `AddMedia` with the design's words, inside the design's box |
+| Attachments / File upload / Drop zone | The drawing in classic (the classic attachments control only works inside forms); `ModernAttachments` in modern mode |
+| Address search / Address input | `AddressInput` with the placeholder as hint text |
 | Drop shadow | `DropShadow.Light/Regular/Bold` (closest preset) |
 
 Detection weighs layer names, component and variant names, the layer's shape and contents, and prototype clicks. Naming layers clearly in Figma (for example "Button/Primary", "Email input", "Nav item") gives the best results.
 
-**Force a control with a tag.** Put the control in square brackets anywhere in the layer name and the converter uses it, whatever the layer looks like: `Sign in [button]`, `Status [label]`, `Email [input]`, `Country [dropdown]`, `Agree [checkbox]`, `Dark mode [toggle]`, `Meal [radio]`, `Volume [slider]`, `Score [rating]`, `Due [datepicker]`, `Search [icon]` (built-in icon when the name matches one), `Session [timer]`, `Upload [progress]`, `Busy [spinner]`, `Fruit [listbox]`, `Notes [richtext]`, `Qty [number]`, `Logo [image]` (exported as a picture), `Card [container]` (no guessing inside it). The tag is left out of control names and screen reader labels.
+**Force a control with a tag.** Put the control in square brackets anywhere in the layer name and the converter uses it, whatever the layer looks like: `Sign in [button]`, `Status [label]`, `Email [input]`, `Country [dropdown]`, `Agree [checkbox]`, `Dark mode [toggle]`, `Meal [radio]`, `Volume [slider]`, `Score [rating]`, `Due [datepicker]`, `Search [icon]` (built-in icon when the name matches one), `Session [timer]`, `Upload [progress]`, `Busy [spinner]`, `Fruit [listbox]`, `Notes [richtext]`, `Qty [number]`, `Preview [camera]`, `Scan [barcode]`, `Sign [signature]`, `Photo [addpicture]`, `Files [attachments]`, `Clip [audio]`, `Intro [video]`, `Record [mic]`, `Contract [pdf]`, `Stores [map]`, `Where [address]` (these work on a plain rectangle too), `Logo [image]` (exported as a picture), `Card [container]` (no guessing inside it). The tag is left out of control names and screen reader labels.
 
 ## Known limits
 
@@ -311,6 +317,7 @@ Detection weighs layer names, component and variant names, the layer's shape and
 - In a fixed app, a screen taller than the app's size is cut off at the bottom. Choose a taller size or a responsive layout.
 - Named formulas are fixed values: to switch Light/Dark at runtime, change `ThemeMode = "Light";` to read a variable, for example `ThemeMode = Coalesce(gblThemeMode, "Light");`.
 - Prototype overlays, swaps and scroll-to actions are not converted (they are listed as warnings).
+- Map and address input need the geospatial features turned on for the environment in the Power Platform admin center; until then Studio shows a notice in their place. Barcode reader, address input, map and PDF viewer have no accessible label property in Studio.
 - Galleries are filled with static rows from the design. Point `Items` at your data source and the `ThisItem.*` fields at its columns.
 
 ## Development

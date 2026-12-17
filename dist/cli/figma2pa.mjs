@@ -613,9 +613,33 @@ var TAGS = {
   number: "number",
   numberinput: "number",
   numeric: "number",
+  camera: "camera",
+  barcode: "barcode",
+  barcodereader: "barcode",
+  scanner: "barcode",
+  qr: "barcode",
+  pen: "pen",
+  peninput: "pen",
+  signature: "pen",
+  addpicture: "addpicture",
+  addmedia: "addpicture",
+  photoupload: "addpicture",
+  attachments: "attachments",
+  attachment: "attachments",
+  fileupload: "attachments",
+  audio: "audio",
+  video: "video",
+  microphone: "microphone",
+  mic: "microphone",
+  pdf: "pdf",
+  pdfviewer: "pdf",
+  map: "map",
+  address: "address",
+  addressinput: "address",
   container: "container",
   group: "container"
 };
+var MEDIA_ROLES = /* @__PURE__ */ new Set(["camera", "barcode", "pen", "addpicture", "attachments", "audio", "video", "microphone", "pdf", "map", "address"]);
 var TAG_RE = /\s*\[\s*([a-z ]+?)\s*\]\s*/i;
 function forcedRole(n) {
   const m = TAG_RE.exec(n.name);
@@ -624,7 +648,7 @@ function forcedRole(n) {
   if (!role) return null;
   if (role === "icon") return iconName(n) ? "icon" : "vector";
   if (n.type === "TEXT") return role === "button" || role === "vector" ? role : null;
-  if (!isContainer(n)) return role === "vector" || role === "spinner" ? "vector" : null;
+  if (!isContainer(n)) return role === "vector" || role === "spinner" ? "vector" : MEDIA_ROLES.has(role) ? role : null;
   if (role === "label") return textDescendants(n).length === 1 ? "label" : null;
   return role;
 }
@@ -668,6 +692,9 @@ function clockSeconds(s) {
   return (Number(m[1] ?? 0) * 60 + Number(m[2])) * 60 + Number(m[3]);
 }
 function namedControl(n, texts) {
+  return namedSimple(n, texts) ?? namedMedia(n, texts);
+}
+function namedSimple(n, texts) {
   const kids = n.children.filter((c) => c.visible);
   const wide = n.width >= n.height * 3;
   if (matches(n, /\b(timer|countdown|stopwatch)\b/i) && texts.length >= 1 && texts.length <= 2 && n.height <= 120 && texts.some((t) => clockSeconds(t.text.characters) != null)) return "timer";
@@ -676,6 +703,23 @@ function namedControl(n, texts) {
   if (matches(n, /list ?box|listbox|select ?list|multi ?select ?list/i) && texts.length >= 2 && n.height > 48) return "listbox";
   if (matches(n, /rich ?text ?(editor|field|box|input|area)|wysiwyg|text ?editor/i) && n.height >= 60) return "richeditor";
   if (matches(n, /number ?(input|field|box|picker)|numeric ?(input|field)|quantity|\bqty\b|stepper|spin ?button|counter ?input/i) && n.height <= 72 && texts.length <= 3 && backgroundOf(n) != null) return "number";
+  return null;
+}
+function namedMedia(n, texts) {
+  if (/\b(card|tile|thumb(nail)?|list|item|row|cell|icon|tab|nav|menu)s?\b/i.test(n.name)) return null;
+  const big = n.width >= 120 && n.height >= 80;
+  const few = texts.length <= 2;
+  if (matches(n, /\b(camera|webcam|viewfinder)\b(?! ?(button|btn))/i) && big && few) return "camera";
+  if (matches(n, /signature|sign here|pen ?input|drawing ?(pad|area|canvas|board)|sketch ?(pad|area)|ink ?(pad|area)/i) && big && few) return "pen";
+  if (matches(n, /(pdf|document) ?(viewer|preview|reader)/i) && big && few) return "pdf";
+  if (matches(n, /\b(map|map ?view|location ?map)\b/i) && !/\bmap ?(pin|marker)\b/i.test(n.name) && big && few) return "map";
+  if (matches(n, /\bvideo ?(player|preview)?\b|youtube|vimeo|media ?player/i) && !/\b(button|btn|call)\b/i.test(n.name) && big && few) return "video";
+  if (matches(n, /\baudio ?(player|clip)?\b|podcast ?player|music ?player|sound ?clip/i) && !/\b(button|btn)\b/i.test(n.name) && n.width >= 120 && n.height <= 120 && few) return "audio";
+  if (matches(n, /(add|upload|choose|select|change) ?(a )?(picture|photo|image)|(picture|photo|image) ?(upload|picker)|add ?media/i) && n.width >= 48 && n.height >= 48 && few) return "addpicture";
+  if (matches(n, /attachments?\b|file ?(upload|drop|picker)|upload ?files?|drop ?(zone|files?)|drag (and|&|n) ?drop/i) && n.width >= 120 && n.height >= 40 && texts.length <= 3) return "attachments";
+  if (matches(n, /bar ?code|qr ?(code)? ?(scan|reader)|scan ?(a )?(bar ?code|qr|code)/i) && n.height <= 72 && few) return "barcode";
+  if (matches(n, /microphone|\bmic\b|record ?(audio|voice|sound)|voice ?(recorder|note|memo)/i) && n.height <= 120 && few) return "microphone";
+  if (matches(n, /address ?(input|field|search|lookup|autocomplete|finder)/i) && n.height <= 72 && few) return "address";
   return null;
 }
 function classify(n, o) {
@@ -772,7 +816,7 @@ function planAssets(root, o) {
       return;
     }
     for (const p of n.fills) if (p.kind === "image") refs.add(p.ref);
-    if (["combobox", "radio", "slider", "rating", "icon", "timer", "progress", "listbox", "richeditor"].includes(role)) return;
+    if (["combobox", "radio", "slider", "rating", "icon", "timer", "progress", "listbox", "richeditor", "camera", "barcode", "pen", "addpicture", "audio", "video", "microphone", "pdf", "map", "address"].includes(role)) return;
     n.children.forEach((c) => walk2(c, false));
   };
   walk2(root, true);
@@ -823,7 +867,8 @@ var MODERN = {
   number: "ModernNumberInput@1.1.3",
   progress: "ModernProgressBar@1.0.0",
   spinner: "ModernSpinner@1.1.0",
-  link: "ModernLink@1.0.1"
+  link: "ModernLink@1.0.1",
+  attachments: "ModernAttachments@1.5.0"
 };
 var PLACE = ["X", "Y", "Width", "Height", "Visible", "DisplayMode", "AccessibleLabel", "AlignInContainer", "FillPortions", "LayoutMinWidth", "LayoutMinHeight", "LayoutMaxWidth", "LayoutMaxHeight"];
 var TEXT = ["Font", "FontWeight", "Size", "Color"];
@@ -961,6 +1006,13 @@ function progress(c) {
   out.AccessibleLabel = '"Progress"';
   return { ...c, control: MODERN.progress, variant: void 0, props: out, children: [], hint: void 0 };
 }
+function attachments(c) {
+  const out = keep(c.props, [...PLACE, "Fill", "BorderColor", "BorderThickness", "RadiusTopLeft", "RadiusTopRight", "RadiusBottomLeft", "RadiusBottomRight"]);
+  if (c.hintText) out.DropZoneText = `"${c.hintText.replace(/\s+/g, " ").replace(/"/g, `""`)}"`;
+  out.AccessibleLabel ??= '"Attachments"';
+  out.Items = "Table()";
+  return { ...c, control: MODERN.attachments, variant: void 0, props: out, children: [], hint: void 0, hintText: void 0 };
+}
 function spinner(c) {
   const out = keep(c.props, PLACE);
   out.Label = '""';
@@ -998,7 +1050,7 @@ function modernize(controls) {
   for (let i = 0; i < controls.length; i++) {
     const c = controls[i];
     if (c.children.length) modernize(c.children);
-    const f = c.hint === "progress" ? progress : c.hint === "spinner" ? spinner : BY_TYPE[c.control.split("@")[0]];
+    const f = c.hint === "progress" ? progress : c.hint === "spinner" ? spinner : c.hint === "attachments" ? attachments : BY_TYPE[c.control.split("@")[0]];
     const m = f?.(c);
     if (m) controls[i] = fluentText(m);
   }
@@ -1973,6 +2025,9 @@ function applyAccessibility(controls, nodeOf) {
     } else if (isType(c, "ListBox") || isType(c, "RichTextEditor")) {
       p.AccessibleLabel = fxStr3(labelFor(n) || (isType(c, "ListBox") ? "List" : "Text editor"));
       p.TabIndex ??= "0";
+    } else if (["Camera", "PenInput", "Audio", "Video", "Microphone"].some((t) => isType(c, t))) {
+      const fallback = { Camera: "Camera", PenInput: "Signature", Audio: "Audio", Video: "Video", Microphone: "Microphone" }[c.control.split("@")[0]];
+      p.AccessibleLabel = fxStr3(labelFor(n) || fallback);
     } else if (isType(c, "Classic/Icon")) {
       const words2 = labelFor(n);
       if (clickable) {
@@ -2120,7 +2175,17 @@ var CONTROL = {
   icon: "Classic/Icon@2.5.0",
   timer: "Timer@2.1.1",
   listbox: "ListBox@2.2.0",
-  richeditor: "RichTextEditor@2.7.1"
+  richeditor: "RichTextEditor@2.7.1",
+  camera: "Camera@2.4.0",
+  barcode: "BarcodeReader@1.0.25",
+  pen: "PenInput@2.3.0",
+  addmedia: "AddMedia@2.2.1",
+  audio: "Audio@2.3.1",
+  video: "Video@2.4.2",
+  microphone: "Microphone@2.2.0",
+  pdf: "PDFViewer@2.5.0",
+  map: "Map@1.8.27",
+  address: "AddressInput@1.3.21"
 };
 var CANVAS_COMPONENT = "CanvasComponent";
 var allNodes = (n) => n.children.flatMap((c) => [c, ...allNodes(c)]);
@@ -3381,6 +3446,27 @@ ${propertyFx(link2, `First(${listIdent(link2)})`, ref.field, prop)}`;
         this.count("number");
         return c;
       }
+      case "camera":
+      case "pen":
+      case "audio":
+      case "video":
+      case "microphone":
+      case "pdf":
+      case "map":
+        return this.mediaControl(role, n, place, eff);
+      case "barcode":
+        return this.barcode(n, place, eff);
+      case "address":
+        return this.addressInput(n, place, eff);
+      case "addpicture":
+        return this.addPicture(n, place, eff);
+      case "attachments": {
+        this.count("attachments");
+        const c = n.children.length ? this.container(n, place, eff, bind) : this.shape(n, place, eff, bind);
+        c.hint = "attachments";
+        c.hintText = textDescendants(n).map((t) => t.text.characters.trim()).filter(Boolean)[0];
+        return c;
+      }
       default:
         return this.container(n, place, eff, bind);
     }
@@ -4143,6 +4229,116 @@ ${propertyFx(link2, `First(${listIdent(link2)})`, ref.field, prop)}`;
     const first = texts[0];
     p.ItemPaddingLeft = num2(Math.max(0, this.offsetIn(n, first).x));
     return { name: this.makeName("lst", n, "ListBox"), control: CONTROL.listbox, props: p, children: [] };
+  }
+  // ----- media and capture controls (Phase 6, part 2) -----
+  // Property lists checked against Studio by pasting each control: these controls take fewer
+  // properties than the classic ones (no corner radii on most, no AccessibleLabel on PDF and map).
+  /** Box-shaped media controls that fill the layer: camera, pen input, audio, video, microphone,
+   *  PDF viewer and map. Their content (a stream, a recording, a document) comes at run time. */
+  mediaControl(role, n, place, op) {
+    this.count(role);
+    const p = {};
+    this.place(p, n, place);
+    this.border(p, n, op);
+    const bg = this.solidFill(n, op);
+    if (role === "pen" || role === "video" || role === "microphone" || role === "audio" || role === "pdf") {
+      if (bg) p.Fill = bg;
+    }
+    if (role === "pen") {
+      const t = textDescendants(n)[0];
+      p.Color = t ? rgba(t.text.style.color, op) : "RGBA(0, 0, 0, 1)";
+      p.Mode = "PenMode.Draw";
+    }
+    if (role === "microphone") {
+      const t = textDescendants(n)[0];
+      if (t) p.Color = rgba(t.text.style.color, op);
+      if (bg) p.HoverFill = p.PressedFill = "ColorFade(Self.Fill, -10%)";
+    }
+    if (role === "map") {
+      const r = Math.max(...n.radii);
+      if (r > 0) p.BorderRadius = num2(Math.min(r, Math.min(n.width, n.height) / 2));
+    }
+    const prefix = { camera: "cam", pen: "pen", audio: "aud", video: "vid", microphone: "mic", pdf: "pdf", map: "map" }[role];
+    const kind = { camera: "Camera", pen: "PenInput", audio: "Audio", video: "Video", microphone: "Microphone", pdf: "PdfViewer", map: "Map" }[role];
+    return { name: this.makeName(prefix, n, kind), control: CONTROL[role], props: p, children: [] };
+  }
+  /** A button that opens the device's barcode scanner, with the design's text. */
+  barcode(n, place, op) {
+    this.count("barcode");
+    const p = {};
+    this.place(p, n, place);
+    const t = textDescendants(n)[0];
+    p.Text = fxString2(t?.text.characters.trim() || "Scan");
+    if (t) {
+      const tp = {};
+      this.textProps(tp, t.text.style, op, t);
+      p.Font = tp.Font;
+      p.FontWeight = tp.FontWeight;
+      p.FontSize = num2(t.text.style.fontSize);
+    }
+    const r = Math.max(0, ...n.radii);
+    p.BorderRadius = num2(Math.min(r, n.height / 2));
+    return { name: this.makeName("scn", n, "BarcodeReader"), control: CONTROL.barcode, props: p, children: [] };
+  }
+  /** An address search box (needs the geospatial features turned on for the environment). */
+  addressInput(n, place, op) {
+    this.count("address");
+    const p = {};
+    this.place(p, n, place);
+    const t = textDescendants(n)[0];
+    if (t) {
+      p.HintText = fxString2(t.text.characters.trim());
+      const tp = {};
+      this.textProps(tp, t.text.style, op, t);
+      p.Font = tp.Font;
+      p.FontWeight = tp.FontWeight;
+      p.FontSize = num2(t.text.style.fontSize);
+      p.PaddingLeft = num2(Math.max(0, this.offsetIn(n, t).x));
+    }
+    const s = n.strokes.find((x2) => x2.kind === "solid");
+    if (s && n.strokeWeight > 0) {
+      p.BorderColor = rgba(s.color, op);
+      p.BorderThickness = num2(n.strokeWeight);
+    }
+    const r = Math.max(0, ...n.radii);
+    if (r > 0) p.BorderRadius = num2(Math.min(r, n.height / 2));
+    return { name: this.makeName("adr", n, "Address"), control: CONTROL.address, props: p, children: [] };
+  }
+  /** Studio's Add picture: a picture that shows what was picked, under a see-through Add picture
+   *  button with the design's words. The frame keeps the design's box. */
+  addPicture(n, place, op) {
+    this.count("addpicture");
+    const w = this.wrap(n, place, []);
+    const bg = this.solidFill(n, op);
+    if (bg) w.props.Fill = bg;
+    this.border(w.props, n, op);
+    this.radius(w.props, n);
+    const btnName = this.makeName("add", n, "AddPicture");
+    const imgName = this.makeName("img", n, "Picture");
+    w.children.push({
+      name: imgName,
+      control: CONTROL.image,
+      props: { X: "0", Y: "0", Width: "Parent.Width", Height: "Parent.Height", Image: `${btnName}.Media`, ImagePosition: "ImagePosition.Fill", AccessibleLabel: '""', BorderThickness: "0" },
+      children: []
+    });
+    const t = textDescendants(n)[0];
+    const bp = { X: "0", Y: "0", Width: "Parent.Width", Height: "Parent.Height" };
+    bp.Text = fxString2(t?.text.characters.trim() || "Add a picture");
+    bp.ChangePictureText = '""';
+    if (t) this.textProps(bp, t.text.style, op, t);
+    delete bp.Italic;
+    delete bp.Underline;
+    delete bp.Strikethrough;
+    bp.Fill = "RGBA(0, 0, 0, 0)";
+    bp.HoverFill = "RGBA(0, 0, 0, 0.04)";
+    bp.PressedFill = "RGBA(0, 0, 0, 0.08)";
+    bp.BorderThickness = "0";
+    bp.BorderStyle = "BorderStyle.None";
+    bp.Align = "Align.Center";
+    bp.VerticalAlign = "VerticalAlign.Middle";
+    bp.AccessibleLabel = fxString2(t?.text.characters.trim() || "Add a picture");
+    w.children.push({ name: btnName, control: CONTROL.addmedia, props: bp, children: [] });
+    return w;
   }
   /** A formatted text editor, starting with the text the design shows. */
   richEditor(n, place, op) {

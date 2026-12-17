@@ -100,6 +100,9 @@ export function applyAccessibility(controls: Control[], nodeOf: Map<string, IRNo
       // Studio's app checker flags both without a label.
       p.AccessibleLabel = fxStr(labelFor(n) || (isType(c, 'ListBox') ? 'List' : 'Text editor'));
       p.TabIndex ??= '0';
+    } else if (['Camera', 'PenInput', 'Audio', 'Video', 'Microphone'].some((t) => isType(c, t))) {
+      const fallback = { Camera: 'Camera', PenInput: 'Signature', Audio: 'Audio', Video: 'Video', Microphone: 'Microphone' }[c.control.split('@')[0]]!;
+      p.AccessibleLabel = fxStr(labelFor(n) || fallback);
     } else if (isType(c, 'Classic/Icon')) {
       const words = labelFor(n);
       if (clickable) {
