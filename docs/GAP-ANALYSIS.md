@@ -194,7 +194,7 @@ Done: tests on every pull request, app details (description, tile colour, langua
 
 ### Phase 1: Data step, read (L)
 
-Status: SharePoint lists done (link `{Source}` names to lists and column types in the web app, plugin and `--sharepoint`; galleries read the list with delegable search, typed columns and an empty message). The app file does not carry the connection: a list written into `DataSources.json` imports as "Not connected" even with a real connection id, so the maker adds each list once in Studio. Still to do in this phase: sort, dropdown filters, loading state, Dataverse and other connectors.
+Status: SharePoint lists done (link `{Source}` names to lists and column types in the web app, plugin and `--sharepoint`; galleries read the list with delegable search, dropdown filters, sort with a flip button, typed columns, loading dots and an empty message). The app file does not carry the connection: a list written into `DataSources.json` imports as "Not connected" even with a real connection id, so the maker adds each list once in Studio. Still to do in this phase: Dataverse and other connectors.
 
 - A **Data** step in the web app and plugin (and a `--data data.json` file for the CLI): pick a connector (SharePoint list, Dataverse table, Excel, SQL, Office 365 Users, custom), enter the site and list or table, and enter or import its columns (paste, CSV, or the `{Source.Field}` names already in the design).
 - Map design layers to columns, with the `{Source.Field}` names pre-filled.

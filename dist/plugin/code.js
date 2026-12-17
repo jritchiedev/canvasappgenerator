@@ -1000,6 +1000,23 @@
     lookup: "Lookup",
     hyperlink: "Hyperlink"
   };
+  var SORTABLE = ["text", "number", "currency", "date", "datetime", "boolean"];
+  var canSort = (type) => SORTABLE.includes(type);
+  function parseSort(text) {
+    var _a;
+    const m = text.trim().match(/^(.+?)[\s,]*(?:\b(desc|descending|newest first|newest|latest first|z-a|z to a|highest first|asc|ascending|oldest first|oldest|a-z|a to z|lowest first))?$/i);
+    if (!m || !m[1].trim()) return null;
+    const word = ((_a = m[2]) != null ? _a : "").toLowerCase();
+    const descending = /desc|newest|latest|z-a|z to a|highest/.test(word);
+    return __spreadValues({ column: m[1].trim() }, descending ? { descending } : {});
+  }
+  function pickFilterFx(l, field, dropdown2) {
+    const { column, type } = fieldColumn(l, field);
+    const pick = `${dropdown2}.Selected.Value`;
+    if (type === "choice" || type === "lookup") return `IsBlank(${pick}) || ${ident(column)}.Value = ${pick}`;
+    if (["text", "number", "currency", "boolean", "date", "datetime"].includes(type)) return `IsBlank(${pick}) || ${ident(column)} = ${pick}`;
+    return null;
+  }
   function findLink(links, source) {
     var _a;
     if (!links || !source) return null;
@@ -1099,7 +1116,11 @@
     const links = [];
     const errors = [];
     for (const line of text.split("\n").map((s) => s.trim()).filter(Boolean)) {
-      const [head, types = ""] = line.split("|");
+      const parts = line.split("|");
+      const head = parts[0];
+      const sortPart = parts.slice(1).find((x) => /^\s*sort(ed)?( by)?\s*:/i.test(x));
+      const types = parts.slice(1).filter((x) => x !== sortPart).join(",");
+      const sort = sortPart ? parseSort(sortPart.replace(/^\s*sort(ed)?( by)?\s*:/i, "")) : null;
       const [src, list = ""] = head.split("=");
       const source = src.trim().replace(/^\{|\}$/g, "").trim();
       if (!source) {
@@ -1108,7 +1129,8 @@
       }
       const f = parseFieldList(types);
       errors.push(...f.errors.map((e) => `${source}: ${e}`));
-      links.push(__spreadValues(__spreadValues({ source }, list.trim() ? { list: list.trim() } : {}), Object.keys(f.fields).length ? { fields: f.fields } : {}));
+      if (sortPart && !sort) errors.push(`${source}: write the sort as "sort: Modified desc".`);
+      links.push(__spreadValues(__spreadValues(__spreadValues({ source }, list.trim() ? { list: list.trim() } : {}), Object.keys(f.fields).length ? { fields: f.fields } : {}), sort ? { sort } : {}));
     }
     return { links, errors };
   }
@@ -1499,25 +1521,65 @@
      *  a text column, which SharePoint runs on the server for any number of items), and a message
      *  shows when nothing matches. */
     wireLinkedGalleries(controls) {
+      var _a, _b;
       if (!this.linkedGalleries.length) return;
       const all = [];
       const walk2 = (cs) => cs.forEach((c) => (all.push(c), walk2(c.children)));
       walk2(controls);
       const search = all.filter((c) => {
-        var _a;
-        return c.control === CONTROL.input && (/search|find|filter/i.test(c.name) || /search|find/i.test((_a = c.props.HintText) != null ? _a : ""));
+        var _a2;
+        return c.control === CONTROL.input && (/search|find|filter/i.test(c.name) || /search|find/i.test((_a2 = c.props.HintText) != null ? _a2 : ""));
       });
       for (const g of this.linkedGalleries) {
         const gal = all.find((c) => c.name === g.gallery);
         if (!gal) continue;
+        const list = listIdent(g.link);
+        const conds = [];
+        const notes = [];
         const col2 = searchColumn(g.link, g.fields);
         if (search.length === 1 && col2) {
-          gal.props.Items = `Filter(${listIdent(g.link)}, StartsWith(${fxIdent(col2)}, ${search[0].name}.Text))`;
-          const d = this.data.find((x) => x.control === gal.name);
-          if (d) d.todo += ` ${search[0].name} filters it by ${col2}.`;
+          conds.push(`StartsWith(${fxIdent(col2)}, ${search[0].name}.Text)`);
+          notes.push(`${search[0].name} filters it by ${col2}.`);
           if (!this.data.some((x) => x.control === search[0].name))
             this.data.push({ control: search[0].name, property: "Default", source: g.link.source, field: null, todo: `Search box: filters ${gal.name} as the user types; starts empty.`, linked: true, done: true });
-        } else if (search.length > 1) this.warn(`${gal.name} reads ${listName(g.link)}; the screen has several search boxes, so none was wired to it.`, void 0, `Set its Items to Filter(${listIdent(g.link)}, StartsWith(Title, YourSearchBox.Text)).`, "info");
+        } else if (search.length > 1) this.warn(`${gal.name} reads ${listName(g.link)}; the screen has several search boxes, so none was wired to it.`, void 0, `Set its Items to Filter(${list}, StartsWith(Title, YourSearchBox.Text)).`, "info");
+        for (const d of this.data.filter((x) => {
+          var _a2;
+          return x.linked && x.property === "Items" && x.field && ((_a2 = x.source) != null ? _a2 : "").toLowerCase() === g.link.source.toLowerCase();
+        })) {
+          const dd = all.find((c) => c.name === d.control);
+          if (!dd || dd.control !== CONTROL.dropdown) continue;
+          const cond = pickFilterFx(g.link, d.field, dd.name);
+          if (!cond) continue;
+          conds.push(cond);
+          dd.props.AllowEmptySelection = "true";
+          delete dd.props.Default;
+          notes.push(`${dd.name} filters it by ${fieldColumn(g.link, d.field).column}; left empty it shows every row.`);
+          d.todo += ` It filters ${gal.name}; left empty, ${gal.name} shows every row.`;
+        }
+        let items = conds.length ? `Filter(${list}, ${conds.join(", ")})` : list;
+        const sortBtn = all.find((c) => /sort/i.test(c.name) && [CONTROL.button, CONTROL.image, CONTROL.label].includes(c.control) && !c.props.OnSelect);
+        const sortCol = g.link.sort ? fieldColumn(g.link, g.link.sort.column) : sortBtn && col2 ? { column: col2, type: "text" } : null;
+        if (sortCol && !canSort(sortCol.type)) {
+          this.warn(`${gal.name}: SharePoint cannot sort ${listName(g.link)} by ${sortCol.column} (a ${sortCol.type} column) on the server, so it was left unsorted.`, void 0, "Sort by a text, number or date column instead.", "info");
+        } else if (sortCol) {
+          const first = ((_a = g.link.sort) == null ? void 0 : _a.descending) ? "SortOrder.Descending" : "SortOrder.Ascending";
+          const other = ((_b = g.link.sort) == null ? void 0 : _b.descending) ? "SortOrder.Ascending" : "SortOrder.Descending";
+          let order = first;
+          if (sortBtn) {
+            const v = this.makeName("loc", null, `${gal.name.replace(/^gal/, "")}SortFlipped`);
+            sortBtn.props.OnSelect = `UpdateContext({${v}: !${v}})`;
+            order = `If(${v}, ${other}, ${first})`;
+            notes.push(`${sortBtn.name} flips the order.`);
+            this.data.push({ control: sortBtn.name, property: "OnSelect", source: g.link.source, field: null, todo: `Sort button: flips the order of ${gal.name}.`, linked: true, done: true });
+          }
+          items = `Sort(${items}, ${fxIdent(sortCol.column)}, ${order})`;
+          notes.push(`It is sorted by ${sortCol.column}.`);
+        }
+        gal.props.Items = items;
+        gal.props.LoadingSpinner = "LoadingSpinner.Data";
+        const gd = this.data.find((x) => x.control === gal.name);
+        if (gd && notes.length) gd.todo += " " + notes.join(" ");
         const parent = all.find((c) => c.children.includes(gal));
         const siblings = parent ? parent.children : controls;
         const emptyName = this.makeName("lbl", null, `${gal.name.replace(/^gal/, "")}Empty`);

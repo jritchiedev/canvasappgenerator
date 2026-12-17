@@ -1,4 +1,4 @@
-import { emptyAssets, SIZE_PRESETS, cleanLocale, parseFieldList, formatFieldList, type VariablesMeta, type AppLayout, type SpLink } from '../core';
+import { emptyAssets, SIZE_PRESETS, cleanLocale, parseFieldList, formatFieldList, parseSort, formatSort, type VariablesMeta, type AppLayout, type SpLink } from '../core';
 import { Figma, parseFigmaUrl, parseTeamUrl, type FrameInfo } from './figma';
 import { convert, framesOf, type Output, type OutFile } from './pipeline';
 import { Penpot } from './sources/penpot';
@@ -734,6 +734,7 @@ const SP_INPUTS: [string, string, string][] = [
   ['list', 'SharePoint list', 'Order Requests'],
   ['site', 'Site address', 'https://contoso.sharepoint.com/sites/Sales'],
   ['fields', 'Column types', 'Status: Choice, Owner: Person, Due: Date'],
+  ['sort', 'Sort by', 'Modified desc'],
 ];
 
 function spRow(l: Partial<SpLink> = {}) {
@@ -747,7 +748,7 @@ function spRow(l: Partial<SpLink> = {}) {
     input.type = 'text';
     input.dataset.sp = key;
     input.placeholder = example;
-    input.value = key === 'fields' ? formatFieldList(l.fields) : String((l as Record<string, unknown>)[key] ?? '');
+    input.value = key === 'fields' ? formatFieldList(l.fields) : key === 'sort' ? formatSort(l.sort) : String((l as Record<string, unknown>)[key] ?? '');
     if (key === 'fields') input.addEventListener('change', checkSpRows);
     wrap.append(input);
     row.append(wrap);
@@ -772,7 +773,8 @@ function readSpRows(): { links: SpLink[]; errors: string[] } {
     errors.push(...f.errors.map((e) => `${source}: ${e}`));
     const site = val('site').replace(/\/+$/, '');
     if (site && !/^https:\/\/[^/]+\.sharepoint\.(com|us|de|cn)(\/|$)/i.test(site)) errors.push(`${source}: the site address should look like https://contoso.sharepoint.com/sites/Sales.`);
-    links.push({ source, ...(val('list') ? { list: val('list') } : {}), ...(site ? { site } : {}), ...(Object.keys(f.fields).length ? { fields: f.fields } : {}) });
+    const sort = val('sort') ? parseSort(val('sort')) : null;
+    links.push({ source, ...(val('list') ? { list: val('list') } : {}), ...(site ? { site } : {}), ...(Object.keys(f.fields).length ? { fields: f.fields } : {}), ...(sort ? { sort } : {}) });
   }
   return { links, errors };
 }

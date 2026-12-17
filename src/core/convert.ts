@@ -6,7 +6,7 @@ import type { VariableTable } from './variables';
 import { classify, TAG_RE, findRepeatRun, isContainer, textDescendants, descendants, signature, type ClassifyOptions, type Role } from './classify';
 import { buildContext, type DesignContext } from './context';
 import { findSelectionGroups, stateLooksOf, lookOf, tintBetween, variantLabel, selectedRow, sid, pascal, type Look, type SelectionGroup } from './components';
-import { findLink, listIdent, listName, propertyFx, searchColumn, displayFx, fieldColumn, type SpLinks, type SpLink } from './sharepoint';
+import { findLink, listIdent, listName, propertyFx, searchColumn, displayFx, fieldColumn, pickFilterFx, canSort, type SpLinks, type SpLink } from './sharepoint';
 import { parseDataName, stripDataName, fxIdent, fxComment, type DataBinding, type DataRef } from './databind';
 import { applyAccessibility, contrastIssues } from './a11y';
 import { dataUri } from './assets';
@@ -410,14 +410,52 @@ export class Converter {
     for (const g of this.linkedGalleries) {
       const gal = all.find((c) => c.name === g.gallery);
       if (!gal) continue;
+      const list = listIdent(g.link);
+      const conds: string[] = [];
+      const notes: string[] = [];
       const col = searchColumn(g.link, g.fields);
       if (search.length === 1 && col) {
-        gal.props.Items = `Filter(${listIdent(g.link)}, StartsWith(${fxIdent(col)}, ${search[0].name}.Text))`;
-        const d = this.data.find((x) => x.control === gal.name);
-        if (d) d.todo += ` ${search[0].name} filters it by ${col}.`;
+        conds.push(`StartsWith(${fxIdent(col)}, ${search[0].name}.Text)`);
+        notes.push(`${search[0].name} filters it by ${col}.`);
         if (!this.data.some((x) => x.control === search[0].name))
           this.data.push({ control: search[0].name, property: 'Default', source: g.link.source, field: null, todo: `Search box: filters ${gal.name} as the user types; starts empty.`, linked: true, done: true });
-      } else if (search.length > 1) this.warn(`${gal.name} reads ${listName(g.link)}; the screen has several search boxes, so none was wired to it.`, undefined, `Set its Items to Filter(${listIdent(g.link)}, StartsWith(Title, YourSearchBox.Text)).`, 'info');
+      } else if (search.length > 1) this.warn(`${gal.name} reads ${listName(g.link)}; the screen has several search boxes, so none was wired to it.`, undefined, `Set its Items to Filter(${list}, StartsWith(Title, YourSearchBox.Text)).`, 'info');
+      // Dropdowns named {Orders.Status} on the same screen filter the gallery by that column.
+      for (const d of this.data.filter((x) => x.linked && x.property === 'Items' && x.field && (x.source ?? "").toLowerCase() === g.link.source.toLowerCase())) {
+        const dd = all.find((c) => c.name === d.control);
+        if (!dd || dd.control !== CONTROL.dropdown) continue;
+        const cond = pickFilterFx(g.link, d.field!, dd.name);
+        if (!cond) continue;
+        conds.push(cond);
+        dd.props.AllowEmptySelection = 'true';
+        delete dd.props.Default;
+        notes.push(`${dd.name} filters it by ${fieldColumn(g.link, d.field!).column}; left empty it shows every row.`);
+        d.todo += ` It filters ${gal.name}; left empty, ${gal.name} shows every row.`;
+      }
+      let items = conds.length ? `Filter(${list}, ${conds.join(', ')})` : list;
+      // Sort: the link's sort column, flipped by a control named like "Sort" on the screen.
+      const sortBtn = all.find((c) => /sort/i.test(c.name) && [CONTROL.button, CONTROL.image, CONTROL.label].includes(c.control as never) && !c.props.OnSelect);
+      const sortCol = g.link.sort ? fieldColumn(g.link, g.link.sort.column) : sortBtn && col ? { column: col, type: 'text' as const } : null;
+      if (sortCol && !canSort(sortCol.type)) {
+        this.warn(`${gal.name}: SharePoint cannot sort ${listName(g.link)} by ${sortCol.column} (a ${sortCol.type} column) on the server, so it was left unsorted.`, undefined, 'Sort by a text, number or date column instead.', 'info');
+      } else if (sortCol) {
+        const first = g.link.sort?.descending ? 'SortOrder.Descending' : 'SortOrder.Ascending';
+        const other = g.link.sort?.descending ? 'SortOrder.Ascending' : 'SortOrder.Descending';
+        let order = first;
+        if (sortBtn) {
+          const v = this.makeName('loc', null, `${gal.name.replace(/^gal/, '')}SortFlipped`);
+          sortBtn.props.OnSelect = `UpdateContext({${v}: !${v}})`;
+          order = `If(${v}, ${other}, ${first})`;
+          notes.push(`${sortBtn.name} flips the order.`);
+          this.data.push({ control: sortBtn.name, property: 'OnSelect', source: g.link.source, field: null, todo: `Sort button: flips the order of ${gal.name}.`, linked: true, done: true });
+        }
+        items = `Sort(${items}, ${fxIdent(sortCol.column)}, ${order})`;
+        notes.push(`It is sorted by ${sortCol.column}.`);
+      }
+      gal.props.Items = items;
+      gal.props.LoadingSpinner = 'LoadingSpinner.Data';
+      const gd = this.data.find((x) => x.control === gal.name);
+      if (gd && notes.length) gd.todo += ' ' + notes.join(' ');
       const parent = all.find((c) => c.children.includes(gal));
       const siblings = parent ? parent.children : controls;
       const emptyName = this.makeName('lbl', null, `${gal.name.replace(/^gal/, '')}Empty`);

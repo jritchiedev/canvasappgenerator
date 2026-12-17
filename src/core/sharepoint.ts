@@ -41,6 +41,40 @@ export interface SpLink {
   site?: string;
   /** Figma field name -> column. Fields not listed are single line text columns of the same name. */
   fields?: Record<string, SpField>;
+  /** Order of the gallery's rows: a column (a Figma field or any list column, like Modified), newest or Z to A first when descending. */
+  sort?: SpSort;
+}
+
+export interface SpSort {
+  column: string;
+  descending?: boolean;
+}
+
+/** Column types SharePoint can sort and filter on the server (choice, lookup and person sort only on the device). */
+const SORTABLE: SpColumnType[] = ['text', 'number', 'currency', 'date', 'datetime', 'boolean'];
+export const canSort = (type: SpColumnType) => SORTABLE.includes(type);
+
+/** Reads "Modified desc", "Due Date, newest first" or "Title". */
+export function parseSort(text: string): SpSort | null {
+  const m = text.trim().match(/^(.+?)[\s,]*(?:\b(desc|descending|newest first|newest|latest first|z-a|z to a|highest first|asc|ascending|oldest first|oldest|a-z|a to z|lowest first))?$/i);
+  if (!m || !m[1].trim()) return null;
+  const word = (m[2] ?? '').toLowerCase();
+  const descending = /desc|newest|latest|z-a|z to a|highest/.test(word);
+  return { column: m[1].trim(), ...(descending ? { descending } : {}) };
+}
+
+export const formatSort = (s: SpSort | undefined) => (s ? `${s.column}${s.descending ? ' desc' : ''}` : '');
+
+/**
+ * A Filter condition for a dropdown that picks one value of a column. A blank pick shows every row.
+ * Both parts stay on the server for SharePoint: the IsBlank test reads only the dropdown.
+ */
+export function pickFilterFx(l: SpLink, field: string, dropdown: string): string | null {
+  const { column, type } = fieldColumn(l, field);
+  const pick = `${dropdown}.Selected.Value`;
+  if (type === 'choice' || type === 'lookup') return `IsBlank(${pick}) || ${ident(column)}.Value = ${pick}`;
+  if (['text', 'number', 'currency', 'boolean', 'date', 'datetime'].includes(type)) return `IsBlank(${pick}) || ${ident(column)} = ${pick}`;
+  return null;
 }
 
 export type SpLinks = SpLink[];
@@ -142,11 +176,19 @@ export function parseLinks(json: unknown): { links: SpLinks; errors: string[] } 
         fields[k] = { ...(column ? { column } : {}), ...(f.type ? { type: f.type as SpColumnType } : {}) };
       }
     }
+    let sort: SpSort | null = null;
+    if (typeof o.sort === 'string') sort = parseSort(o.sort);
+    else if (o.sort && typeof o.sort === 'object' && typeof (o.sort as SpSort).column === 'string') {
+      const so = o.sort as SpSort;
+      sort = { column: so.column.trim(), ...(so.descending ? { descending: true } : {}) };
+    }
+    if (o.sort != null && !sort) errors.push(`Link ${i + 1}: "sort" should be a column name, like "Modified desc" or {"column": "Modified", "descending": true}.`);
     links.push({
       source: o.source.trim(),
       ...(typeof o.list === 'string' && o.list.trim() ? { list: o.list.trim() } : {}),
       ...(typeof o.site === 'string' && o.site ? { site: o.site.replace(/\/+$/, '') } : {}),
       ...(Object.keys(fields).length ? { fields } : {}),
+      ...(sort ? { sort } : {}),
     });
   });
   return { links, errors };
@@ -181,12 +223,16 @@ export function formatFieldList(fields: Record<string, SpField> | undefined): st
     .join(', ');
 }
 
-/** Links written one per line: "Orders = Order Requests | Status: Choice, Owner: Person". */
+/** Links written one per line: "Orders = Order Requests | Status: Choice, Owner: Person | sort: Modified desc". */
 export function parseLinkLines(text: string): { links: SpLinks; errors: string[] } {
   const links: SpLinks = [];
   const errors: string[] = [];
   for (const line of text.split('\n').map((s) => s.trim()).filter(Boolean)) {
-    const [head, types = ''] = line.split('|');
+    const parts = line.split('|');
+    const head = parts[0];
+    const sortPart = parts.slice(1).find((x) => /^\s*sort(ed)?( by)?\s*:/i.test(x));
+    const types = parts.slice(1).filter((x) => x !== sortPart).join(',');
+    const sort = sortPart ? parseSort(sortPart.replace(/^\s*sort(ed)?( by)?\s*:/i, '')) : null;
     const [src, list = ''] = head.split('=');
     const source = src.trim().replace(/^\{|\}$/g, '').trim();
     if (!source) {
@@ -195,7 +241,8 @@ export function parseLinkLines(text: string): { links: SpLinks; errors: string[]
     }
     const f = parseFieldList(types);
     errors.push(...f.errors.map((e) => `${source}: ${e}`));
-    links.push({ source, ...(list.trim() ? { list: list.trim() } : {}), ...(Object.keys(f.fields).length ? { fields: f.fields } : {}) });
+    if (sortPart && !sort) errors.push(`${source}: write the sort as "sort: Modified desc".`);
+    links.push({ source, ...(list.trim() ? { list: list.trim() } : {}), ...(Object.keys(f.fields).length ? { fields: f.fields } : {}), ...(sort ? { sort } : {}) });
   }
   return { links, errors };
 }

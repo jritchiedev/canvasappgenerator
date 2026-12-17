@@ -174,7 +174,8 @@ Tell the converter which SharePoint list each `{Source}` is, and the gallery rea
       "Status": "choice",
       "Owner": { "type": "person", "column": "Requested By" },
       "Amount": "currency"
-    }
+    },
+    "sort": "Modified desc"
   }
 ]
 ```
@@ -185,14 +186,17 @@ What you get:
 
 - The gallery's Items is the list (`'Order Requests'`), and each row shows its column the way the type needs: a choice or lookup shows `.Value`, a person `.DisplayName`, a date `Text(…, DateTimeFormat.ShortDate)`, currency `Text(…, "#,##0.00")`, Yes/No as "Yes" or "No".
 - If the screen has one search box (a text input named like Search, Find or Filter, or with "search" in its hint), the gallery filters as people type: `Filter('Order Requests', StartsWith(Title, txtSearch.Text))`. `StartsWith` keeps it delegable, so it works on lists over 500 items.
+- A dropdown named `{Orders.Status}` on the same screen lists the column's choices and filters the gallery. It starts empty, and empty shows every row: `IsBlank(drpStatus.Selected.Value) || Status.Value = drpStatus.Selected.Value`. Both parts run on SharePoint, so no 500-item limit.
+- **Sort:** give the link a sort column (`"sort": "Modified desc"` in the JSON, **Sort by** in the web page, `| sort: Modified desc` in the plugin). A button or icon named like `Sort` on the screen flips the order. Choice, person and lookup columns can't be sorted on SharePoint's side, so those are left unsorted with a note.
+- The gallery shows Power Apps' loading dots while the list loads (`LoadingSpinner.Data`).
 - A "No Order Requests to show" message appears when the gallery is empty.
 - A `{Orders.Title}` layer outside a list shows the first item's column.
 
 **One step in Studio.** The app file does not carry the connection: Studio marks a list that arrives inside an imported file as "Not connected" (tested December 2026). So after importing, add each list once: **Data > Add data > SharePoint**, choose the site, tick the list, **Connect**. The screens show live data at once; nothing else needs editing. The steps and DataChecklist.md list the exact lists and sites.
 
-How to try it: in the web page, name a list frame `{Orders}` with `{Orders.Title}` layers in its row and a text input named Search, link Orders to one of your SharePoint lists under Settings, convert with **Whole app**, import the `.msapp`, and add the list as above. Type in the search box in Preview to see the filter and the empty message.
+How to try it: in the web page, name a list frame `{Orders}` with `{Orders.Title}` layers in its row and a text input named Search, link Orders to one of your SharePoint lists under Settings, convert with **Whole app**, import the `.msapp`, and add the list as above. Type in the search box in Preview to see the filter and the empty message. Add a dropdown layer named `{Orders.Status}` and a `Sort` button to try the filter and sort.
 
-Not yet: image and attachment columns, saving back to the list (forms), sort, and lists in other environments (solutions and environment variables) are later phases.
+Not yet: image and attachment columns, saving back to the list (forms), and lists in other environments (solutions and environment variables) are later phases.
 
 ## Light and dark theme at run time
 
