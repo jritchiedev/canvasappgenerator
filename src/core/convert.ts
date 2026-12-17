@@ -124,6 +124,8 @@ export interface ScreenResult {
   issues: Issue[];
   stats: Record<string, number>;
   media: MediaFile[];
+  /** Control name -> id of the Figma layer it came from (used by the fidelity tests). */
+  sources?: Record<string, string>;
 }
 
 export const CONTROL = {
@@ -208,6 +210,7 @@ const GENERIC = /^(frame|group|rectangle|ellipse|vector|line|text|container|comp
 
 export class Converter {
   private names: Set<string>;
+  private sources: Record<string, string> = {};
   private warnings = new Set<string>();
   private issues = new Map<string, Issue>();
   private stats: Record<string, number> = {};
@@ -284,6 +287,7 @@ export class Converter {
     let out = name;
     for (let i = 2; this.names.has(out.toLowerCase()); i++) out = `${name}${i}`;
     this.names.add(out.toLowerCase());
+    if (n) this.sources[out] = n.id;
     return out;
   }
 
@@ -331,6 +335,7 @@ export class Converter {
       issues: [...this.issues.values(), ...missing.map((m): Issue => ({ message: m, fix: 'Select that frame too and convert them together.', severity: 'warning' }))],
       stats: this.stats,
       media: [...this.media.values()],
+      sources: this.sources,
     };
   }
 
@@ -536,9 +541,8 @@ export class Converter {
       p.DropShadow = 'DropShadow.None';
       return;
     }
-    const r = n.shadow.radius;
-    p.DropShadow = r <= 4 ? 'DropShadow.Light' : r <= 12 ? 'DropShadow.Regular' : 'DropShadow.Bold';
-    this.warn(`"${n.name}": drop shadows map to Power Apps' fixed Light/Regular/Bold presets.`, n, 'Nothing to do; check the shadow strength in Studio.', 'info');
+    p.DropShadow = shadowPreset(n.shadow.radius, n.shadow.color.a);
+    this.warn(`"${n.name}": drop shadows map to the nearest of Power Apps' fixed shadow presets.`, n, 'Nothing to do; check the shadow strength in Studio.', 'info');
   }
 
   private textProps(p: Record<string, string>, s: TextStyle, op: number, n?: IRNode) {
@@ -934,6 +938,31 @@ export class Converter {
 
   // ----- galleries -----
 
+  /** Per-row colors: point the control drawn for each varying layer (or, when the layer was
+   *  folded into a parent control such as a button's label, that parent) at its Items column. */
+  private bindRowStyles(item: Control, template: IRNode, fields: { name: string; kind: string; id: string }[]) {
+    if (!fields.length) return;
+    const controlOf = new Map<string, Control>();
+    const walkC = (c: Control) => {
+      const id = this.sources[c.name];
+      if (id && !controlOf.has(id)) controlOf.set(id, c);
+      c.children.forEach(walkC);
+    };
+    walkC(item);
+    const parentOf = new Map<string, IRNode>();
+    const walkN = (n: IRNode) => n.children.forEach((k) => { parentOf.set(k.id, n); walkN(k); });
+    walkN(template);
+    for (const f of fields) {
+      let id: string | undefined = f.id;
+      while (id && !controlOf.has(id)) id = parentOf.get(id)?.id;
+      const c = id ? controlOf.get(id) : undefined;
+      if (!c) continue;
+      const prop = f.kind === 'color' ? 'Color' : 'Fill';
+      if (f.kind === 'fill' && id !== f.id) continue; // a child's fill is not the parent's
+      if (prop in c.props && !c.props[prop].startsWith('ThisItem.')) c.props[prop] = `ThisItem.${f.name}`;
+    }
+  }
+
   private gallery(parent: IRNode, items: IRNode[], op: number): Control {
     this.count('gallery');
     const layout = parent.layout!;
@@ -944,7 +973,7 @@ export class Converter {
     const flat = (n: IRNode): IRNode[] => [n, ...descendants(n)];
     const per = items.map(flat);
     const tFlat = per[0];
-    const fields: { name: string; kind: 'text' | 'image' | 'fill'; idx: number }[] = [];
+    const fields: { name: string; kind: 'text' | 'image' | 'fill' | 'color'; idx: number }[] = [];
     const used = new Set<string>();
     const fieldName = (n: IRNode, fb: string) => {
       let b = (GENERIC.test(n.name) ? fb : n.name).replace(/[^A-Za-z0-9]/g, '') || fb;
@@ -957,8 +986,13 @@ export class Converter {
     };
     tFlat.forEach((node, idx) => {
       if (node.type === 'TEXT') {
+        let base: string | null = null;
+        const once = () => (base ??= fieldName(node, 'Text'));
         const vals = per.map((f) => f[idx]?.text?.characters ?? '');
-        if (new Set(vals).size > 1) fields.push({ name: fieldName(node, 'Text'), kind: 'text', idx });
+        if (new Set(vals).size > 1) fields.push({ name: once(), kind: 'text', idx });
+        // Text color that changes per row (status pills, red/green deltas)
+        const colors = per.map((f) => rgba(f[idx]?.text?.style.color, op));
+        if (new Set(colors).size > 1) fields.push({ name: once() + 'Color', kind: 'color', idx });
       } else if (classify(node, this.o) !== 'vector') {
         const vals = per.map((f) => (f[idx] ? this.solidFill(f[idx], op) ?? 'RGBA(0, 0, 0, 0)' : ''));
         if (new Set(vals).size > 1) fields.push({ name: fieldName(node, 'Item') + 'Fill', kind: 'fill', idx });
@@ -970,7 +1004,7 @@ export class Converter {
     });
 
     const bind: Bindings = new Map();
-    for (const f of fields) bind.set(tFlat[f.idx].id + (f.kind === 'fill' ? '#fill' : ''), `ThisItem.${f.name}`);
+    for (const f of fields) if (f.kind !== 'color') bind.set(tFlat[f.idx].id + (f.kind === 'fill' ? '#fill' : ''), `ThisItem.${f.name}`);
     if (bind.size === 0) bind.set('__gallery__', 'true'); // prevents nested gallery detection
 
     const rows = per.map((f) => {
@@ -981,6 +1015,8 @@ export class Converter {
             ? fxString(applyCase(node.text!.characters, node.text!.style.textCase))
             : fd.kind === 'fill'
               ? this.solidFill(node, op) ?? 'RGBA(0, 0, 0, 0)'
+              : fd.kind === 'color'
+                ? rgba(node.text!.style.color, op)
               : this.img(this.assets.nodes.get(node.id) ?? '', node.name);
         return `${fd.name}: ${v}`;
       });
@@ -1005,6 +1041,7 @@ export class Converter {
     p.BorderThickness = '0';
 
     const item = this.node(template, { kind: 'manual', x: 0, y: 0 }, op, bind);
+    if (item) this.bindRowStyles(item, template, fields.filter((f) => f.kind === 'color' || f.kind === 'fill').map((f) => ({ ...f, id: tFlat[f.idx].id })));
     if (item && template.child.stretch) {
       if (vertical) item.props.Width = 'Parent.TemplateWidth';
       else item.props.Height = 'Parent.TemplateHeight';
@@ -1041,6 +1078,25 @@ function cssFontStack(family: string): string {
 }
 
 /** Whether a toggle is drawn in its "on" state: variant name first, then knob position. */
+/** Power Apps shadow presets with the blur and opacity they draw (Fluent depth values; the
+ *  fidelity tests' preview uses the same numbers). Figma shadows map to the one that looks the
+ *  most alike, judged by blur times opacity, since a large faint shadow reads as a light one. */
+export const SHADOW_PRESETS: [string, number, number][] = [
+  ['Light', 3.6, 0.13],
+  ['Semilight', 7.2, 0.13],
+  ['Regular', 14.4, 0.13],
+  ['Semibold', 28.8, 0.18],
+  ['Bold', 57.6, 0.22],
+  ['ExtraBold', 80, 0.25],
+];
+
+export function shadowPreset(radius: number, alpha: number): string {
+  const strength = Math.max(radius, 0.5) * Math.max(alpha, 0.01);
+  let best = SHADOW_PRESETS[0];
+  for (const pr of SHADOW_PRESETS) if (Math.abs(Math.log(pr[1] * pr[2] / strength)) < Math.abs(Math.log(best[1] * best[2] / strength))) best = pr;
+  return 'DropShadow.' + best[0];
+}
+
 export function toggleIsOn(n: IRNode): boolean {
   const names = `${n.componentName ?? ''} ${n.name}`;
   const m = names.match(/\b(?:state|value|checked|on|selected|toggle|status)\s*=\s*(\w+)/i);

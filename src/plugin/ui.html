@@ -82,6 +82,11 @@
   <textarea id="existingFormulas" spellcheck="false" placeholder="Optional: paste your app's current App.Formulas"></textarea>
   <button class="link" id="resetFormulas">Forget earlier conversions</button>
 </details>
+<details class="merge">
+  <summary>Fidelity testing</summary>
+  <div class="sub">Saves the selected frames, their pictures and Figma's own PNG of each frame as one .json file for the converter's fidelity tests. It holds your design, so keep it private if the design is.</div>
+  <button class="link" id="snapshot">Save test snapshot</button>
+</details>
 <div class="row">
   <button class="btn" id="check" title="Look for things Power Apps cannot show the way Figma does, before converting">Check design</button>
   <button class="btn primary" id="convert">Convert</button>
@@ -178,6 +183,10 @@
   }
   $('similar').onclick = () => post({ type: 'selectSimilar' });
   $('resetFormulas').onclick = () => post({ type: 'resetFormulas' });
+  $('snapshot').onclick = () => {
+    $('status').textContent = 'Saving snapshot…';
+    post({ type: 'snapshot', options: options() });
+  };
   $('check').onclick = () => {
     $('status').textContent = 'Checking…';
     $('check').disabled = true;
@@ -339,6 +348,10 @@
       $('check').disabled = false;
       $('convert').disabled = false;
       $('status').textContent = 'Error: ' + msg.text;
+    }
+    if (msg.type === 'snapshot') {
+      save(new Blob([msg.json], { type: 'application/json' }), msg.fileName);
+      $('status').textContent = `Snapshot saved · ${Math.max(1, Math.round(msg.json.length / 1024))} KB`;
     }
     if (msg.type === 'result') {
       $('convert').disabled = false;

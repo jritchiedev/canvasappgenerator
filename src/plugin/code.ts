@@ -1,7 +1,7 @@
 // Figma plugin main thread: serialises the selection into the REST shape, exports icons and
 // images, runs the shared converter and sends the Power Apps YAML to the UI.
 
-import { fromRest, planAssets, convertFrame, defaultOptions, emptyAssets, dataUri, screensYaml, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, formulaNamesById, designCheck, groupIssues, dataChecklist, type ConvertOptions, type ScreenResult, type MediaFile, type VariablesMeta } from '../core';
+import { fromRest, planAssets, convertFrame, defaultOptions, SNAPSHOT_FORMAT, type Snapshot, emptyAssets, dataUri, screensYaml, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, formulaNamesById, designCheck, groupIssues, dataChecklist, type ConvertOptions, type ScreenResult, type MediaFile, type VariablesMeta } from '../core';
 import { controlYaml } from '../core/yaml';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -318,7 +318,7 @@ async function selectLayers(ids: string[]) {
   figma.viewport.scrollAndZoomIntoView(figma.currentPage.selection);
 }
 
-async function convertSelection(options: Partial<ConvertOptions>) {
+async function convertSelection(options: Partial<ConvertOptions>, snapshot = false) {
   const sel = figma.currentPage.selection.filter((n) => FRAMEISH.has(n.type));
   if (sel.length === 0) {
     figma.ui.postMessage({ type: 'empty' });
@@ -340,7 +340,9 @@ async function convertSelection(options: Partial<ConvertOptions>) {
   o.screenNames = planGroupScreenNames(groups);
   let formulas = '';
   let formulaNote = '';
-  if (useVariables) {
+  let varMeta: VariablesMeta | null = null;
+  if (snapshot) varMeta = await readVariables();
+  else if (useVariables) {
     figma.ui.postMessage({ type: 'progress', text: 'Reading variables…' });
     // Formulas the app already has: pasted in the plugin, else what earlier conversions of this file produced.
     const pasted = String((options as J).existingFormulas ?? '').trim();
@@ -392,6 +394,27 @@ async function convertSelection(options: Partial<ConvertOptions>) {
       }
     }
   }
+  if (snapshot) {
+    // Fidelity test input: the layers as serialised, the exported assets and Figma's own picture.
+    const frames: Snapshot['frames'] = [];
+    for (const [i, node] of sel.entries()) {
+      figma.ui.postMessage({ type: 'progress', text: `Exporting "${node.name}" as PNG (${i + 1}/${sel.length})…` });
+      const png = await (node as FrameNode).exportAsync({ format: 'PNG', constraint: { type: 'SCALE', value: 1 } });
+      frames.push({ node: jsons[i], png: dataUri(png, 'image/png') });
+    }
+    const snap: Snapshot = {
+      format: SNAPSHOT_FORMAT,
+      version: 1,
+      file: figma.root.name,
+      created: new Date().toISOString(),
+      frames,
+      variables: varMeta,
+      assets: { nodes: Object.fromEntries(assets.nodes), imageFills: Object.fromEntries(assets.imageFills) },
+    };
+    const base = (figma.root.name || 'figma').replace(/[\\/:*?"<>|]+/g, ' ').trim();
+    figma.ui.postMessage({ type: 'snapshot', json: JSON.stringify(snap), fileName: `${base}.snapshot.json` });
+    return;
+  }
   for (const g of groups) {
     if (g.length > 1) results.push(convertBreakpointScreen(g.map((r) => irs[r.i]), assets, o, used, media));
     else results.push(convertFrame(irs[g[0].i], assets, o, used, media).result);
@@ -439,6 +462,12 @@ figma.ui.onmessage = async (msg: J) => {
     await figma.clientStorage.setAsync('options', keep);
     try {
       await convertSelection(msg.options);
+    } catch (e) {
+      figma.ui.postMessage({ type: 'error', text: String((e as Error)?.message ?? e) });
+    }
+  } else if (msg.type === 'snapshot') {
+    try {
+      await convertSelection(msg.options, true);
     } catch (e) {
       figma.ui.postMessage({ type: 'error', text: String((e as Error)?.message ?? e) });
     }

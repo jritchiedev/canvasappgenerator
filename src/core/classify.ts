@@ -79,6 +79,21 @@ function looksLikeButton(n: IRNode): boolean {
   );
 }
 
+/** Unnamed text field: an outlined, light box wider than tall with one left-aligned gray
+ *  (placeholder-colored) text. Buttons have centered or strong text, so they don't match. */
+function looksLikeInput(n: IRNode): boolean {
+  const texts = textDescendants(n);
+  if (texts.length !== 1 || n.height < 28 || n.height > 64 || n.width < 3 * n.height) return false;
+  const stroke = n.strokes.some((p) => p.kind === 'solid' && p.color.a > 0) && n.strokeWeight > 0;
+  const fill = n.fills.find((p) => p.kind === 'solid');
+  const light = !fill || (fill.kind === 'solid' && (fill.color.r + fill.color.g + fill.color.b) / 3 > 230);
+  const t = texts[0].text!;
+  const c = t.style.color;
+  const lum = c ? (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255 : 0;
+  const placeholder = lum > 0.45 && lum < 0.85;
+  return stroke && light && t.alignH === 'LEFT' && placeholder && !t.characters.includes('\n');
+}
+
 export function classify(n: IRNode, o: ClassifyOptions): Role {
   if (!o.includeHidden && !n.visible) return 'skip';
   if (n.width <= 0 && n.height <= 0) return 'skip';
@@ -114,8 +129,9 @@ export function classify(n: IRNode, o: ClassifyOptions): Role {
     if (matches(n, /dropdown|drop-down|select(or)?\b|combo ?box/i) && n.height <= 72 && texts.length <= 2) return 'dropdown';
     if (matches(n, /toggle|switch/i) && n.height <= 48 && n.width <= 300) return 'toggle';
     if (matches(n, /check ?box/i) && n.height <= 48) return 'checkbox';
-    if (matches(n, /input|text ?field|textbox|text box|search ?(bar|box|field)|email field|password/i) && n.height <= 72 && texts.length <= 2)
+    if (matches(n, /input|text ?field|textbox|text box|^search$|search ?(bar|box|field|input)|email field|password/i) && n.height <= 72 && texts.length <= 2)
       return 'input';
+    if (looksLikeInput(n)) return 'input';
     if (looksLikeButton(n)) return 'button';
   }
   if (hasPaint(n, 'image') && n.children.length === 0) return 'image';
