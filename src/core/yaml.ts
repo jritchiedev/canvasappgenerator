@@ -39,6 +39,7 @@ export function controlYaml(c: Control, indent: number): string {
   out += `${pad(inner)}Control: ${c.control}\n`;
   if (c.componentName) out += `${pad(inner)}ComponentName: ${key(c.componentName)}\n`;
   else if (c.variant) out += `${pad(inner)}Variant: ${key(c.variant)}\n`;
+  if (c.locked) out += `${pad(inner)}IsLocked: true\n`;
   out += props(c.props, inner);
   if (c.children.length) {
     out += `${pad(inner)}Children:\n`;

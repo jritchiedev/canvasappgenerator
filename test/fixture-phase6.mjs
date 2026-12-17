@@ -152,3 +152,36 @@ export function buildPhase6ChartFixture() {
     componentSets: {},
   };
 }
+
+/** Phase 6, part 4: drawn tables (header row + text rows in a vertical auto layout). */
+export function buildPhase6TableFixture() {
+  const rowFrame = (id, name, y, cellsText, header) => node(id, 'FRAME', name, 40, y, 520, 40,
+    { fills: [solid(header ? '#F3F4F6' : '#FFFFFF')], layoutMode: 'HORIZONTAL', itemSpacing: 0, counterAxisAlignItems: 'CENTER', paddingLeft: 16 },
+    cellsText.map((t, i) => text(`${id}:${i}`, header ? 'Heading' : 'Cell', t, 56 + [0, 200, 320][i], y + 10, [200, 120, 184][i], 20,
+      header ? '#374151' : '#111827', {}, { fontSize: 14, fontWeight: header ? 600 : 400 })));
+  const orders = [['Ann Lee', '3', 'Open'], ['Bob Ray', '5', 'Closed'], ['Cy Moss', '2', 'Open'], ['Di Fox', '8', 'Pending']];
+  const table = node('51:1', 'FRAME', 'Orders table', 20, 20, 560, 280,
+    { fills: [solid('#FFFFFF')], cornerRadius: 8, strokes: [solid('#E5E7EB')], strokeWeight: 1, layoutMode: 'VERTICAL', itemSpacing: 0, paddingLeft: 20, paddingTop: 20 }, [
+      text('51:2', 'Title', 'Recent orders', 40, 40, 300, 24, '#111827', {}, { fontWeight: 600, fontSize: 16 }),
+      rowFrame('51:3', 'Header', 80, ['Customer', 'Qty', 'Status'], true),
+      ...orders.map((o, i) => rowFrame(`51:r${i}`, 'Row', 120 + i * 40, o, false)),
+    ]);
+  // A list of contacts with an avatar in each row is a list, not a table.
+  const avatarRow = (id, y, who) => node(id, 'FRAME', 'Contact', 620, y, 300, 48, { layoutMode: 'HORIZONTAL', itemSpacing: 12 }, [
+    node(`${id}:a`, 'ELLIPSE', 'Avatar', 620, y + 8, 32, 32, { fills: [solid('#93C5FD')] }),
+    text(`${id}:n`, 'Name', who, 664, y + 14, 120, 20),
+    text(`${id}:e`, 'Email', who.toLowerCase() + '@x.test', 796, y + 14, 120, 20),
+  ]);
+  const contacts = node('52:1', 'FRAME', 'Contacts', 600, 20, 340, 260, { layoutMode: 'VERTICAL', itemSpacing: 0 }, [
+    node('52:h', 'FRAME', 'Header', 620, 20, 300, 32, { layoutMode: 'HORIZONTAL' }, [
+      text('52:h1', 'H', 'Name', 664, 26, 120, 20), text('52:h2', 'H', 'Email', 796, 26, 120, 20)]),
+    avatarRow('52:r1', 52, 'Ann'), avatarRow('52:r2', 100, 'Bob'), avatarRow('52:r3', 148, 'Cy'),
+  ]);
+  const frame = node('50:1', 'FRAME', 'Tables', 0, 0, 960, 320, { fills: [solid('#F9FAFB')], clipsContent: true }, [table, contacts]);
+  return {
+    name: 'Phase 6 table fixture',
+    document: { id: '0:0', type: 'DOCUMENT', children: [{ id: '0:1', type: 'CANVAS', name: 'Screens', children: [frame] }] },
+    components: {},
+    componentSets: {},
+  };
+}
