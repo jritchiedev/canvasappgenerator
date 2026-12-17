@@ -8,8 +8,29 @@ export interface VariableRef {
   type: 'COLOR' | 'FLOAT' | 'STRING' | 'BOOLEAN';
 }
 
+/** Light/Dark (or other) theme modes that switch while the app runs. */
+export interface ThemeInfo {
+  /** Global variable holding the mode name; set it with Set() to switch the theme. */
+  variable: string;
+  modes: string[];
+  /** Mode used until the variable is set (the collection's default mode). */
+  initial: string;
+  /** The dark mode's name, if there is one. */
+  dark: string | null;
+}
+
+export const THEME_VAR = 'gblThemeMode';
+
+export interface VariableOptions {
+  /** Collections with a Dark (or Light) mode follow gblThemeMode at run time. Default true.
+   *  Off: the mode is a fixed named formula you edit in App.Formulas. */
+  themeSwitch?: boolean;
+}
+
 export interface VariableTable {
   byId: Map<string, VariableRef>;
+  /** Run-time theme switch, when a collection has Light/Dark modes. */
+  theme?: ThemeInfo | null;
   /** Text for the App.Formulas property (paste into the formula bar). */
   formulas: string;
   count: number;
@@ -54,9 +75,10 @@ function literal(type: string, v: unknown): string | null {
  * @param preferred Names already used in the app for some variable ids (from `// fig:` markers in
  * its App.Formulas), kept so earlier screens keep working when new variables arrive.
  */
-export function buildVariables(meta: VariablesMeta | null | undefined, preferred?: Map<string, string>): VariableTable {
+export function buildVariables(meta: VariablesMeta | null | undefined, preferred?: Map<string, string>, opts: VariableOptions = {}): VariableTable {
   const byId = new Map<string, VariableRef>();
-  if (!meta || !meta.variables) return { byId, formulas: '', count: 0 };
+  if (!meta || !meta.variables) return { byId, formulas: '', count: 0, theme: null };
+  let theme: ThemeInfo | null = null;
   const vars = Object.values(meta.variables);
   const cols = meta.variableCollections ?? {};
 
@@ -121,8 +143,17 @@ export function buildVariables(meta: VariablesMeta | null | undefined, preferred
       while (used.has(modeVar.toLowerCase())) modeVar += '_';
       used.add(modeVar.toLowerCase());
       const defName = modes.find((m) => m.modeId === def)?.name ?? modes[0].name;
-      lines.push(`// Modes: ${modes.map((m) => m.name).join(', ')}. Change ${modeVar} to switch every value below.`);
-      lines.push(`${modeVar} = ${fxStr(defName)};`);
+      const themed = opts.themeSwitch !== false && modes.some((m) => /\b(dark|light)\b/i.test(m.name));
+      if (themed) {
+        const dark = modes.find((m) => /dark/i.test(m.name))?.name ?? null;
+        theme ??= { variable: THEME_VAR, modes: modes.map((m) => m.name), initial: defName, dark };
+        lines.push(`// Modes: ${modes.map((m) => m.name).join(', ')}. Switch the theme while the app runs with`);
+        lines.push(`// Set(${THEME_VAR}, ${fxStr(dark ?? modes.find((m) => m.name !== defName)!.name)}); App.OnStart sets it to ${fxStr(defName)}.`);
+        lines.push(`${modeVar} = Coalesce(${THEME_VAR}, ${fxStr(defName)});`);
+      } else {
+        lines.push(`// Modes: ${modes.map((m) => m.name).join(', ')}. Change ${modeVar} to switch every value below.`);
+        lines.push(`${modeVar} = ${fxStr(defName)};`);
+      }
     }
     for (const v of list) {
       const name = byId.get(v.id)!.name;
@@ -136,7 +167,16 @@ export function buildVariables(meta: VariablesMeta | null | undefined, preferred
       lines.push((others.length ? `${name} = Switch(${modeVar}, ${others.map(([m, x]) => `${fxStr(m)}, ${x}`).join(', ')}, ${dv});` : `${name} = ${dv};`) + mark);
     }
   }
-  return { byId, formulas: lines.join('\n') + '\n', count: vars.length };
+  return { byId, formulas: lines.join('\n') + '\n', count: vars.length, theme };
+}
+
+/**
+ * App.OnStart for formulas that follow the run-time theme: it creates gblThemeMode with the
+ * starting mode (named formulas can read a global variable but only Set can create one).
+ */
+export function themeOnStart(formulas: string | null | undefined): string | null {
+  const m = (formulas ?? '').match(new RegExp(`Coalesce\\(${THEME_VAR}, ("(?:[^"]|"")*")\\)`));
+  return m ? `Set(${THEME_VAR}, ${m[1]})` : null;
 }
 
 /** App.pa.yaml with the named formulas, for source control or the CLI. */
@@ -146,5 +186,6 @@ export function appYaml(formulas: string): string {
     .split('\n')
     .map((l, i) => '      ' + (i === 0 ? '=' : '') + l)
     .join('\n');
-  return `App:\n  Properties:\n    Formulas: |-\n${body}\n`;
+  const start = themeOnStart(formulas);
+  return `App:\n  Properties:\n    Formulas: |-\n${body}\n` + (start ? `    OnStart: =${start}\n` : '');
 }

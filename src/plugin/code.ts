@@ -1,7 +1,7 @@
 // Figma plugin main thread: serialises the selection into the REST shape, exports icons and
 // images, runs the shared converter and sends the Power Apps YAML to the UI.
 
-import { fromRest, planAssets, convertFrame, defaultOptions, emptyAssets, dataUri, screensYaml, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, formulaNamesById, type ConvertOptions, type ScreenResult, type MediaFile, type VariablesMeta } from '../core';
+import { themeOnStart, fromRest, planAssets, convertFrame, defaultOptions, emptyAssets, dataUri, screensYaml, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, formulaNamesById, type ConvertOptions, type ScreenResult, type MediaFile, type VariablesMeta } from '../core';
 import { controlYaml } from '../core/yaml';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -159,7 +159,8 @@ async function serialize(n: SceneNode): Promise<J> {
   if (n.type === 'INSTANCE') {
     const main = await n.getMainComponentAsync();
     if (main) o.componentName = main.parent?.type === 'COMPONENT_SET' ? main.parent.name : main.name;
-  }
+    if (main?.description) o.description = main.description;
+  } else if (n.type === 'COMPONENT' && n.description) o.description = n.description;
   if ('children' in n) o.children = await Promise.all((n.children as SceneNode[]).map(serialize));
   return o;
 }
@@ -295,6 +296,8 @@ async function convertSelection(options: Partial<ConvertOptions>) {
           : `App.Formulas: nothing new since ${pasted ? 'the formulas you pasted' : 'earlier conversions'}.`;
       }
       await figma.clientStorage.setAsync(formulasKey(), formulas);
+      const start = themeOnStart(formulas);
+      if (start) formulaNote = `${formulaNote ? formulaNote + ' ' : ''}Light/Dark switch at run time: also set App.OnStart to ${start} when pasting (the app file already does).`;
     }
   }
   const assets = emptyAssets();

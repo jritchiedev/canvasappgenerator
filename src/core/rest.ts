@@ -7,7 +7,7 @@ import type { IRNode, Paint, RGBA, TextStyle, TextSegment, NodeType, VarSlot, Re
 type J = any;
 
 export interface ComponentNames {
-  components?: Record<string, { name: string; componentSetId?: string }>;
+  components?: Record<string, { name: string; componentSetId?: string; description?: string }>;
   componentSets?: Record<string, { name: string }>;
   /** Node id -> name for prototype destinations (top-level frames). */
   frameNames?: Record<string, string>;
@@ -215,8 +215,10 @@ export function fromRest(n: J, names: ComponentNames = {}, parentBox?: { x: numb
   }
 
   let componentName: string | null = null;
+  let description: string | undefined = typeof n.description === 'string' && n.description ? n.description : undefined;
   if (n.type === 'INSTANCE') {
     const c = names.components?.[n.componentId];
+    if (c?.description) description ??= c.description;
     if (c) componentName = (c.componentSetId && names.componentSets?.[c.componentSetId]?.name) || c.name;
     else if (n.componentName) componentName = n.componentName;
   } else if (n.type === 'COMPONENT') componentName = n.name;
@@ -248,6 +250,7 @@ export function fromRest(n: J, names: ComponentNames = {}, parentBox?: { x: numb
     constraints: { h: constraintOf(n.constraints?.horizontal), v: constraintOf(n.constraints?.vertical) },
     text,
     componentName,
+    ...(description ? { description } : {}),
     vars: boundVars(n),
     reactions: reactionsOf(n, names),
     children: [],

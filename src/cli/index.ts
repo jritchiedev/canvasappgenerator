@@ -2,7 +2,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta } from '../core';
+import { themeOnStart, fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta } from '../core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
@@ -43,6 +43,8 @@ Options
                        output and embedded images, <name>.msapp is written: in Power Apps, Apps >
                        Import app > From file opens the whole app.
   --no-app             Do not write the .msapp app file
+  --no-theme-switch    Keep variable modes fixed instead of following gblThemeMode at run time
+  --no-accessibility   Skip screen reader labels, keyboard focus and contrast checks
   --list               List frames and exit
 `;
 
@@ -134,7 +136,7 @@ async function main() {
   const out = (a.out as string) || 'powerapps';
   const formulasPath = typeof a.formulas === 'string' ? a.formulas : join(out, 'App.Formulas.txt');
   const existingFormulas = existsSync(formulasPath) ? readFileSync(formulasPath, 'utf8') : '';
-  const variables = buildVariables(variablesMeta, formulaNamesById(existingFormulas));
+  const variables = buildVariables(variablesMeta, formulaNamesById(existingFormulas), { themeSwitch: !a['no-theme-switch'] });
 
   let frames = topFrames(file);
   if (a.page) frames = frames.filter((f) => f.page === a.page);
@@ -160,6 +162,7 @@ async function main() {
     variables: variables.count ? variables : null,
     responsive: a.responsive === 'off' || a.responsive === 'constraints' ? a.responsive : 'smart',
     mergeBreakpoints: !a['no-breakpoints'],
+    accessibility: !a['no-accessibility'],
   };
   const refs = frames.map((f, i) => ({ id: f.id, name: f.name, width: f.node.absoluteBoundingBox?.width ?? 0, context: f.page, i }));
   const groups = o.output === 'screen' && o.mergeBreakpoints ? groupBreakpoints(refs) : refs.map((r) => [r]);
@@ -209,6 +212,11 @@ async function main() {
       Object.entries(result.stats).map(([k, v]) => `${v} ${k}`).join(', '), '');
     for (const w of result.warnings) report.push(`- ${w}`);
     report.push('');
+    if (result.data?.length) {
+      report.push('Data to connect:', '');
+      for (const d of result.data) report.push(`- [ ] ${d.control}.${d.property}: ${d.todo}`);
+      report.push('');
+    }
   }
   if (o.output === 'screen' && results.length > 1) {
     const all = join(out, 'AllScreens.pa.yaml');
@@ -241,7 +249,10 @@ async function main() {
     o.responsive === 'off'
       ? '1. Set the screen size to the design size (Settings > Display > Size).'
       : '1. Once per app: set App layout to Responsive (Settings > Display; older Studio: turn off Scale to fit) so screens follow the device size.',
-    formulas ? '2. Select App in the Tree view and replace its Formulas property with App.Formulas.txt.' : '2. (No Figma variables were found.)',
+    formulas
+      ? '2. Select App in the Tree view and replace its Formulas property with App.Formulas.txt.' +
+        (themeOnStart(formulas) ? ` Light/Dark switch at run time: also set App.OnStart to ${themeOnStart(formulas)} (any Set(gblThemeMode, "Dark") then switches the theme).` : '')
+      : '2. (No Figma variables were found.)',
     media.size ? '3. Upload every file in media/ (Media > Upload), keeping the file names.' : '3. Pictures are embedded in the YAML; nothing to upload.',
     results.length > 1 && o.output === 'screen'
       ? '4. Open AllScreens.pa.yaml, copy it, right-click in the Tree view and Paste: every screen arrives at once.'
