@@ -213,7 +213,20 @@ What changes for Dataverse:
 
 How to try it: link `Accounts` to the Dataverse Accounts table, convert, import, and add Accounts from **Add data**. The search box, the category dropdown and the Sort button work with no formula errors or delegation warnings.
 
-Not yet: image and attachment columns and saving back to the list (forms) are later phases. For lists in other environments, see the next section.
+### Forms that save
+
+A screen with linked fields and a Save button becomes a form that writes back to the list or table. The fields keep the look you drew; the converter wires them up.
+
+- Name each field after its column: a text input `Title input {Orders.Title}`, a dropdown `{Orders.Status}`, a date picker `{Orders.Due}`, a toggle `{Orders.Paid}`.
+- Add a button named like **Save** or **Submit**. Buttons named like **Delete** and **Cancel** are wired too.
+- The fields show the item in a screen variable, `locOrdersItem` (named after the source), and are empty for a new item. Save runs `Patch(List, If(IsBlank(locOrdersItem), Defaults(List), locOrdersItem), {Title: txtTitle.Text, ...})` inside `IfError`, keeps the saved item, and shows "Saved" or the error with `Notify`. A prototype link on the Save button (back to the list, say) runs only after a successful save.
+- Delete removes the item and is disabled for a new one. Cancel resets the fields and goes back.
+- On the list screen, a linked gallery's row click and a **New** button that navigate to another screen pass the item along: `Navigate(EditOrderScreen, ScreenTransition.None, {locOrdersItem: ThisItem})`, and `Blank()` for New.
+- Each column type saves the way it needs: `Value(...)` for numbers and currency, `.SelectedDate` for dates, `.Value` for Yes/No toggles, `.Selected` for SharePoint choices, lookups and people, and `.Selected.Value` for Dataverse choices. A field that can't hold its column (a text box for a person) is left out with a note.
+
+How to try it: draw a list screen with an `{Orders}` list and a **New** button, and an edit screen with `{Orders.Title}` and `{Orders.Status}` fields and **Save**, **Delete** and **Cancel** buttons. Link both with prototype clicks, link Orders under Settings, convert with **Whole app**, import, and add the list. In Preview, pick a row, change it and save.
+
+Not yet: image and attachment columns, and Edit form controls with data cards (the form above uses your own controls and Patch), are later phases. For lists in other environments, see the next section.
 
 ## Dev, test and prod: solutions
 
