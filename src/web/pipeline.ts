@@ -3,6 +3,7 @@ import {
   buildVariables, themeOnStart, appYaml, mergeFormulas, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen,
   toYaml, formulaNamesById, screensYaml, buildMsapp, dataChecklist, type ScreenResult, type ConvertOptions, type Assets, type MediaFile,
   type VariablesMeta, contextFromRest, contextAssetRoots,
+  pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, type AppLayout,
 } from '../core';
 import type { FileApi } from './figma';
 
@@ -23,11 +24,13 @@ export interface WebOptions {
   fontScale: number;
   useVariables: boolean;
   controlSet?: 'classic' | 'modern';
+  /** Device, size and orientation of the app. Without it, responsive 'off' means a fixed app. */
+  layout?: Partial<AppLayout>;
 }
 
 export interface OutFile { name: string; kind: 'screen' | 'all' | 'formulas' | 'report'; text: string; label: string; warnings: string[] }
 export interface Step { text: string; copy?: string; media?: boolean }
-export interface Output { files: OutFile[]; media: MediaFile[]; steps: Step[]; variableCount: number; app?: { name: string; bytes: Uint8Array } }
+export interface Output { files: OutFile[]; media: MediaFile[]; steps: Step[]; variableCount: number; app?: { name: string; bytes: Uint8Array }; layout?: import('../core').ResolvedLayout }
 
 export interface ConvertInput {
   file: J;
@@ -57,8 +60,12 @@ export async function convert(input: ConvertInput, log: (s: string) => void): Pr
     mergeBreakpoints: w.mergeBreakpoints,
     controlSet: w.controlSet ?? 'classic',
   };
-  const refs = frames.map((f, i) => ({ id: f.id, name: f.name, width: f.node.absoluteBoundingBox?.width ?? 0, context: f.page, i }));
-  const groups = o.output === 'screen' && o.mergeBreakpoints ? groupBreakpoints(refs) : refs.map((r) => [r]);
+  const refs = frames.map((f, i) => ({ id: f.id, name: f.name, width: f.node.absoluteBoundingBox?.width ?? 0, height: f.node.absoluteBoundingBox?.height ?? 0, context: f.page, i }));
+  const layoutIn: Partial<AppLayout> = w.layout ?? { fit: w.responsive === 'off' ? 'fixed' : 'responsive' };
+  const picked = pickLayouts(o.output === 'screen' && o.mergeBreakpoints ? groupBreakpoints(refs) : refs.map((r) => [r]), layoutIn.device ?? 'any');
+  const groups = picked.groups;
+  const layout = resolveLayout(layoutIn, groups.flat());
+  o.responsive = layoutConvertOptions(layout, w.responsive).responsive;
   o.screenNames = planGroupScreenNames(groups);
 
   const used = new Set<string>();
@@ -67,6 +74,9 @@ export async function convert(input: ConvertInput, log: (s: string) => void): Pr
   const results: ScreenResult[] = [];
   const files: OutFile[] = [];
   const allIrs = groups.map((g) => g.map((r) => fromRest(frames[r.i].node, file)));
+  // A fixed-size app scales frames drawn at another width; layouts of one screen keep their size.
+  const fitNotes = allIrs.map((g) => (g.length === 1 ? fitFrameToLayout(g[0], layout) : null));
+  if (picked.dropped.length) log(`Left out ${picked.dropped.map((f) => f.name).join(', ')}: not drawn for this kind of device.`);
   o.context = contextFromRest(file, allIrs.flat());
   const extraRoots = contextAssetRoots(o.context);
 
@@ -108,6 +118,8 @@ export async function convert(input: ConvertInput, log: (s: string) => void): Pr
     const result = g.length > 1 ? convertBreakpointScreen(irs, assets, o, used, media) : convertFrame(irs[0], assets, o, used, media).result;
     results.push(result);
     const warnings = [...result.warnings];
+    if (fitNotes[gi]) warnings.unshift(fitNotes[gi]!);
+    if (picked.dropped.length && gi === 0) warnings.unshift(`Left out ${picked.dropped.map((f) => f.name).join(', ')}: they are not drawn for this kind of device.`);
     if (failed && gi === 0) warnings.unshift(`${failed} ${failed === 1 ? 'picture' : 'pictures'} did not download from Figma and show as grey boxes. Convert again to retry.`);
     if (!api && input.missingPictures && gi === 0) warnings.unshift(input.missingPictures);
     files.push({ name: `${result.name}.pa.yaml`, kind: 'screen', text: toYaml(result), label, warnings });
@@ -128,13 +140,10 @@ export async function convert(input: ConvertInput, log: (s: string) => void): Pr
   if (o.output === 'screen' && o.imageMode !== 'media' && results.length) {
     const name = String(file?.name || 'Figma app').replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 60) || 'Figma app';
     const merged = mergeFormulas(existingFormulas, variables.count ? variables.formulas : '');
-    app = { name, bytes: buildMsapp({ appName: name, screens: results, formulas: merged.text, responsive: o.responsive !== 'off' }) };
+    app = { name, bytes: buildMsapp({ appName: name, screens: results, formulas: merged.text, layout }) };
   }
   const steps: Step[] = [];
-  if (o.responsive === 'off') {
-    const bb = frames[0]?.node.absoluteBoundingBox;
-    steps.push({ text: `In Studio, set Settings > Display > Size to ${Math.round(bb?.width ?? 0)} × ${Math.round(bb?.height ?? 0)}.` });
-  } else steps.push({ text: 'In Studio, turn on Settings > Display > App layout: Responsive. You only do this once per app.' });
+  for (const t of layoutSteps(layout)) steps.push({ text: t });
   if (variables.count) steps.push({ text: 'Copy App.Formulas. In the Tree view select App, then paste into its Formulas property, replacing what is there.', copy: 'App.Formulas.txt' });
   const start = themeOnStart(variables.formulas);
   if (start) steps.push({ text: `For the light and dark theme, set App.OnStart to ${start}` });
@@ -142,5 +151,5 @@ export async function convert(input: ConvertInput, log: (s: string) => void): Pr
   if (o.output === 'container') steps.push({ text: 'Copy a screen, select any screen in Studio and press Ctrl+V on the canvas.', copy: files.find((f) => f.kind === 'screen')?.name });
   else if (results.length > 1) steps.push({ text: 'Copy all screens. In the Tree view, open a screen\'s ... menu and choose Paste.', copy: 'AllScreens.pa.yaml' });
   else steps.push({ text: 'Copy the screen. In the Tree view, open a screen\'s ... menu and choose Paste.', copy: files.find((f) => f.kind === 'screen')?.name });
-  return { files, media: [...media.values()], steps, variableCount: variables.count, app };
+  return { files, media: [...media.values()], steps, variableCount: variables.count, app, layout };
 }

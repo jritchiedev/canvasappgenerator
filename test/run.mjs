@@ -352,6 +352,75 @@ test('whole app file (.msapp): screens, App.Formulas and settings Studio loads f
   assert.doesNotMatch(files[`Src/${r.name}.pa.yaml`], /Navigate\(/);
   assert.match(files[`Src/${r.name}.pa.yaml`], /Notify\("Add the \w+ screen/);
 });
+test('app type: phone only, responsive, with a phone size', () => {
+  const r = core.resolveLayout({ device: 'phone', size: 'phone-390' }, []);
+  assert.deepEqual([r.width, r.height, r.orientation, r.scaleToFit, r.lockOrientation, r.minWidth, r.minHeight], [390, 844, 'portrait', false, true, 320, 568]);
+  // landscape swaps the preset; a custom size is clamped to Studio's range
+  assert.deepEqual([core.resolveLayout({ device: 'phone', size: 'phone-390', orientation: 'landscape' }, []).width], [844]);
+  assert.equal(core.resolveLayout({ size: 'custom', width: 9000, height: 20 }, []).width, 3840);
+  // 'design' takes the first frame drawn for the device
+  const d = core.resolveLayout({ device: 'phone' }, [{ name: 'Home – Desktop', width: 1440, height: 900 }, { name: 'Home – Mobile', width: 375, height: 812 }]);
+  assert.deepEqual([d.width, d.height], [375, 812]);
+  // any device keeps Studio's own minimum and does not lock orientation
+  const any = core.resolveLayout({}, [{ name: 'Home', width: 1440, height: 900 }]);
+  assert.deepEqual([any.minWidth, any.lockOrientation, any.orientation], [null, false, 'landscape']);
+  // phone only keeps the phone layout of a screen drawn at several widths
+  const refs = [
+    { id: 'm', name: 'Home – Mobile', width: 390, context: 'App' },
+    { id: 't', name: 'Home (Tablet 834)', width: 834, context: 'App' },
+    { id: 'd', name: 'Home – Desktop', width: 1440, context: 'App' },
+    { id: 's', name: 'Settings', width: 390, context: 'App' },
+  ];
+  const groups = core.groupBreakpoints(refs);
+  const phone = core.pickLayouts(groups, 'phone');
+  assert.deepEqual(phone.groups.map((g) => g.map((f) => f.id)), [['m'], ['s']]);
+  assert.deepEqual(phone.dropped.map((f) => f.id), ['t', 'd']);
+  assert.deepEqual(core.pickLayouts(groups, 'desktop').groups.map((g) => g.map((f) => f.id)), [['d'], ['s']]);
+  assert.equal(core.pickLayouts(groups, 'any').groups[0].length, 3);
+  // the app file carries the settings
+  const res = core.convertFrame(core.fromRest(fr('p', 'Home', 390, 844, [box('b', 'Bar', 0, 0, 390, 64)])), core.emptyAssets(), { output: 'screen' }).result;
+  const files = Object.fromEntries(core.msappFiles({ appName: 'Phone', screens: [res], layout: r }).map((f) => [f.name, new TextDecoder().decode(f.data)]));
+  const props = JSON.parse(files['Properties.json']);
+  assert.deepEqual(
+    [props.DocumentLayoutWidth, props.DocumentLayoutHeight, props.DocumentLayoutOrientation, props.DocumentLayoutScaleToFit, props.DocumentLayoutMaintainAspectRatio, props.DocumentLayoutLockOrientation, props.DocumentAppType],
+    [390, 844, 'portrait', false, false, true, 'DesktopOrTablet'],
+  );
+  const app = YAML.parse(files['Src/App.pa.yaml']);
+  assert.ok(validate(app), JSON.stringify(validate.errors?.slice(0, 3)));
+  assert.equal(app.App.Properties.MinScreenWidth, '=320');
+  assert.equal(app.App.Properties.MinScreenHeight, '=568');
+  const steps = core.layoutSteps(r).join(' ');
+  assert.match(steps, /Portrait, Size: Custom, 390 × 844, App layout: Responsive/);
+  assert.match(steps, /Lock orientation on/);
+  assert.match(steps, /MinScreenWidth to 320/);
+  assert.deepEqual(core.layoutConvertOptions(r, 'constraints'), { responsive: 'constraints' });
+});
+test('app type: fixed apps scale frames to the chosen width', () => {
+  const r = core.resolveLayout({ device: 'phone', fit: 'fixed', size: 'phone-390' }, []);
+  assert.deepEqual([r.scaleToFit, r.lockAspect, r.lockOrientation, r.minWidth], [true, true, true, null]);
+  assert.deepEqual(core.layoutConvertOptions(r, 'smart'), { responsive: 'off' });
+  const text = { id: 'tx', name: 'Title', type: 'TEXT', visible: true, characters: 'Hi', absoluteBoundingBox: { x: 15, y: 30, width: 150, height: 30 }, fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }], style: { fontFamily: 'Inter', fontWeight: 400, fontSize: 20, textAlignHorizontal: 'LEFT', textAlignVertical: 'TOP', textAutoResize: 'NONE' }, children: [] };
+  const root = core.fromRest(fr('p', 'Home', 375, 812, [box('b', 'Bar', 0, 0, 375, 60, { cornerRadius: 10 }), text]));
+  const note = core.fitFrameToLayout(root, r);
+  assert.match(note, /scaled by 104%/);
+  assert.equal(root.width, 390);
+  const bar = root.children[0];
+  assert.deepEqual([bar.width, bar.height, bar.radii[0]], [390, 62.4, 10.4]);
+  assert.equal(root.children[1].text.style.fontSize, 20.8);
+  // a frame taller than the app is called out
+  const tall = core.fromRest(fr('q', 'Long', 390, 1400, []));
+  assert.match(core.fitFrameToLayout(tall, r), /cut off/);
+  // responsive apps are not scaled; a desktop frame in a phone app is called out
+  const pr = core.resolveLayout({ device: 'phone' }, []);
+  const wide = core.fromRest(fr('w', 'Dashboard', 1440, 900, []));
+  assert.match(core.fitFrameToLayout(wide, pr), /not a phone layout/);
+  assert.equal(wide.width, 1440);
+  // the older responsive: false call still makes a fixed app at the first screen's size
+  const res = core.convertFrame(root, core.emptyAssets(), { output: 'screen', responsive: 'off' }).result;
+  const props = JSON.parse(new TextDecoder().decode(core.msappFiles({ appName: 'F', screens: [res], responsive: false }).find((f) => f.name === 'Properties.json').data));
+  assert.deepEqual([props.DocumentLayoutScaleToFit, props.DocumentLayoutWidth, props.DocumentLayoutHeight], [true, 390, 844]);
+  assert.match(core.layoutSteps(r)[0], /App layout: Scale to fit/);
+});
 test('media mode references uploaded files by name and lists them', () => {
   const { yaml: y, result } = core.convertFrame(ir, assets, { output: 'screen', variables, imageMode: 'media' });
   assert.ok(result.media.length >= 2, 'media files: ' + result.media.length);

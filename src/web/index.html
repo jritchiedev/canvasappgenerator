@@ -158,7 +158,24 @@
       <label class="out"><input type="radio" name="out" value="app" /><span><b>A whole app</b><small>Download an .msapp and import it in Power Apps.</small></span></label>
     </fieldset>
     <div class="quick">
-      <label class="check"><input type="checkbox" id="q-responsive" /> Resize for phone, tablet and desktop</label>
+      <fieldset class="apptype">
+        <legend>App type</legend>
+        <label class="field-row" for="a-device">For
+          <select id="a-device"><option value="any">Phone, tablet and desktop</option><option value="phone">Phone only</option><option value="tablet">Tablet only</option><option value="desktop">Desktop and web only</option></select></label>
+        <label class="field-row" for="a-fit">Layout
+          <select id="a-fit"><option value="responsive">Responsive, fills the screen</option><option value="fixed">Fixed, scaled to fit</option></select></label>
+        <label class="field-row" for="a-size">Screen size
+          <select id="a-size"></select></label>
+        <div class="field-row" id="a-custom" hidden><span>Custom</span>
+          <span class="wh"><input type="number" id="a-w" min="50" max="3840" aria-label="Width" /> × <input type="number" id="a-h" min="50" max="3840" aria-label="Height" /></span></div>
+        <div class="pair">
+          <label class="field-row" for="a-orient">Orientation
+            <select id="a-orient"><option value="auto">Auto</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
+          <label class="field-row" for="a-lock">Lock orientation
+            <select id="a-lock"><option value="auto">Automatic</option><option value="on">On</option><option value="off">Off</option></select></label>
+        </div>
+        <p class="hint" id="a-hint"></p>
+      </fieldset>
       <label class="check"><input type="checkbox" id="q-variables" /> Figma variables become App.Formulas</label>
       <label class="check"><input type="checkbox" id="q-modern" /> Use modern (Fluent) controls</label>
       <button class="link" type="button" id="open-settings">All settings</button>
@@ -183,10 +200,10 @@
         <label class="check"><input type="radio" name="s-images" value="media" /> As files you upload to Media</label>
       </fieldset>
       <fieldset>
-        <legend>Sizing</legend>
-        <label class="check"><input type="radio" name="s-sizing" value="smart" /> Fit any screen size</label>
+        <legend>Resizing in responsive apps</legend>
+        <label class="check"><input type="radio" name="s-sizing" value="smart" /> Figma constraints and good guesses</label>
         <label class="check"><input type="radio" name="s-sizing" value="constraints" /> Only what Figma constraints say</label>
-        <label class="check"><input type="radio" name="s-sizing" value="off" /> Fixed, exactly as drawn</label>
+        <p class="hint">For a fixed app, choose Layout: Fixed under App type.</p>
       </fieldset>
       <fieldset>
         <legend>Layers</legend>

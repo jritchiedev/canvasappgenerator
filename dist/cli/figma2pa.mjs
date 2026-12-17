@@ -8409,6 +8409,175 @@ var MSAPP_TEMPLATE = { "Header.json": '{"DocVersion":"1.349","MinVersionToLoad":
   ]\r
 }`, "References/DataSources.json": '{\r\n  "DataSources": []\r\n}', "References/ModernThemes.json": '{\r\n  "Themes": [\r\n    {\r\n      "EntityName": "PowerAppsTheme",\r\n      "ThemeName": "PowerAppsTheme"\r\n    }\r\n  ]\r\n}', "References/Resources.json": '{\r\n  "Resources": []\r\n}', "References/Templates.json": '{\r\n  "UsedTemplates": []\r\n}', "Resources/PublishInfo.json": '{"AppName":"F2PATemplate","BackgroundColor":"RGBA(0,176,240,1)","PublishTarget":"player","LogoFileName":"","IconColor":"RGBA(255,255,255,1)","IconName":"Edit","PublishResourcesLocally":false,"PublishDataLocally":false,"UserLocale":"en-US"}' };
 
+// src/core/applayout.ts
+var defaultAppLayout = { device: "any", fit: "responsive", size: "design", orientation: "auto", lockOrientation: "auto" };
+var SIZE_PRESETS = {
+  phone: [
+    { id: "phone-390", label: "iPhone 12 to 14 (390 \xD7 844)", width: 390, height: 844 },
+    { id: "phone-393", label: "iPhone 15, 16 and Pixel (393 \xD7 852)", width: 393, height: 852 },
+    { id: "phone-402", label: "iPhone 16 Pro and 17 (402 \xD7 874)", width: 402, height: 874 },
+    { id: "phone-430", label: "iPhone Plus and Pro Max (430 \xD7 932)", width: 430, height: 932 },
+    { id: "phone-375", label: "iPhone SE and mini (375 \xD7 667)", width: 375, height: 667 },
+    { id: "phone-360", label: "Android, compact (360 \xD7 800)", width: 360, height: 800 },
+    { id: "phone-412", label: "Android, Galaxy and Pixel XL (412 \xD7 915)", width: 412, height: 915 }
+  ],
+  tablet: [
+    { id: "tablet-820", label: "iPad (820 \xD7 1180)", width: 820, height: 1180 },
+    { id: "tablet-744", label: "iPad mini (744 \xD7 1133)", width: 744, height: 1133 },
+    { id: "tablet-834", label: 'iPad Air and Pro 11" (834 \xD7 1194)', width: 834, height: 1194 },
+    { id: "tablet-1024", label: 'iPad Pro 13" (1024 \xD7 1366)', width: 1024, height: 1366 },
+    { id: "tablet-800", label: "Android tablet (800 \xD7 1280)", width: 800, height: 1280 },
+    { id: "tablet-768", label: "Power Apps 16:9 (768 \xD7 1366)", width: 768, height: 1366 },
+    { id: "tablet-911", label: "Power Apps 3:2 (911 \xD7 1366)", width: 911, height: 1366 }
+  ],
+  desktop: [
+    { id: "desktop-1366", label: "Laptop, Power Apps default (1366 \xD7 768)", width: 1366, height: 768 },
+    { id: "desktop-1440", label: "Laptop (1440 \xD7 900)", width: 1440, height: 900 },
+    { id: "desktop-1536", label: "Laptop at 125% (1536 \xD7 864)", width: 1536, height: 864 },
+    { id: "desktop-1920", label: "Full HD (1920 \xD7 1080)", width: 1920, height: 1080 },
+    { id: "desktop-1280", label: "Small window (1280 \xD7 720)", width: 1280, height: 720 }
+  ]
+};
+var MIN_SIZE = {
+  any: null,
+  // Studio's own default
+  phone: [320, 568],
+  tablet: [600, 600],
+  desktop: [1024, 600]
+};
+var DEVICE_LABELS = {
+  any: "Phone, tablet and desktop",
+  phone: "Phone only",
+  tablet: "Tablet only",
+  desktop: "Desktop and web only"
+};
+function presetById(id) {
+  for (const list of Object.values(SIZE_PRESETS)) {
+    const p = list.find((x) => x.id === id);
+    if (p) return p;
+  }
+  return void 0;
+}
+function frameFitsDevice(device, name, width) {
+  if (device === "any") return true;
+  const d = deviceLabel(name, width);
+  return device === "phone" ? d === "Phone" : device === "tablet" ? d === "Tablet" : d === "Desktop";
+}
+function normalizeLayout(l) {
+  const v = { ...defaultAppLayout, ...l ?? {} };
+  if (!["any", "phone", "tablet", "desktop"].includes(v.device)) v.device = "any";
+  if (v.fit !== "fixed") v.fit = "responsive";
+  if (!["auto", "portrait", "landscape"].includes(v.orientation)) v.orientation = "auto";
+  if (!["auto", "on", "off"].includes(v.lockOrientation)) v.lockOrientation = "auto";
+  if (v.size !== "design" && v.size !== "custom" && !presetById(v.size)) v.size = "design";
+  return v;
+}
+function resolveLayout(layout, frames) {
+  const l = normalizeLayout(layout);
+  let w;
+  let h;
+  const preset = presetById(l.size);
+  if (l.size === "custom" && l.width && l.height) [w, h] = [l.width, l.height];
+  else if (preset) [w, h] = [preset.width, preset.height];
+  else {
+    const f = frames.find((x) => frameFitsDevice(l.device, x.name, x.width)) ?? frames[0];
+    if (f) [w, h] = [f.width, f.height];
+    else {
+      const p = l.device === "any" ? SIZE_PRESETS.desktop[0] : SIZE_PRESETS[l.device][0];
+      [w, h] = [p.width, p.height];
+    }
+  }
+  if (l.orientation === "portrait" && w > h || l.orientation === "landscape" && h > w) [w, h] = [h, w];
+  w = Math.min(3840, Math.max(50, Math.round(w)));
+  h = Math.min(3840, Math.max(50, Math.round(h)));
+  const fixed = l.fit === "fixed";
+  const min = fixed ? null : MIN_SIZE[l.device];
+  return {
+    device: l.device,
+    fit: l.fit,
+    width: w,
+    height: h,
+    orientation: w > h ? "landscape" : "portrait",
+    scaleToFit: fixed,
+    lockAspect: fixed,
+    lockOrientation: l.lockOrientation === "on" || l.lockOrientation === "auto" && (fixed || l.device === "phone"),
+    minWidth: min ? Math.min(min[0], w) : null,
+    minHeight: min ? Math.min(min[1], h) : null
+  };
+}
+function pickLayouts(groups, device) {
+  if (device === "any") return { groups, dropped: [] };
+  const dropped = [];
+  const out = groups.map((g) => {
+    if (g.length < 2) return g;
+    let keep2 = g.filter((f) => frameFitsDevice(device, f.name, f.width));
+    if (!keep2.length) keep2 = [device === "desktop" ? g[g.length - 1] : g[0]];
+    if (keep2.length > 1) keep2 = [device === "desktop" ? keep2[keep2.length - 1] : keep2[0]];
+    dropped.push(...g.filter((f) => !keep2.includes(f)));
+    return keep2;
+  });
+  return { groups: out, dropped };
+}
+function layoutConvertOptions(r, sizing = "smart") {
+  return { responsive: r.fit === "fixed" ? "off" : sizing === "off" ? "smart" : sizing };
+}
+function fitFrameToLayout(root, r) {
+  const notes = [];
+  if (r.fit === "fixed" && root.width > 0 && Math.abs(root.width - r.width) >= 1) {
+    const k = r.width / root.width;
+    scaleTree(root, k);
+    root.x = 0;
+    root.y = 0;
+    notes.push(`"${root.name}" was drawn ${Math.round(root.width / k)} px wide and is scaled by ${Math.round(k * 100)}% to fill the ${r.width} px app.`);
+  }
+  if (r.fit === "fixed" && root.height > r.height + 1) {
+    notes.push(`"${root.name}" is ${Math.round(root.height)} px tall but the app is ${r.height} px; content below ${r.height} px is cut off. Put long content in a scrolling container, or choose a taller size.`);
+  }
+  if (r.fit === "responsive" && r.device !== "any" && !frameFitsDevice(r.device, root.name, root.width)) {
+    const what = r.device === "phone" ? "a phone" : r.device === "tablet" ? "a tablet" : "a desktop";
+    notes.push(`"${root.name}" is ${Math.round(root.width)} px wide, which is not ${what} layout. It is resized to fit, but a frame drawn for ${what} will look better.`);
+  }
+  return notes.length ? notes.join(" ") : null;
+}
+function scaleTree(n, k) {
+  const s = (v) => Math.round(v * k * 100) / 100;
+  n.x = s(n.x);
+  n.y = s(n.y);
+  n.width = s(n.width);
+  n.height = s(n.height);
+  n.strokeWeight = s(n.strokeWeight);
+  n.radii = n.radii.map(s);
+  if (n.shadow) n.shadow = { ...n.shadow, radius: s(n.shadow.radius), offsetX: s(n.shadow.offsetX), offsetY: s(n.shadow.offsetY) };
+  if (n.layout) {
+    const p = n.layout.padding;
+    n.layout = { ...n.layout, gap: s(n.layout.gap), padding: { top: s(p.top), right: s(p.right), bottom: s(p.bottom), left: s(p.left) } };
+  }
+  if (n.text) {
+    const st = (t) => ({ ...t, fontSize: s(t.fontSize), lineHeightPx: t.lineHeightPx == null ? null : s(t.lineHeightPx), letterSpacing: s(t.letterSpacing) });
+    n.text = { ...n.text, style: st(n.text.style), segments: n.text.segments.map((g) => ({ ...g, style: st(g.style) })) };
+  }
+  for (const c of n.children) scaleTree(c, k);
+}
+function layoutSteps(r) {
+  const size = `Size: Custom, ${r.width} \xD7 ${r.height}`;
+  const lock = `Lock orientation ${r.lockOrientation ? "on" : "off"}`;
+  const steps = [
+    r.fit === "fixed" ? `In Settings > Display, choose Orientation: ${cap(r.orientation)}, ${size}, App layout: Scale to fit (older Studio: Scale to fit on, Lock aspect ratio on), ${lock}.` : `In Settings > Display, choose Orientation: ${cap(r.orientation)}, ${size}, App layout: Responsive (older Studio: Scale to fit off), ${lock}.`
+  ];
+  if (r.minWidth != null) steps.push(`Select App in the Tree view and set MinScreenWidth to ${r.minWidth} and MinScreenHeight to ${r.minHeight}, so smaller windows scroll instead of squeezing the layout.`);
+  return steps;
+}
+function layoutSummary(r) {
+  return `${DEVICE_LABELS[r.device]}, ${r.fit === "fixed" ? "scaled to fit" : "responsive"}, ${r.width} \xD7 ${r.height} ${r.orientation}${r.lockOrientation ? ", orientation locked" : ""}.`;
+}
+function layoutAppProps(r) {
+  const p = {};
+  if (r.minWidth != null) p.MinScreenWidth = `=${r.minWidth}`;
+  if (r.minHeight != null) p.MinScreenHeight = `=${r.minHeight}`;
+  return p;
+}
+var cap = (s) => s[0].toUpperCase() + s.slice(1);
+
 // src/core/msapp.ts
 var enc = {
   encode(s) {
@@ -8449,7 +8618,7 @@ function b64(s) {
   return out;
 }
 var SRC_HEADER = "# Generated from Figma by figma-to-powerapps.\n";
-function appSource(formulas, start) {
+function appSource(formulas, start, extra = {}) {
   let out = "App:\n  Properties:\n";
   const f = (formulas ?? "").trimEnd();
   if (f) {
@@ -8461,16 +8630,24 @@ function appSource(formulas, start) {
   out += `    StartScreen: =${start}
 `;
   out += "    Theme: =PowerAppsTheme\n";
+  for (const [k, v] of Object.entries(extra)) out += `    ${k}: ${v}
+`;
   return SRC_HEADER + out;
 }
 function msappFiles(o) {
   if (!o.screens.length) throw new Error("No screens to put in the app.");
   const screens = o.screens.filter((s) => s.kind === "screen");
   if (screens.length !== o.screens.length) throw new Error("A whole app needs Screen output, not Container.");
-  const responsive = o.responsive !== false;
   const first = screens[0];
-  const width = Math.round(o.width ?? first.width);
-  const height = Math.round(o.height ?? first.height);
+  const layout = o.layout ?? resolveLayout(
+    {
+      fit: o.responsive === false ? "fixed" : "responsive",
+      size: o.width && o.height ? "custom" : "design",
+      width: o.width,
+      height: o.height
+    },
+    [{ name: first.name, width: first.width, height: first.height }]
+  );
   const now = o.now ?? /* @__PURE__ */ new Date();
   const ids = o.ids ?? { app: uuid(), file: uuid() };
   const files = { ...MSAPP_TEMPLATE };
@@ -8478,21 +8655,20 @@ function msappFiles(o) {
   props2.Name = b64(o.appName) + ".msapp";
   props2.Id = ids.app;
   props2.FileID = ids.file;
-  props2.DocumentLayoutScaleToFit = !responsive;
-  props2.DocumentLayoutMaintainAspectRatio = !responsive;
-  if (!responsive) {
-    props2.DocumentLayoutWidth = width;
-    props2.DocumentLayoutHeight = height;
-    props2.DocumentLayoutOrientation = width >= height ? "landscape" : "portrait";
-  }
-  props2.DocumentAppType = width < 600 && !responsive ? "Phone" : "DesktopOrTablet";
+  props2.DocumentLayoutScaleToFit = layout.scaleToFit;
+  props2.DocumentLayoutMaintainAspectRatio = layout.lockAspect;
+  props2.DocumentLayoutLockOrientation = layout.lockOrientation;
+  props2.DocumentLayoutWidth = layout.width;
+  props2.DocumentLayoutHeight = layout.height;
+  props2.DocumentLayoutOrientation = layout.orientation;
+  props2.DocumentAppType = "DesktopOrTablet";
   props2.ControlCount = {};
   files["Properties.json"] = JSON.stringify(props2);
   const pub = JSON.parse(files["Resources/PublishInfo.json"]);
   pub.AppName = o.appName;
   files["Resources/PublishInfo.json"] = JSON.stringify(pub);
   for (const k of Object.keys(files)) if (k.startsWith("Controls/") && k !== "Controls/1.json") delete files[k];
-  files["Src/App.pa.yaml"] = appSource(o.formulas, first.name);
+  files["Src/App.pa.yaml"] = appSource(o.formulas, first.name, layoutAppProps(layout));
   const known = new Set(screens.map((s) => s.name));
   const fixNav = (y) => y.replace(/Navigate\(([A-Za-z_][A-Za-z0-9_]*), ScreenTransition\.None\)/g, (m, t) => known.has(t) ? m : `Notify("Add the ${t} screen to make this work.", NotificationType.Information)`);
   const defs = /* @__PURE__ */ new Map();
@@ -8867,6 +9043,7 @@ function convertFrame(root, assets, options = {}, usedNames, mediaPool) {
 }
 
 // src/cli/index.ts
+var PRESETS = Object.values(SIZE_PRESETS).flat().map((p) => p.id).join(", ");
 var HELP = `figma2pa: convert Figma frames into Power Apps canvas YAML
 
 Usage
@@ -8897,6 +9074,19 @@ Options
   --responsive smart|constraints|off
                        How layouts follow the device size (default smart: Figma constraints plus
                        sensible guesses; constraints: only what Figma sets; off: fixed pixels)
+  --device any|phone|tablet|desktop
+                       Kind of app (default any). phone: only phone layouts are kept, the app is
+                       sized for a phone and portrait is locked; tablet and desktop likewise.
+  --fit responsive|fixed
+                       responsive (default): screens fill the device (Scale to fit off).
+                       fixed: the design keeps its size and the app scales to fit (same as
+                       --responsive off); frames of another width are scaled to the app's width.
+  --size design|<preset>|<W>x<H>
+                       App size. design (default): the frames' size. Presets:
+                       ${PRESETS}
+  --orientation auto|portrait|landscape
+  --lock-orientation auto|on|off
+                       auto (default): on for phone and fixed apps
   --modern             Use modern (Fluent) input controls instead of classic ones
   --no-breakpoints     Keep Mobile/Tablet/Desktop versions of a screen as separate screens instead
                        of one screen that switches layout by width
@@ -8910,6 +9100,19 @@ Options
                        per layer with a fix, and write <out>/design-check.md
   --list               List frames and exit
 `;
+function layoutFromArgs(a, fixed) {
+  const l = { fit: a.fit === "fixed" || fixed && a.fit !== "responsive" ? "fixed" : "responsive" };
+  if (typeof a.device === "string") l.device = a.device;
+  if (typeof a.orientation === "string") l.orientation = a.orientation;
+  if (typeof a["lock-orientation"] === "string") l.lockOrientation = a["lock-orientation"];
+  if (typeof a.size === "string") {
+    const m = /^(\d+)\s*[x×]\s*(\d+)$/i.exec(a.size);
+    if (m) Object.assign(l, { size: "custom", width: +m[1], height: +m[2] });
+    else if (a.size === "design" || Object.values(SIZE_PRESETS).flat().some((p) => p.id === a.size)) l.size = a.size;
+    else throw new Error(`Unknown --size ${a.size}. Use design, WxH or one of: ${PRESETS}`);
+  }
+  return l;
+}
 function args(argv) {
   const a = {};
   const pos = [];
@@ -8918,7 +9121,7 @@ function args(argv) {
     if (v.startsWith("--")) {
       const k = v.slice(2);
       const next = argv[i + 1];
-      if (["token", "frames", "page", "out", "output", "font-scale", "input", "images", "variables", "formulas"].includes(k) && next !== void 0) {
+      if (["token", "frames", "page", "out", "output", "font-scale", "input", "images", "variables", "formulas", "responsive", "app-name", "device", "fit", "size", "orientation", "lock-orientation"].includes(k) && next !== void 0) {
         a[k] = next;
         i++;
       } else a[k] = true;
@@ -9015,8 +9218,14 @@ async function main() {
     controlSet: a.modern ? "modern" : "classic",
     accessibility: !a["no-accessibility"]
   };
-  const refs = frames.map((f, i) => ({ id: f.id, name: f.name, width: f.node.absoluteBoundingBox?.width ?? 0, context: f.page, i }));
-  const groups = o.output === "screen" && o.mergeBreakpoints ? groupBreakpoints(refs) : refs.map((r) => [r]);
+  const refs = frames.map((f, i) => ({ id: f.id, name: f.name, width: f.node.absoluteBoundingBox?.width ?? 0, height: f.node.absoluteBoundingBox?.height ?? 0, context: f.page, i }));
+  const layoutIn = layoutFromArgs(a, o.responsive === "off");
+  const picked = pickLayouts(o.output === "screen" && o.mergeBreakpoints ? groupBreakpoints(refs) : refs.map((r) => [r]), layoutIn.device ?? "any");
+  const groups = picked.groups;
+  const layout = resolveLayout(layoutIn, groups.flat());
+  o.responsive = layoutConvertOptions(layout, o.responsive).responsive;
+  for (const f of picked.dropped) console.error(`- left out ${f.name}: not drawn for this kind of device`);
+  console.error(`App: ${layoutSummary(layout)}`);
   o.screenNames = planGroupScreenNames(groups);
   mkdirSync(out, { recursive: true });
   if (a.check) {
@@ -9033,6 +9242,7 @@ async function main() {
   const report = ["# Figma to Power Apps conversion report", ""];
   const results = [];
   const allIrs = groups.map((g) => g.map((r) => fromRest(frames[r.i].node, file)));
+  const fitNotes = allIrs.map((g) => g.length === 1 ? fitFrameToLayout(g[0], layout) : null);
   o.context = contextFromRest(file, allIrs.flat());
   const assets = emptyAssets();
   if (!offline) {
@@ -9070,6 +9280,7 @@ async function main() {
     const label2 = g.map((r) => frames[r.i].name).join(" + ");
     console.error(`\u2713 ${label2} -> ${path} (${Math.round(yaml.length / 1024)} KB)`);
     report.push(`## ${label2} -> ${result.name}`, "", `Size ${Math.round(result.width)} x ${Math.round(result.height)}. ` + Object.entries(result.stats).map(([k, v]) => `${v} ${k}`).join(", "), "");
+    if (fitNotes[gi]) report.push(`- ${fitNotes[gi]}`);
     for (const w of result.warnings) report.push(`- ${w}`);
     report.push("");
   }
@@ -9091,7 +9302,7 @@ async function main() {
   if (o.output === "screen" && o.imageMode !== "media" && !a["no-app"]) {
     const appName = String(a["app-name"] || file.name || "Figma app").slice(0, 60);
     appFile = join(out, appName.replace(/[\\/:*?"<>|]+/g, " ").trim() + ".msapp");
-    writeFileSync(appFile, buildMsapp({ appName, screens: results, formulas, responsive: o.responsive !== "off" }));
+    writeFileSync(appFile, buildMsapp({ appName, screens: results, formulas, layout }));
     console.error(`\u2713 whole app -> ${appFile} (Power Apps: Apps > Import app > From file)`);
   }
   if (media.size) {
@@ -9105,7 +9316,7 @@ async function main() {
     0,
     "Steps in Power Apps Studio:",
     "",
-    o.responsive === "off" ? "1. Set the screen size to the design size (Settings > Display > Size)." : "1. Once per app: set App layout to Responsive (Settings > Display; older Studio: turn off Scale to fit) so screens follow the device size.",
+    `1. App type: ${layoutSummary(layout)} ${layoutSteps(layout).join(" ")}`,
     formulas ? "2. Select App in the Tree view and replace its Formulas property with App.Formulas.txt." + (themeOnStart(formulas) ? ` Light/Dark switch at run time: also set App.OnStart to ${themeOnStart(formulas)} (any Set(gblThemeMode, "Dark") then switches the theme).` : "") : "2. (No Figma variables were found.)",
     media.size ? "3. Upload every file in media/ (Media > Upload), keeping the file names." : "3. Pictures are embedded in the YAML; nothing to upload.",
     results.length > 1 && o.output === "screen" ? "4. Open AllScreens.pa.yaml, copy it, right-click in the Tree view and Paste: every screen arrives at once." : "4. Paste each screen file: open it, copy, right-click in the Tree view, Paste.",

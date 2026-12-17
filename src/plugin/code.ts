@@ -4,6 +4,7 @@
 import { contextIds, buildContext, indexInstances, variantsFromJson, contextAssetRoots, type DesignContext, type IRNode } from '../core';
 import { themeOnStart, fromRest, planAssets, convertFrame, defaultOptions, SNAPSHOT_FORMAT, type Snapshot, emptyAssets, dataUri, screensYaml, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, formulaNamesById, designCheck, groupIssues, dataChecklist, type ConvertOptions, type ScreenResult, type MediaFile, type VariablesMeta } from '../core';
 import { controlYaml } from '../core/yaml';
+import { pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, SIZE_PRESETS, type AppLayout } from '../core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
@@ -427,8 +428,12 @@ async function convertSelection(options: Partial<ConvertOptions>, snapshot = fal
     figma.ui.postMessage({ type: 'progress', text: `Reading "${node.name}" (${i + 1}/${sel.length})…` });
     jsons.push(await serialize(node));
   }
-  const refs = sel.map((n, i) => ({ id: n.id, name: n.name, width: (n as FrameNode).width, context: boardOf(n)?.name ?? null, i }));
-  const groups = o.output === 'screen' && o.mergeBreakpoints !== false ? groupBreakpoints(refs) : refs.map((r) => [r]);
+  const refs = sel.map((n, i) => ({ id: n.id, name: n.name, width: (n as FrameNode).width, height: (n as FrameNode).height, context: boardOf(n)?.name ?? null, i }));
+  const layoutIn: Partial<AppLayout> = (options as J).layout ?? { fit: o.responsive === 'off' ? 'fixed' : 'responsive' };
+  const picked = pickLayouts(o.output === 'screen' && o.mergeBreakpoints !== false ? groupBreakpoints(refs) : refs.map((r) => [r]), layoutIn.device ?? 'any');
+  const groups = picked.groups;
+  const layout = resolveLayout(layoutIn, groups.flat());
+  o.responsive = layoutConvertOptions(layout, o.responsive).responsive;
   o.screenNames = planGroupScreenNames(groups);
   let formulas = '';
   let formulaNote = '';
@@ -516,7 +521,14 @@ async function convertSelection(options: Partial<ConvertOptions>, snapshot = fal
     figma.ui.postMessage({ type: 'snapshot', json: JSON.stringify(snap), fileName: `${base}.snapshot.json` });
     return;
   }
+  const layoutNotes: string[] = [];
+  if (picked.dropped.length) layoutNotes.push(`Left out ${picked.dropped.map((f) => f.name).join(', ')}: they are not drawn for this kind of device.`);
   for (const g of groups) {
+    // A fixed-size app scales frames drawn at another width; layouts of one screen keep their size.
+    if (g.length === 1) {
+      const note = fitFrameToLayout(irs[g[0].i], layout);
+      if (note) layoutNotes.push(note);
+    }
     if (g.length > 1) results.push(convertBreakpointScreen(g.map((r) => irs[r.i]), assets, o, used, media));
     else results.push(convertFrame(irs[g[0].i], assets, o, used, media).result);
   }
@@ -529,12 +541,12 @@ async function convertSelection(options: Partial<ConvertOptions>, snapshot = fal
   const appName = (figma.root.name || 'Figma app').slice(0, 60);
   if (o.output === 'screen' && o.imageMode !== 'media') {
     try {
-      msapp = buildMsapp({ appName, screens: results, formulas, responsive: o.responsive !== 'off' });
+      msapp = buildMsapp({ appName, screens: results, formulas, layout });
     } catch (e) {
       console.warn('App file failed', e);
     }
   }
-  const warnings = [...new Set(results.flatMap((r) => r.warnings))];
+  const warnings = [...new Set([...layoutNotes, ...results.flatMap((r) => r.warnings)])];
   const findings = groupIssues(results.flatMap((r) => r.issues));
   const checklist = dataChecklist(results, appName);
   const stats: Record<string, number> = {};
@@ -550,6 +562,8 @@ async function convertSelection(options: Partial<ConvertOptions>, snapshot = fal
     checklist,
     formulaNote,
     stats,
+    layout,
+    layoutSteps: layoutSteps(layout),
     frames: results.map((r) => ({ name: r.name, width: Math.round(r.width), height: Math.round(r.height) })),
     fileName: (results.length === 1 ? results[0].name : 'Screens') + '.pa.yaml',
     msapp,
@@ -588,6 +602,7 @@ figma.ui.onmessage = async (msg: J) => {
     figma.notify('Forgot the App.Formulas from earlier conversions of this file.');
   }
   else if (msg.type === 'ready') {
+    figma.ui.postMessage({ type: 'presets', presets: SIZE_PRESETS });
     figma.ui.postMessage({ type: 'options', options: (await figma.clientStorage.getAsync('options')) ?? {} });
     figma.ui.postMessage({ type: 'selection', count: figma.currentPage.selection.length });
   }

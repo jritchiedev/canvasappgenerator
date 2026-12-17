@@ -101,6 +101,13 @@ const res2 = posted.find((m) => m.type === 'result');
 if (!res2.findings?.some((f) => f.layers.length) || !/^# Data checklist for Smoke file/.test(res2.checklist)) { console.log('FAIL result findings/checklist'); process.exit(1); }
 console.log('ok    plugin result has findings and data checklist');
 
+// App type: a phone-only fixed app scales the frame to the chosen phone width and says how to set up Studio.
+posted.length = 0;
+await onmessage({ type: 'convert', options: { output: 'screen', layout: { device: 'phone', fit: 'fixed', size: 'phone-430' } } });
+const res3 = posted.find((m) => m.type === 'result');
+if (!res3 || res3.layout.width !== 430 || !res3.layoutSteps.some((t) => /Size: Custom, 430 × 932/.test(t)) || res3.frames[0].width !== 430) { console.log('FAIL app type', JSON.stringify(res3?.layout), res3?.frames); process.exit(1); }
+console.log('ok    plugin app type phone, fixed, 430 wide');
+
 // "Save test snapshot": frames, assets and Figma's PNG in one JSON the fidelity tests can convert.
 {
   posted.length = 0;

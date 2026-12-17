@@ -2,10 +2,12 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { themeOnStart, fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, designCheck, dataChecklist, type Finding, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta, contextFromRest, contextAssetRoots } from '../core';
+import { themeOnStart, fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, designCheck, dataChecklist, type Finding, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta, contextFromRest, contextAssetRoots, pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, layoutSummary, SIZE_PRESETS, type AppLayout } from '../core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
+
+const PRESETS = Object.values(SIZE_PRESETS).flat().map((p) => p.id).join(', ');
 
 const HELP = `figma2pa: convert Figma frames into Power Apps canvas YAML
 
@@ -37,6 +39,19 @@ Options
   --responsive smart|constraints|off
                        How layouts follow the device size (default smart: Figma constraints plus
                        sensible guesses; constraints: only what Figma sets; off: fixed pixels)
+  --device any|phone|tablet|desktop
+                       Kind of app (default any). phone: only phone layouts are kept, the app is
+                       sized for a phone and portrait is locked; tablet and desktop likewise.
+  --fit responsive|fixed
+                       responsive (default): screens fill the device (Scale to fit off).
+                       fixed: the design keeps its size and the app scales to fit (same as
+                       --responsive off); frames of another width are scaled to the app's width.
+  --size design|<preset>|<W>x<H>
+                       App size. design (default): the frames' size. Presets:
+                       ${PRESETS}
+  --orientation auto|portrait|landscape
+  --lock-orientation auto|on|off
+                       auto (default): on for phone and fixed apps
   --modern             Use modern (Fluent) input controls instead of classic ones
   --no-breakpoints     Keep Mobile/Tablet/Desktop versions of a screen as separate screens instead
                        of one screen that switches layout by width
@@ -51,6 +66,20 @@ Options
   --list               List frames and exit
 `;
 
+function layoutFromArgs(a: Record<string, string | boolean>, fixed: boolean): Partial<AppLayout> {
+  const l: Partial<AppLayout> = { fit: a.fit === 'fixed' || (fixed && a.fit !== 'responsive') ? 'fixed' : 'responsive' };
+  if (typeof a.device === 'string') l.device = a.device as AppLayout['device'];
+  if (typeof a.orientation === 'string') l.orientation = a.orientation as AppLayout['orientation'];
+  if (typeof a['lock-orientation'] === 'string') l.lockOrientation = a['lock-orientation'] as AppLayout['lockOrientation'];
+  if (typeof a.size === 'string') {
+    const m = /^(\d+)\s*[x×]\s*(\d+)$/i.exec(a.size);
+    if (m) Object.assign(l, { size: 'custom', width: +m[1], height: +m[2] });
+    else if (a.size === 'design' || Object.values(SIZE_PRESETS).flat().some((p) => p.id === a.size)) l.size = a.size;
+    else throw new Error(`Unknown --size ${a.size}. Use design, WxH or one of: ${PRESETS}`);
+  }
+  return l;
+}
+
 function args(argv: string[]) {
   const a: Record<string, string | boolean> = {};
   const pos: string[] = [];
@@ -59,7 +88,7 @@ function args(argv: string[]) {
     if (v.startsWith('--')) {
       const k = v.slice(2);
       const next = argv[i + 1];
-      if (['token', 'frames', 'page', 'out', 'output', 'font-scale', 'input', 'images', 'variables', 'formulas'].includes(k) && next !== undefined) {
+      if (['token', 'frames', 'page', 'out', 'output', 'font-scale', 'input', 'images', 'variables', 'formulas', 'responsive', 'app-name', 'device', 'fit', 'size', 'orientation', 'lock-orientation'].includes(k) && next !== undefined) {
         a[k] = next;
         i++;
       } else a[k] = true;
@@ -168,8 +197,14 @@ async function main() {
     controlSet: a.modern ? 'modern' : 'classic',
     accessibility: !a['no-accessibility'],
   };
-  const refs = frames.map((f, i) => ({ id: f.id, name: f.name, width: f.node.absoluteBoundingBox?.width ?? 0, context: f.page, i }));
-  const groups = o.output === 'screen' && o.mergeBreakpoints ? groupBreakpoints(refs) : refs.map((r) => [r]);
+  const refs = frames.map((f, i) => ({ id: f.id, name: f.name, width: f.node.absoluteBoundingBox?.width ?? 0, height: f.node.absoluteBoundingBox?.height ?? 0, context: f.page, i }));
+  const layoutIn = layoutFromArgs(a, o.responsive === 'off');
+  const picked = pickLayouts(o.output === 'screen' && o.mergeBreakpoints ? groupBreakpoints(refs) : refs.map((r) => [r]), layoutIn.device ?? 'any');
+  const groups = picked.groups;
+  const layout = resolveLayout(layoutIn, groups.flat());
+  o.responsive = layoutConvertOptions(layout, o.responsive).responsive;
+  for (const f of picked.dropped) console.error(`- left out ${f.name}: not drawn for this kind of device`);
+  console.error(`App: ${layoutSummary(layout)}`);
   o.screenNames = planGroupScreenNames(groups);
 
   mkdirSync(out, { recursive: true });
@@ -190,6 +225,8 @@ async function main() {
   // Every frame's tree first: components shared between screens become one component, and
   // overlays and component variants are looked up in the file.
   const allIrs = groups.map((g) => g.map((r) => fromRest(frames[r.i].node, file)));
+  // A fixed-size app scales frames drawn at another width; layouts of one screen keep their size.
+  const fitNotes = allIrs.map((g) => (g.length === 1 ? fitFrameToLayout(g[0], layout) : null));
   o.context = contextFromRest(file, allIrs.flat());
   const assets: Assets = emptyAssets();
   if (!offline) {
@@ -229,6 +266,7 @@ async function main() {
     console.error(`✓ ${label} -> ${path} (${Math.round(yaml.length / 1024)} KB)`);
     report.push(`## ${label} -> ${result.name}`, '', `Size ${Math.round(result.width)} x ${Math.round(result.height)}. ` +
       Object.entries(result.stats).map(([k, v]) => `${v} ${k}`).join(', '), '');
+    if (fitNotes[gi]) report.push(`- ${fitNotes[gi]}`);
     for (const w of result.warnings) report.push(`- ${w}`);
     report.push('');
   }
@@ -250,7 +288,7 @@ async function main() {
   if (o.output === 'screen' && o.imageMode !== 'media' && !a['no-app']) {
     const appName = String(a['app-name'] || file.name || 'Figma app').slice(0, 60);
     appFile = join(out, appName.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.msapp');
-    writeFileSync(appFile, buildMsapp({ appName, screens: results, formulas, responsive: o.responsive !== 'off' }));
+    writeFileSync(appFile, buildMsapp({ appName, screens: results, formulas, layout }));
     console.error(`✓ whole app -> ${appFile} (Power Apps: Apps > Import app > From file)`);
   }
   if (media.size) {
@@ -260,9 +298,7 @@ async function main() {
   }
   if (appFile) report.splice(2, 0, `Fastest: in Power Apps, Apps > Import app > From file (.msapp), pick ${appFile.split(/[\\/]/).pop()}. Studio opens the whole app. Or paste into an existing app:`, '');
   report.splice(appFile ? 4 : 2, 0, 'Steps in Power Apps Studio:', '',
-    o.responsive === 'off'
-      ? '1. Set the screen size to the design size (Settings > Display > Size).'
-      : '1. Once per app: set App layout to Responsive (Settings > Display; older Studio: turn off Scale to fit) so screens follow the device size.',
+    `1. App type: ${layoutSummary(layout)} ${layoutSteps(layout).join(' ')}`,
     formulas
       ? '2. Select App in the Tree view and replace its Formulas property with App.Formulas.txt.' +
         (themeOnStart(formulas) ? ` Light/Dark switch at run time: also set App.OnStart to ${themeOnStart(formulas)} (any Set(gblThemeMode, "Dark") then switches the theme).` : '')

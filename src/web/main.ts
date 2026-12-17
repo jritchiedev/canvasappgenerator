@@ -1,4 +1,4 @@
-import { emptyAssets, type VariablesMeta } from '../core';
+import { emptyAssets, SIZE_PRESETS, type VariablesMeta, type AppLayout } from '../core';
 import { Figma, parseFigmaUrl, parseTeamUrl, type FrameInfo } from './figma';
 import { convert, framesOf, type Output, type OutFile } from './pipeline';
 import { Penpot } from './sources/penpot';
@@ -452,12 +452,58 @@ function renderPanel() {
   $('count').textContent = n ? `${plural(n, 'frame')} selected` : 'No frames selected';
   const out = settings.app ? 'app' : settings.output;
   for (const r of document.querySelectorAll<HTMLInputElement>('input[name=out]')) r.checked = r.value === out;
-  $<HTMLInputElement>('q-responsive').checked = settings.responsive !== 'off';
+  renderAppType();
   $<HTMLInputElement>('q-variables').checked = settings.useVariables;
   $<HTMLInputElement>('q-modern').checked = settings.controlSet === 'modern';
   const btn = $<HTMLButtonElement>('convert');
   btn.disabled = !n || busy;
   btn.textContent = !n ? 'Select frames to convert' : `Convert ${plural(n, 'frame')}`;
+}
+
+const SIZE_GROUPS = { phone: 'Phone', tablet: 'Tablet', desktop: 'Desktop' } as const;
+
+function renderAppType() {
+  const l = settings.layout;
+  $<HTMLSelectElement>('a-device').value = l.device;
+  $<HTMLSelectElement>('a-fit').value = l.fit;
+  $<HTMLSelectElement>('a-orient').value = l.orientation;
+  $<HTMLSelectElement>('a-lock').value = l.lockOrientation;
+  const size = $<HTMLSelectElement>('a-size');
+  const opts: Node[] = [h('option', { value: 'design' }, 'Same as the design')];
+  for (const k of Object.keys(SIZE_GROUPS) as (keyof typeof SIZE_GROUPS)[]) {
+    if (l.device !== 'any' && l.device !== k) continue;
+    opts.push(h('optgroup', { label: SIZE_GROUPS[k] }, ...SIZE_PRESETS[k].map((p) => h('option', { value: p.id }, p.label))));
+  }
+  opts.push(h('option', { value: 'custom' }, 'Custom size'));
+  size.replaceChildren(...opts);
+  size.value = [...size.options].some((o) => o.value === l.size) ? l.size : 'design';
+  $('a-custom').hidden = size.value !== 'custom';
+  $<HTMLInputElement>('a-w').value = String(l.width ?? 390);
+  $<HTMLInputElement>('a-h').value = String(l.height ?? 844);
+  $('a-hint').textContent =
+    l.fit === 'fixed'
+      ? 'The design keeps its size and the whole app scales to the device. Frames of another width are scaled to the screen size.'
+      : l.device === 'phone'
+        ? 'Only phone frames are used. Screens fill any phone, portrait is locked, and windows narrower than 320 px scroll.'
+        : l.device === 'any'
+          ? 'Screens fill any device. Select the phone, tablet and desktop frames of a screen together to get one screen that switches layout.'
+          : `Only ${l.device} frames are used, and screens fill any ${l.device === 'tablet' ? 'tablet' : 'window'}.`;
+}
+
+function readAppType() {
+  const v = (id: string) => $<HTMLSelectElement | HTMLInputElement>(id).value;
+  const device = v('a-device') as AppLayout['device'];
+  settings.layout = {
+    device,
+    fit: v('a-fit') as AppLayout['fit'],
+    // A preset for another device does not carry over when the device changes.
+    size: device !== settings.layout.device && v('a-size').startsWith(settings.layout.device + '-') ? 'design' : v('a-size'),
+    width: parseInt(v('a-w'), 10) || undefined,
+    height: parseInt(v('a-h'), 10) || undefined,
+    orientation: v('a-orient') as AppLayout['orientation'],
+    lockOrientation: v('a-lock') as AppLayout['lockOrientation'],
+  };
+  saveSettings();
 }
 
 function saveSettings() {
@@ -779,10 +825,7 @@ function wire() {
       saveSettings();
     });
   }
-  $('q-responsive').addEventListener('change', (e) => {
-    settings.responsive = (e.target as HTMLInputElement).checked ? (settings.responsive === 'off' ? 'smart' : settings.responsive) : 'off';
-    saveSettings();
-  });
+  for (const id of ['a-device', 'a-fit', 'a-size', 'a-w', 'a-h', 'a-orient', 'a-lock']) $(id).addEventListener('change', readAppType);
   $('q-variables').addEventListener('change', (e) => {
     settings.useVariables = (e.target as HTMLInputElement).checked;
     saveSettings();
