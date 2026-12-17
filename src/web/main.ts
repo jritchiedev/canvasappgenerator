@@ -455,6 +455,7 @@ function renderPanel() {
   renderAppType();
   $<HTMLInputElement>('q-variables').checked = settings.useVariables;
   $<HTMLInputElement>('q-modern').checked = settings.controlSet === 'modern';
+  $<HTMLInputElement>('q-icons').checked = !!settings.builtinIcons;
   const btn = $<HTMLButtonElement>('convert');
   btn.disabled = !n || busy;
   btn.textContent = !n ? 'Select frames to convert' : `Convert ${plural(n, 'frame')}`;
@@ -930,6 +931,10 @@ function wire() {
   });
   $('q-modern').addEventListener('change', (e) => {
     settings.controlSet = (e.target as HTMLInputElement).checked ? 'modern' : 'classic';
+    saveSettings();
+  });
+  $('q-icons').addEventListener('change', (e) => {
+    settings.builtinIcons = (e.target as HTMLInputElement).checked;
     saveSettings();
   });
   $('open-settings').addEventListener('click', () => {

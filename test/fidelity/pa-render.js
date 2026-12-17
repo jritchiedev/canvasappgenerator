@@ -389,10 +389,34 @@
           const inner = prev[key] ? { Width: prev[key].iw, Height: prev[key].ih } : { Width: el.clientWidth, Height: el.clientHeight };
           for (const k of kids) draw(k, el, inner, item, null, suffix);
         }
-      } else if (type === 'Label' || type === 'Classic/Button') {
+      } else if (type === 'Label' || type === 'Classic/Button' || type === 'Timer') {
         font();
         pad();
         textBox(str(get('Text', '')));
+      } else if (type === 'Classic/Icon') {
+        // The built-in glyphs are not available here: a stroke in the icon's colour marks the spot.
+        const col = css(get('Color', { r: 0, g: 0, b: 0, a: 1 }));
+        el.innerHTML = `<div style="position:absolute;left:20%;top:20%;width:60%;height:60%;border:${Math.max(1, size.Width / 12)}px solid ${col};border-radius:20%"></div>`;
+      } else if (type === 'ListBox') {
+        font();
+        const items = get('Items', []);
+        const def = str(get('Default', ''));
+        (Array.isArray(items) ? items : []).forEach((it) => {
+          const v = it && typeof it === 'object' ? str(it.Value ?? '') : str(it);
+          const row = document.createElement('div');
+          row.style.cssText = `padding:2px ${num(get('ItemPaddingLeft', 10))}px;white-space:nowrap;overflow:hidden`;
+          if (v === def) { const sf = get('SelectionFill'); const sc = get('SelectionColor'); if (sf) row.style.background = css(sf); if (sc) row.style.color = css(sc); }
+          row.textContent = v;
+          el.appendChild(row);
+        });
+      } else if (type === 'RichTextEditor') {
+        st.border = '1px solid #c8c6c4';
+        st.fontSize = '13px';
+        el.innerHTML = '<div style="height:28px;border-bottom:1px solid #e1dfdd;background:#faf9f8"></div>';
+        const body = document.createElement('div');
+        body.style.cssText = 'padding:6px;white-space:pre-wrap';
+        body.textContent = str(get('Default', '')).replace(/<[^>]+>/g, '');
+        el.appendChild(body);
       } else if (type === 'HtmlViewer') {
         font();
         pad();

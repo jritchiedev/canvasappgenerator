@@ -16,6 +16,10 @@ export const MODERN = {
   radio: 'ModernRadio@1.0.2',
   slider: 'ModernSlider@1.0.2',
   rating: 'ModernRating@1.1.0',
+  number: 'ModernNumberInput@1.1.3',
+  progress: 'ModernProgressBar@1.0.0',
+  spinner: 'ModernSpinner@1.1.0',
+  link: 'ModernLink@1.0.1',
 };
 
 const PLACE = ['X', 'Y', 'Width', 'Height', 'Visible', 'DisplayMode', 'AccessibleLabel', 'AlignInContainer', 'FillPortions', 'LayoutMinWidth', 'LayoutMinHeight', 'LayoutMaxWidth', 'LayoutMaxHeight'];
@@ -38,8 +42,25 @@ function brand(c: string | undefined): string | undefined {
   return c;
 }
 
+/** A text link that opens a web page: the classic version is a transparent button with underlined
+ *  text whose OnSelect is Launch("..."). */
+function link(c: Control): Control | null {
+  const p = c.props;
+  const url = p.OnSelect?.match(/^Launch\(("(?:[^"]|"")*")\)$/)?.[1];
+  if (!url || p.Underline !== 'true' || !/^RGBA\(\d+,\s*\d+,\s*\d+,\s*0\)$/.test(p.Fill ?? '')) return null;
+  // Studio (ModernLink@1.0.1) knows URL, not the Url the docs show, and has no Tooltip.
+  const out = keep(p, [...PLACE, ...TEXT, 'Text', 'Align', 'VerticalAlign', 'Italic']);
+  out.URL = url;
+  // The design's text box has no inner space; the Fluent link pads by 5 and would clip the text.
+  for (const side of ['PaddingTop', 'PaddingBottom', 'PaddingLeft', 'PaddingRight']) out[side] = '0';
+  out.Underline = 'true';
+  return { ...c, control: MODERN.link, props: out };
+}
+
 function button(c: Control): Control | null {
   const p = c.props;
+  const asLink = link(c);
+  if (asLink) return asLink;
   // Transparent click layers stay classic: a modern button always paints a background. The
   // accessibility pass gives them invisible text (fully transparent Color), so check that too.
   if (!p.Text || p.Text === '""' || /^RGBA\(\d+,\s*\d+,\s*\d+,\s*0\)$/.test(p.Color ?? '')) return null;
@@ -61,8 +82,18 @@ function button(c: Control): Control | null {
   return { ...c, control: MODERN.button, props: out };
 }
 
+function numberInput(c: Control): Control {
+  const p = c.props;
+  const out = keep(p, [...PLACE, ...TEXT, ...BOX, 'OnChange', 'Align']);
+  if (p.Default && /^-?\d+(\.\d+)?$/.test(p.Default)) out.Default = p.Default;
+  if (p.HintText) out.HintText = p.HintText;
+  out.Appearance = 'Appearance.Outline';
+  return { ...c, control: MODERN.number, props: out };
+}
+
 function input(c: Control): Control {
   const p = c.props;
+  if (p.Format === 'TextFormat.Number') return numberInput(c);
   const out = keep(p, [...PLACE, ...TEXT, ...BOX, 'Default', 'OnChange', 'Align']);
   if (p.HintText) out.Placeholder = p.HintText;
   if (p.Mode === 'TextMode.Password') out.Type = 'TextInputType.Password';
@@ -144,6 +175,25 @@ function rating(c: Control): Control {
   return { ...c, control: MODERN.rating, props: out };
 }
 
+/** A track with a value bar inside (see progress() in convert.ts): Fluent's progress bar. */
+function progress(c: Control): Control | null {
+  const share = Number(c.children[0]?.props.Width?.match(/^Parent\.Width \* ([\d.]+)$/)?.[1] ?? NaN);
+  if (!Number.isFinite(share)) return null;
+  const out = keep(c.props, PLACE);
+  out.Value = String(Math.round(share * 100));
+  out.Max = '100';
+  out.Thickness = Number(c.props.Height) >= 6 ? 'ProgressThickness.Large' : 'ProgressThickness.Medium';
+  out.AccessibleLabel = '"Progress"';
+  return { ...c, control: MODERN.progress, variant: undefined, props: out, children: [], hint: undefined };
+}
+
+function spinner(c: Control): Control {
+  const out = keep(c.props, PLACE);
+  out.Label = '""';
+  out.AccessibleLabel = '"Loading"';
+  return { ...c, control: MODERN.spinner, props: out, hint: undefined };
+}
+
 const BY_TYPE: Record<string, (c: Control) => Control | null> = {
   'Classic/Button': button,
   'Classic/TextInput': input,
@@ -186,7 +236,7 @@ export function modernize(controls: Control[]): Control[] {
   for (let i = 0; i < controls.length; i++) {
     const c = controls[i];
     if (c.children.length) modernize(c.children);
-    const f = BY_TYPE[c.control.split('@')[0]];
+    const f = c.hint === 'progress' ? progress : c.hint === 'spinner' ? spinner : BY_TYPE[c.control.split('@')[0]];
     const m = f?.(c);
     if (m) controls[i] = fluentText(m);
   }

@@ -13,13 +13,13 @@ export function planAssets(root: IRNode, o: ClassifyOptions): AssetPlan {
   const walk = (n: IRNode, isRoot: boolean) => {
     const role = isRoot ? 'container' : classify(n, o);
     if (role === 'skip') return;
-    if (role === 'vector') {
+    if (role === 'vector' || role === 'spinner') {
       svg.add(n.id);
       return;
     }
     for (const p of n.fills) if (p.kind === 'image') refs.add(p.ref);
     // Native input controls draw themselves; nothing inside them is exported.
-    if (role === 'combobox' || role === 'radio' || role === 'slider' || role === 'rating') return;
+    if (['combobox', 'radio', 'slider', 'rating', 'icon', 'timer', 'progress', 'listbox', 'richeditor'].includes(role)) return;
     n.children.forEach((c) => walk(c, false));
   };
   walk(root, true);
