@@ -8719,6 +8719,204 @@ ${body}
   }
   var cap = (s) => s[0].toUpperCase() + s.slice(1);
 
+  // src/core/sharepoint.ts
+  var SHAREPOINT_API = "/providers/microsoft.powerapps/apis/shared_sharepointonline";
+  function spInternalName(title) {
+    return title.replace(/[^A-Za-z0-9_]/g, (c) => `_x${c.charCodeAt(0).toString(16).padStart(4, "0")}_`).slice(0, 32);
+  }
+  function stableGuid(seed) {
+    let h1 = 2166136261, h2 = 16777619, h3 = 2654435769, h4 = 2246822507;
+    for (let i = 0; i < seed.length; i++) {
+      const c = seed.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 16777619);
+      h2 = Math.imul(h2 ^ c, 2246822519);
+      h3 = Math.imul(h3 ^ c, 3266489917);
+      h4 = Math.imul(h4 ^ c, 668265263);
+    }
+    const hex = [h1, h2, h3, h4].map((h) => (h >>> 0).toString(16).padStart(8, "0")).join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${"89ab"[parseInt(hex[16], 16) & 3]}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+  }
+  var odataType = { title: "@odata.type", "x-ms-visibility": "internal", type: "string", "x-ms-permission": "read-only" };
+  var CMP = ["eq", "gt", "ge", "lt", "le", "ne"];
+  var dyn = (id, path, title) => ({
+    operationId: "GetEntityValues",
+    parameters: { dataset: { parameter: "dataset" }, table: { parameter: "table" }, id },
+    "value-path": path,
+    "value-title": title,
+    "value-collection": "value"
+  });
+  function person(title, description, perm, id, site) {
+    const p = (t, d, extra = {}) => __spreadValues({ title: t, type: "string", description: d, "x-ms-permission": "read-only" }, extra);
+    return {
+      title,
+      description,
+      type: "object",
+      "x-ms-permission": perm,
+      "x-ms-sort": "asc,desc",
+      "x-ms-capabilities": { filterFunctions: ["eq"] },
+      properties: {
+        "@odata.type": __spreadProps(__spreadValues({}, odataType), { "x-ms-permission": perm }),
+        Claims: { title: "Claims", type: "string", "x-ms-permission": perm, "x-ms-dynamic-values": dyn(id, "Claims", "DisplayName") },
+        DisplayName: p("DisplayName", "The name of the person.", { "x-ms-capabilities": { "x-ms-sp": { OdataQueryName: "Title" }, filterFunctions: ["eq", "startswith"] } }),
+        Email: p("Email", "Email address of the person.", { format: "email", "x-ms-capabilities": { "x-ms-sp": { OdataQueryName: "EMail" }, filterFunctions: ["eq", "startswith"] } }),
+        Picture: p("Picture", "Link to a picture of the person.", { format: "uri", "x-ms-media-kind": "image", "x-ms-media-default-folder-path": new URL(site).pathname, "x-ms-media-base-url": site }),
+        Department: p("Department", "Department name of the person."),
+        JobTitle: p("JobTitle", "Job title of the person.")
+      },
+      "x-ms-displayFormat": { titleProperty: "DisplayName", subtitleProperty: "Email", thumbnailProperty: "Picture" }
+    };
+  }
+  var sys = (title, description, type = "string", extra = {}) => __spreadValues({ title, description, type, "x-ms-permission": "read-only", "x-ms-sort": "none" }, extra);
+  function listMetadata(l) {
+    var _a, _b, _c, _d;
+    const props2 = {};
+    const rel = {};
+    const refs = {};
+    const lookup = (key2, path = key2) => {
+      refs[key2] = { lookupEndpoint: { path: `/tables/${l.listId}/entities/${path}`, capabilities: { searchable: true, requiresSearch: false } } };
+    };
+    props2.ID = { title: "ID", description: "List item id. Use this value for specifying the item to act on in other list related actions.", type: "integer", format: "int64", "x-ms-keyType": "primary", "x-ms-keyOrder": 1, "x-ms-permission": "read-only", "x-ms-sort": "asc,desc", "x-ms-capabilities": { filterFunctions: ["eq"] } };
+    const required = [];
+    const cols = l.columns.some((c) => {
+      var _a2;
+      return ((_a2 = c.internalName) != null ? _a2 : "") === "Title" || c.title === "Title";
+    }) ? l.columns : [{ title: "Title", internalName: "Title", type: "text" }, ...l.columns];
+    for (const c of cols) {
+      const key2 = c.internalName || (c.title === "Title" ? "Title" : spInternalName(c.title));
+      const id = (_a = c.id) != null ? _a : stableGuid(`${l.listId}/${key2}`);
+      if (c.required) required.push(key2);
+      const base = { title: c.title, "x-ms-permission": "read-write" };
+      switch (c.type) {
+        case "note":
+          props2[key2] = __spreadProps(__spreadValues({}, base), { type: "string", "x-ms-sort": "none" });
+          break;
+        case "number":
+        case "currency":
+          props2[key2] = __spreadProps(__spreadValues({}, base), { type: "number", format: "double", "x-ms-sort": "asc,desc", "x-ms-capabilities": { filterFunctions: CMP }, maximum: 17976931348623157e292, minimum: -17976931348623157e292 });
+          break;
+        case "date":
+        case "datetime":
+          props2[key2] = __spreadProps(__spreadValues({}, base), { type: "string", format: c.type === "date" ? "date" : "date-time", "x-ms-sort": "asc,desc", "x-ms-capabilities": { filterFunctions: CMP } });
+          break;
+        case "boolean":
+          props2[key2] = __spreadProps(__spreadValues({}, base), { type: "boolean", "x-ms-sort": "asc,desc", "x-ms-capabilities": { filterFunctions: ["eq", "ne"] } });
+          break;
+        case "choice":
+          props2[`${key2}#Id`] = { title: `${c.title} Id`, type: "integer", format: "int64", "x-ms-permission": "read-only", "x-ms-visibility": "internal" };
+          props2[key2] = __spreadProps(__spreadValues({}, base), {
+            type: "object",
+            "x-ms-sort": "asc,desc",
+            "x-ms-capabilities": { "x-ms-sp": { IsChoice: true }, filterFunctions: ["eq"] },
+            properties: {
+              "@odata.type": __spreadProps(__spreadValues({}, odataType), { "x-ms-permission": "read-write" }),
+              Value: __spreadProps(__spreadValues({ title: "Value", type: "string" }, ((_b = c.choices) == null ? void 0 : _b.length) ? { default: c.choices[0] } : {}), { "x-ms-dynamic-values": dyn(id, "Value", "Value") }),
+              Id: { title: "Id", type: "integer", format: "int64", "x-ms-visibility": "internal", default: 0, "x-ms-permission": "read-only" }
+            },
+            "x-ms-displayFormat": { titleProperty: "Value" }
+          });
+          rel[key2] = { targetEntity: key2, referentialConstraints: { [`${key2}#Id`]: { referencedProperty: "Id" } } };
+          lookup(key2);
+          break;
+        case "person":
+          props2[`${key2}#Claims`] = { title: `${c.title} Claims`, type: "string", "x-ms-permission": "read-write", "x-ms-visibility": "internal" };
+          props2[key2] = __spreadProps(__spreadValues({}, person(c.title, "", "read-write", id, l.site)), { description: void 0 });
+          delete props2[key2].description;
+          rel[key2] = { targetEntity: key2, referentialConstraints: { [`${key2}#Claims`]: { referencedProperty: "Claims" } } };
+          lookup(key2);
+          break;
+        default:
+          props2[key2] = __spreadProps(__spreadValues({}, base), { type: "string", "x-ms-sort": "asc,desc", "x-ms-capabilities": { filterFunctions: ["eq", "startswith"] }, maxLength: 255 });
+      }
+    }
+    props2.Modified = { title: "Modified", description: "When this item was last changed.", type: "string", format: "date-time", "x-ms-permission": "read-only", "x-ms-sort": "asc,desc", "x-ms-capabilities": { filterFunctions: CMP } };
+    props2.Created = { title: "Created", description: "When this item was created.", type: "string", format: "date-time", "x-ms-permission": "read-only", "x-ms-sort": "asc,desc", "x-ms-capabilities": { filterFunctions: CMP } };
+    for (const [k, t, d] of [["Author", "Created By", "The user who created this item."], ["Editor", "Modified By", "The user who last changed this item."]]) {
+      props2[`${k}#Claims`] = { title: `${t} Claims`, type: "string", description: `Internal identifier for ${d.slice(4, -1)}.`, "x-ms-permission": "read-only", "x-ms-visibility": "internal" };
+      props2[k] = person(t, d, "read-only", stableGuid(`${l.listId}/${k}`), l.site);
+      rel[k] = { targetEntity: k, referentialConstraints: { [`${k}#Claims`]: { referencedProperty: "Claims" } } };
+      lookup(k);
+    }
+    props2["{Identifier}"] = sys("Identifier", "Value that can be used in file related actions for selecting a file.");
+    props2["{IsFolder}"] = sys("Is folder", "True when the item is a folder, false otherwise.", "boolean");
+    props2["{Link}"] = sys("Link to item", "Link that can be used to get to the file or list item. Only people with permissions to the item will be able to open the link.");
+    props2["{Name}"] = sys("Name", "File name of the item in document libraries, display name of the item in lists.");
+    props2["{FilenameWithExtension}"] = sys("File name with extension", "For libraries, returns file name including extension. For lists, returns the title property.");
+    props2["{Path}"] = sys("Folder path", "Path to the folder the item is in, relative to the site address.");
+    props2["{FullPath}"] = sys("Full Path", "Full path of an item or a folder or a file");
+    props2["{HasAttachments}"] = sys("Has attachments", "Indicates the presence of attachments in the item.", "boolean");
+    props2["{VersionNumber}"] = sys("Version number", "The version number of the file or the list item.");
+    const unsortable = Object.keys(props2).filter((k) => k.startsWith("{") || props2[k]["x-ms-sort"] === "none");
+    const shown = cols.map((c) => c.internalName || (c.title === "Title" ? "Title" : spInternalName(c.title)));
+    return {
+      name: l.listId,
+      title: (_c = l.title) != null ? _c : l.name,
+      "x-ms-permission": "read-write",
+      "x-ms-capabilities": {
+        sortRestrictions: { sortable: true, unsortableProperties: unsortable },
+        filterRestrictions: { filterable: true, nonFilterableProperties: unsortable },
+        isOnlyServerPagable: true,
+        filterFunctionSupport: ["and", "or", "eq", "startswith", "gt", "ge", "lt", "le", "ne"],
+        serverPagingOptions: ["top", "skiptoken"],
+        odataVersion: 3
+      },
+      schema: {
+        type: "array",
+        items: {
+          type: "object",
+          required,
+          properties: props2,
+          "x-ms-relationships": rel,
+          "x-ms-displayFormat": { propertiesDisplayOrder: shown, propertiesCompactDisplayOrder: shown, propertiesTabularDisplayOrder: shown }
+        }
+      },
+      referencedEntities: refs,
+      webUrl: `${l.site.replace(/\/+$/, "")}/Lists/${encodeURIComponent(((_d = l.title) != null ? _d : l.name).replace(/\s+/g, ""))}/AllItems.aspx`
+    };
+  }
+  function nameMapping(meta) {
+    const props2 = meta.schema.items.properties;
+    return Object.fromEntries(Object.entries(props2).map(([k, v]) => [k, String(v.title)]));
+  }
+  function listDataSource(l, now) {
+    const meta = listMetadata(l);
+    return {
+      Name: l.name,
+      IsSampleData: false,
+      IsWritable: true,
+      Type: "ConnectedDataSourceInfo",
+      DatasetName: l.site.replace(/\/+$/, ""),
+      TableName: l.listId,
+      ApiId: SHAREPOINT_API,
+      EncodeDataset: true,
+      CdpRevision: { RevisionNumber: 1, BaseUrl: "/", LastChangedTimeString: now.toISOString().replace("Z", "0000Z") },
+      DataEntityMetadataJson: { [l.listId]: JSON.stringify(meta) },
+      ConnectedDataSourceInfoNameMapping: nameMapping(meta)
+    };
+  }
+  function sharePointConnection(lists, connectionId) {
+    var _a;
+    const id = stableGuid("sharepoint/" + lists.map((l) => l.listId).join(","));
+    const datasets = {};
+    for (const l of lists) {
+      const site = l.site.replace(/\/+$/, "");
+      const key2 = l.siteVariable ? `${site}_${l.siteVariable}` : site;
+      const ds = (_a = datasets[key2]) != null ? _a : datasets[key2] = __spreadValues({ dataSources: {} }, l.siteVariable ? { datasetOverride: { name: site, environmentVariableName: l.siteVariable } } : {});
+      ds.dataSources[l.name] = __spreadValues({ tableName: l.listId }, l.listVariable ? { tableNameOverride: { name: l.listId, environmentVariableName: l.listVariable } } : {});
+    }
+    return {
+      [id]: {
+        id,
+        connectionInstanceId: `${SHAREPOINT_API}/connections/${connectionId != null ? connectionId : id.replace(/-/g, "")}`,
+        dataSources: lists.map((l) => l.name),
+        datasets,
+        dependencies: {},
+        dependents: [],
+        connectionRef: { id: SHAREPOINT_API, displayName: "SharePoint", apiTier: "Standard", iconUri: "", parameterHints: {}, parameterHintsV2: {} },
+        appActions: []
+      }
+    };
+  }
+
   // src/core/msapp.ts
   var enc = {
     encode(s) {
@@ -8776,7 +8974,7 @@ ${body}
     return SRC_HEADER + out;
   }
   function msappFiles(o) {
-    var _a, _b, _c, _d, _e, _f, _g;
+    var _a, _b, _c, _d, _e, _f, _g, _h;
     if (!o.screens.length) throw new Error("No screens to put in the app.");
     const screens = o.screens.filter((s) => s.kind === "screen");
     if (screens.length !== o.screens.length) throw new Error("A whole app needs Screen output, not Container.");
@@ -8806,12 +9004,20 @@ ${body}
     props2.DocumentAppType = "DesktopOrTablet";
     props2.ControlCount = {};
     if ((_d = o.settings) == null ? void 0 : _d.description) props2.AppDescription = o.settings.description.slice(0, 2e3);
+    if ((_e = o.sharePoint) == null ? void 0 : _e.length) {
+      const refs = JSON.parse(props2.LocalConnectionReferences || "{}");
+      Object.assign(refs, sharePointConnection(o.sharePoint, o.sharePointConnectionId));
+      props2.LocalConnectionReferences = JSON.stringify(refs);
+      const ds = JSON.parse(files["References/DataSources.json"]);
+      for (const l of o.sharePoint) ds.DataSources.push(listDataSource(l, now));
+      files["References/DataSources.json"] = JSON.stringify(ds);
+    }
     files["Properties.json"] = JSON.stringify(props2);
     const pub = JSON.parse(files["Resources/PublishInfo.json"]);
     pub.AppName = o.appName;
-    const tile = hexToRgba((_e = o.settings) == null ? void 0 : _e.color);
+    const tile = hexToRgba((_f = o.settings) == null ? void 0 : _f.color);
     if (tile) pub.BackgroundColor = tile;
-    const locale = cleanLocale((_f = o.settings) == null ? void 0 : _f.locale);
+    const locale = cleanLocale((_g = o.settings) == null ? void 0 : _g.locale);
     if (locale) pub.UserLocale = locale;
     files["Resources/PublishInfo.json"] = JSON.stringify(pub);
     for (const k of Object.keys(files)) if (k.startsWith("Controls/") && k !== "Controls/1.json") delete files[k];
@@ -8819,7 +9025,7 @@ ${body}
     const known = new Set(screens.map((s) => s.name));
     const fixNav = (y) => y.replace(/Navigate\(([A-Za-z_][A-Za-z0-9_]*), ScreenTransition\.None\)/g, (m, t) => known.has(t) ? m : `Notify("Add the ${t} screen to make this work.", NotificationType.Information)`);
     const defs = /* @__PURE__ */ new Map();
-    for (const s of screens) for (const d of (_g = s.components) != null ? _g : []) defs.set(d.name, d);
+    for (const s of screens) for (const d of (_h = s.components) != null ? _h : []) defs.set(d.name, d);
     for (const s of screens) files[`Src/${s.name}.pa.yaml`] = SRC_HEADER + fixNav(toYaml(__spreadProps(__spreadValues({}, s), { components: [] }), false));
     for (const d of defs.values()) files[`Src/Components/${d.name}.pa.yaml`] = SRC_HEADER + "ComponentDefinitions:\n" + fixNav(componentDefYaml(d));
     files["Src/_EditorState.pa.yaml"] = SRC_HEADER + "EditorState:\n  ScreensOrder:\n" + screens.map((s) => `    - ${s.name}

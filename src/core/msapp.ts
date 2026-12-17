@@ -8,6 +8,7 @@ import { MSAPP_TEMPLATE } from './msapp-template';
 import { toYaml, componentDefYaml, yamlText } from './yaml';
 import { themeOnStart } from './variables';
 import { resolveLayout, layoutAppProps, type ResolvedLayout } from './applayout';
+import { listDataSource, sharePointConnection, type SpList } from './sharepoint';
 import { appSettingsProps, appPropsYaml, hexToRgba, cleanLocale, type AppSettings } from './appsettings';
 
 export interface MsappOptions {
@@ -26,6 +27,10 @@ export interface MsappOptions {
   layout?: ResolvedLayout;
   /** Description, tile colour, language, error handling, exit prompt (see appsettings.ts). */
   settings?: AppSettings;
+  /** SharePoint lists to add as data sources (Data panel), with their connection. */
+  sharePoint?: SpList[];
+  /** Id of an existing SharePoint connection in the environment, if known. */
+  sharePointConnectionId?: string;
   /** For tests: fixed ids and time. */
   ids?: { app: string; file: string };
   now?: Date;
@@ -128,6 +133,14 @@ export function msappFiles(o: MsappOptions): ZipEntry[] {
   props.DocumentAppType = 'DesktopOrTablet';
   props.ControlCount = {};
   if (o.settings?.description) props.AppDescription = o.settings.description.slice(0, 2000);
+  if (o.sharePoint?.length) {
+    const refs = JSON.parse(props.LocalConnectionReferences || '{}');
+    Object.assign(refs, sharePointConnection(o.sharePoint, o.sharePointConnectionId));
+    props.LocalConnectionReferences = JSON.stringify(refs);
+    const ds = JSON.parse(files['References/DataSources.json']);
+    for (const l of o.sharePoint) ds.DataSources.push(listDataSource(l, now));
+    files['References/DataSources.json'] = JSON.stringify(ds);
+  }
   files['Properties.json'] = JSON.stringify(props);
 
   const pub = JSON.parse(files['Resources/PublishInfo.json']);
