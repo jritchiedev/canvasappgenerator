@@ -37,6 +37,7 @@ Options
   --responsive smart|constraints|off
                        How layouts follow the device size (default smart: Figma constraints plus
                        sensible guesses; constraints: only what Figma sets; off: fixed pixels)
+  --modern             Use modern (Fluent) input controls instead of classic ones
   --no-breakpoints     Keep Mobile/Tablet/Desktop versions of a screen as separate screens instead
                        of one screen that switches layout by width
   --app-name <name>    Name of the generated app file (default: the Figma file name). With Screen
@@ -164,6 +165,7 @@ async function main() {
     variables: variables.count ? variables : null,
     responsive: a.responsive === 'off' || a.responsive === 'constraints' ? a.responsive : 'smart',
     mergeBreakpoints: !a['no-breakpoints'],
+    controlSet: a.modern ? 'modern' : 'classic',
     accessibility: !a['no-accessibility'],
   };
   const refs = frames.map((f, i) => ({ id: f.id, name: f.name, width: f.node.absoluteBoundingBox?.width ?? 0, context: f.page, i }));

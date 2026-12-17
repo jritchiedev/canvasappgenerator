@@ -176,6 +176,162 @@ function sniffMime(bytes) {
 }
 var dataUri = (bytes, mime = sniffMime(bytes)) => `data:${mime};base64,${toBase64(bytes)}`;
 
+// src/core/modern.ts
+var MODERN = {
+  button: "ModernButton@1.0.0",
+  input: "ModernTextInput@1.1.4",
+  toggle: "ModernToggle@1.0.1",
+  checkbox: "ModernCheckbox@1.0.2",
+  dropdown: "ModernDropdown@1.0.4",
+  datepicker: "ModernDatePicker@1.0.2",
+  combobox: "ModernCombobox@1.1.3",
+  radio: "ModernRadio@1.0.2",
+  slider: "ModernSlider@1.0.2",
+  rating: "ModernRating@1.1.0"
+};
+var PLACE = ["X", "Y", "Width", "Height", "Visible", "DisplayMode", "AccessibleLabel", "AlignInContainer", "FillPortions", "LayoutMinWidth", "LayoutMinHeight", "LayoutMaxWidth", "LayoutMaxHeight"];
+var TEXT = ["Font", "FontWeight", "Size", "Color"];
+var BOX = ["Fill", "BorderColor", "BorderStyle", "BorderThickness", "RadiusTopLeft", "RadiusTopRight", "RadiusBottomLeft", "RadiusBottomRight", "PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight"];
+function keep(p, names) {
+  const out = {};
+  for (const k of names) if (p[k] != null) out[k] = p[k];
+  return out;
+}
+var RGBA = /^RGBA\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/;
+function brand(c) {
+  const m = c?.match(RGBA);
+  if (!m) return void 0;
+  const [r, g, b, a] = m.slice(1).map(Number);
+  if (a < 0.5 || r > 240 && g > 240 && b > 240) return void 0;
+  return c;
+}
+function button(c) {
+  const p = c.props;
+  if (!p.Text || p.Text === '""' || /^RGBA\(\d+,\s*\d+,\s*\d+,\s*0\)$/.test(p.Color ?? "")) return null;
+  const out = keep(p, [...PLACE, ...TEXT, "Tooltip", "Text", "OnSelect", "BorderColor", "BorderStyle", "BorderThickness", "RadiusTopLeft", "RadiusTopRight", "RadiusBottomLeft", "RadiusBottomRight", "Align", "VerticalAlign", "PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight"]);
+  const fill = brand(p.Fill);
+  const alpha = Number(p.Fill?.match(RGBA)?.[4] ?? 0);
+  if (fill) {
+    out.Appearance = "ButtonAppearance.Primary";
+    out.BasePaletteColor = fill;
+  } else if (alpha >= 0.5) {
+    out.Appearance = "ButtonAppearance.Secondary";
+  } else {
+    out.Appearance = p.BorderStyle && p.BorderStyle !== "BorderStyle.None" ? "ButtonAppearance.Outline" : "ButtonAppearance.Subtle";
+    const edge = brand(p.BorderColor) ?? brand(p.Color);
+    if (edge) out.BasePaletteColor = edge;
+  }
+  return { ...c, control: MODERN.button, props: out };
+}
+function input(c) {
+  const p = c.props;
+  const out = keep(p, [...PLACE, ...TEXT, ...BOX, "Default", "OnChange", "Align"]);
+  if (p.HintText) out.Placeholder = p.HintText;
+  if (p.Mode === "TextMode.Password") out.Type = "TextInputType.Password";
+  else if (p.Mode === "TextMode.MultiLine") out.Type = "TextInputType.Multiline";
+  out.Appearance = "Appearance.Outline";
+  return { ...c, control: MODERN.input, props: out };
+}
+function toggle(c) {
+  const p = c.props;
+  const out = keep(p, [...PLACE, ...TEXT, "Tooltip", "Default", "OnCheck", "OnUncheck"]);
+  out.Label = p.ShowLabel === "false" ? '""' : p.Text ?? '""';
+  if (brand(p.TrueFill)) out.BasePaletteColor = p.TrueFill;
+  return { ...c, control: MODERN.toggle, props: out };
+}
+function checkbox(c) {
+  const p = c.props;
+  const out = keep(p, [...PLACE, ...TEXT, "Tooltip", "Default", "OnCheck", "OnUncheck"]);
+  out.Label = p.Text ?? '""';
+  const tint = brand(p.CheckmarkFill) ?? brand(p.CheckboxBorderColor);
+  if (tint) out.BasePaletteColor = tint;
+  return { ...c, control: MODERN.checkbox, props: out };
+}
+function dropdown(c) {
+  const p = c.props;
+  const out = keep(p, [...PLACE, ...TEXT, ...BOX, "Items", "OnChange"]);
+  if (p.Default) out.Default = `{Value: ${p.Default}}`;
+  out.ItemDisplayText = "ThisItem.Value";
+  out.Appearance = "Appearance.Outline";
+  return { ...c, control: MODERN.dropdown, props: out };
+}
+function datepicker(c) {
+  const p = c.props;
+  const out = keep(p, [...PLACE, ...TEXT, ...BOX, "DefaultDate", "OnChange"]);
+  if (p.InputTextPlaceholder) out.Placeholder = p.InputTextPlaceholder;
+  out.Appearance = "Appearance.Outline";
+  return { ...c, control: MODERN.datepicker, props: out };
+}
+function combobox(c) {
+  const p = c.props;
+  const out = keep(p, [...PLACE, ...TEXT, ...BOX, "Items", "InputTextPlaceholder", "SelectMultiple", "OnChange"]);
+  out.ItemDisplayText = "ThisItem.Value";
+  out.Appearance = "Appearance.Outline";
+  return { ...c, control: MODERN.combobox, props: out };
+}
+function radio(c) {
+  const p = c.props;
+  const out = keep(p, [...PLACE, ...TEXT, "Fill", "Items", "Default", "RadioSize", "RadioSelectionFill", "OnChange", "PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight"]);
+  if (p.Layout) out.Layout = p.Layout.replace(/^Layout\./, "OptionLayout.");
+  out.ItemDisplayText = "ThisItem.Value";
+  const items = (p.Items?.match(/^\[(.*)\]$/s)?.[1].match(/"(?:[^"]|"")*"/g) ?? []).length;
+  const h = Number(p.Height);
+  if (items && !(p.Layout ?? "").endsWith("Horizontal") && Number.isFinite(h)) out.Height = String(Math.max(h, items * 40 + 16));
+  if (brand(p.RadioSelectionFill)) out.BasePaletteColor = p.RadioSelectionFill;
+  return { ...c, control: MODERN.radio, props: out };
+}
+function slider(c) {
+  const p = c.props;
+  const out = keep(p, [...PLACE, "Tooltip", "Min", "Max", "Default", "OnChange"]);
+  if (p.Layout) out.LayoutDirection = p.Layout.replace(/^Layout\./, "LayoutDirection.");
+  const tint = brand(p.ValueFill) ?? brand(p.HandleFill);
+  if (tint) out.BasePaletteColor = tint;
+  return { ...c, control: MODERN.slider, props: out };
+}
+function rating(c) {
+  const p = c.props;
+  const out = keep(p, [...PLACE, "Tooltip", "Max", "Default", "OnChange"]);
+  if (p.RatingFill) out.Color = p.RatingFill;
+  return { ...c, control: MODERN.rating, props: out };
+}
+var BY_TYPE = {
+  "Classic/Button": button,
+  "Classic/TextInput": input,
+  "Classic/Toggle": toggle,
+  "Classic/CheckBox": checkbox,
+  "Classic/DropDown": dropdown,
+  "Classic/DatePicker": datepicker,
+  "Classic/ComboBox": combobox,
+  "Classic/Radio": radio,
+  "Classic/Slider": slider,
+  Rating: rating
+};
+function spoken(name) {
+  const words2 = name.replace(/^[a-z]{2,4}(?=[A-Z])/, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
+  return (words2.charAt(0).toUpperCase() + words2.slice(1)).replace(/"/g, '""');
+}
+function fluentText(c) {
+  const p = c.props;
+  if (!p.AccessibleLabel || p.AccessibleLabel === '""') {
+    const words2 = p.Text && p.Text !== '""' ? p.Text : p.Label && p.Label !== '""' ? p.Label : `"${spoken(c.name)}"`;
+    p.AccessibleLabel = words2;
+  }
+  const pt = Number(p.Size);
+  if (p.Size != null && Number.isFinite(pt)) p.Size = String(Math.round(pt * 4 / 3));
+  if (p.Font != null && !p.Font.startsWith("Font.")) delete p.Font;
+  return c;
+}
+function modernize(controls) {
+  for (let i = 0; i < controls.length; i++) {
+    const c = controls[i];
+    if (c.children.length) modernize(c.children);
+    const f = BY_TYPE[c.control.split("@")[0]];
+    const m = f?.(c);
+    if (m) controls[i] = fluentText(m);
+  }
+  return controls;
+}
+
 // src/core/rest.ts
 var aliasId = (x) => {
   if (!x) return void 0;
@@ -1139,6 +1295,7 @@ var Converter = class {
         this.warn(`Accessibility: "${i.node.name}" text has ${i.ratio}:1 contrast with its background; WCAG AA needs ${i.needed}:1.`, i.node, "Darken the text or lighten its background (or the reverse) until the contrast passes.");
     }
     const missing = [...this.navTargets].filter((t) => t !== name && ![...this.o.screenNames?.values() ?? []].includes(t)).map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`);
+    if (this.o.controlSet === "modern") modernize(controls);
     return {
       kind,
       name,
@@ -1472,8 +1629,8 @@ var Converter = class {
       };
       visit(b, true);
     }
-    const keep = [...fields].filter(([k]) => differs.has(k)).map(([, f]) => f);
-    for (const [k, v] of [...bind]) if (!keep.some((f) => v === `${defName}.${f.name}`)) bind.delete(k);
+    const keep2 = [...fields].filter(([k]) => differs.has(k)).map(([, f]) => f);
+    for (const [k, v] of [...bind]) if (!keep2.some((f) => v === `${defName}.${f.name}`)) bind.delete(k);
     this.inDef++;
     const children = [];
     const defaultLabel = variantLabel(n.component.variant) && bases.has(variantLabel(insts[0].component.variant)) ? variantLabel(insts[0].component.variant) : [...bases.keys()][0];
@@ -1493,7 +1650,7 @@ var Converter = class {
     if (bases.size > 1)
       customProps.push({ name: "Variant", dataType: "Text", default: fxString2(defaultLabel), description: `Which variant shows: ${[...bases.keys()].join(" | ")}` });
     const TYPE = { text: "Text", bool: "Boolean", image: "Image", fill: "Color", color: "Color" };
-    for (const f of keep) customProps.push({ name: f.name, dataType: TYPE[f.kind], default: f.default });
+    for (const f of keep2) customProps.push({ name: f.name, dataType: TYPE[f.kind], default: f.default });
     const def = {
       name: defName,
       description: `From the Figma component "${comp.name}".`,
@@ -1501,9 +1658,9 @@ var Converter = class {
       height: first.height,
       customProps,
       props: { Width: num2(first.width), Height: num2(first.height), Fill: "RGBA(0, 0, 0, 0)" },
-      children
+      children: this.o.controlSet === "modern" ? modernize(children) : children
     };
-    const entry = { def, fields: keep, variants, defaultLabel, transitions };
+    const entry = { def, fields: keep2, variants, defaultLabel, transitions };
     this.ctx.definitions.set(comp.key, entry);
     this.names.add(defName.toLowerCase());
     return entry;
@@ -2042,10 +2199,10 @@ var Converter = class {
     p.PaddingTop = "0";
     p.PaddingBottom = "0";
     if (/password/i.test(n.name)) p.Mode = "TextMode.Password";
-    const input = { name: this.makeName("txt", n, "Input"), control: CONTROL.input, props: p, children: [] };
+    const input2 = { name: this.makeName("txt", n, "Input"), control: CONTROL.input, props: p, children: [] };
     const icons = descendants(n).filter((d) => classify(d, this.o) === "vector" && !descendants(n).some((a) => a !== d && classify(a, this.o) === "vector" && descendants(a).includes(d)));
-    if (icons.length === 0) return input;
-    const layers = [this.reposition(input)];
+    if (icons.length === 0) return input2;
+    const layers = [this.reposition(input2)];
     for (const ic of icons) {
       const off = this.offsetIn(n, ic);
       layers.push(this.vector(ic, { kind: "manual", x: off.x, y: off.y }, op * ic.opacity, bind));
@@ -2621,17 +2778,17 @@ function buildVariables(meta, preferred, opts = {}) {
     seen.set(n.toLowerCase(), (seen.get(n.toLowerCase()) ?? 0) + 1);
   }
   const used = /* @__PURE__ */ new Set();
-  const keep = /* @__PURE__ */ new Map();
+  const keep2 = /* @__PURE__ */ new Map();
   for (const v of vars) {
     const p = preferred?.get(v.id);
     if (p && /^[A-Za-z_][A-Za-z0-9_]*$/.test(p) && !used.has(p.toLowerCase())) {
-      keep.set(v.id, p);
+      keep2.set(v.id, p);
       used.add(p.toLowerCase());
     }
   }
   for (const v of vars) {
-    if (keep.has(v.id)) {
-      byId.set(v.id, { name: keep.get(v.id), type: v.resolvedType });
+    if (keep2.has(v.id)) {
+      byId.set(v.id, { name: keep2.get(v.id), type: v.resolvedType });
       continue;
     }
     let n = base.get(v.id);
@@ -8132,17 +8289,17 @@ function ruleOf(message) {
   ];
   return rules.find(([re]) => re.test(message))?.[1] ?? "other";
 }
-function designCheck(input) {
-  const o = { ...defaultOptions, output: "screen", ...input.options };
+function designCheck(input2) {
+  const o = { ...defaultOptions, output: "screen", ...input2.options };
   const issues = [];
-  for (const root of input.roots) {
+  for (const root of input2.roots) {
     const assets = emptyAssets();
     const plan = planAssets(root, o);
     for (const id of plan.svgNodes) assets.nodes.set(id, "data:image/svg+xml;base64,");
     for (const ref of plan.imageRefs) assets.imageFills.set(ref, "data:image/png;base64,");
     issues.push(...new Converter(assets, o, /* @__PURE__ */ new Set()).convertFrame(root).issues);
   }
-  for (const root of input.roots) issues.push(...designerChecks(root, o, input.imageSizes));
+  for (const root of input2.roots) issues.push(...designerChecks(root, o, input2.imageSizes));
   return groupIssues(issues);
 }
 function groupIssues(issues) {
@@ -8408,6 +8565,7 @@ Options
   --responsive smart|constraints|off
                        How layouts follow the device size (default smart: Figma constraints plus
                        sensible guesses; constraints: only what Figma sets; off: fixed pixels)
+  --modern             Use modern (Fluent) input controls instead of classic ones
   --no-breakpoints     Keep Mobile/Tablet/Desktop versions of a screen as separate screens instead
                        of one screen that switches layout by width
   --app-name <name>    Name of the generated app file (default: the Figma file name). With Screen
@@ -8522,6 +8680,7 @@ async function main() {
     variables: variables.count ? variables : null,
     responsive: a.responsive === "off" || a.responsive === "constraints" ? a.responsive : "smart",
     mergeBreakpoints: !a["no-breakpoints"],
+    controlSet: a.modern ? "modern" : "classic",
     accessibility: !a["no-accessibility"]
   };
   const refs = frames.map((f, i) => ({ id: f.id, name: f.name, width: f.node.absoluteBoundingBox?.width ?? 0, context: f.page, i }));
