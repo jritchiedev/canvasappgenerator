@@ -73,7 +73,24 @@ export function buildPhase2Fixture() {
   }, [text('I34:1;70:1q', 'Question', 'How do refunds work?', 56, 554, 300, 20)]);
 
   const orders = node('10:1', 'FRAME', 'Orders', 0, 0, 1200, 800, { fills: [solid('#F3F4F6')], clipsContent: true }, [tabs, ...cards, save, disabled, accordion]);
-  const archive = node('11:1', 'FRAME', 'Archive', 1300, 0, 1200, 800, { fills: [solid('#FFFFFF')], clipsContent: true }, [card('35:1', 1340, 40, 'Order 0999', 'Delivered', '#059669', '#2563EB')]);
+  const ring = (id, x, y, on) => node(id, 'ELLIPSE', 'Ring', x, y, 20, 20, { fills: [solid('#FFFFFF')], strokes: [solid('#6B7280')], strokeWeight: 1 }, []);
+  const radio = node('36:1', 'FRAME', 'Radio group', 1340, 200, 300, 72, { layoutMode: 'VERTICAL', itemSpacing: 12 }, [
+    node('36:2', 'FRAME', 'Option', 1340, 200, 300, 20, {}, [ring('36:3', 1340, 200), text('36:4', 'Label', 'Standard delivery', 1370, 200, 200, 20)]),
+    node('36:5', 'FRAME', 'Option', 1340, 232, 300, 20, {}, [ring('36:6', 1340, 232), node('36:7', 'ELLIPSE', 'Dot', 1345, 237, 10, 10, { fills: [solid('#2563EB')] }), text('36:8', 'Label', 'Express delivery', 1370, 232, 200, 20)]),
+  ]);
+  const slider = node('37:1', 'FRAME', 'Price slider', 1340, 300, 300, 20, {}, [
+    node('37:2', 'RECTANGLE', 'Track', 1340, 308, 300, 4, { fills: [solid('#E5E7EB')], cornerRadius: 2 }),
+    node('37:3', 'RECTANGLE', 'Fill', 1340, 308, 75, 4, { fills: [solid('#2563EB')], cornerRadius: 2 }),
+    node('37:4', 'ELLIPSE', 'Knob', 1405, 300, 20, 20, { fills: [solid('#FFFFFF')] }),
+  ]);
+  const star = (id, x, color) => node(id, 'VECTOR', 'Star', x, 360, 24, 24, { fills: [solid(color)] });
+  const rating = node('38:1', 'FRAME', 'Rating', 1340, 360, 136, 24, { layoutMode: 'HORIZONTAL', itemSpacing: 4 }, [
+    star('38:2', 1340, '#F59E0B'), star('38:3', 1368, '#F59E0B'), star('38:4', 1396, '#F59E0B'), star('38:5', 1424, '#D1D5DB'), star('38:6', 1452, '#D1D5DB'),
+  ]);
+  const combo = node('39:1', 'FRAME', 'Assignee combo box', 1340, 420, 300, 40, { fills: [solid('#FFFFFF')], strokes: [solid('#D1D5DB')], strokeWeight: 1, cornerRadius: 6 }, [
+    text('39:2', 'Placeholder', 'Find people', 1352, 430, 200, 20, '#9CA3AF'),
+  ]);
+  const archive = node('11:1', 'FRAME', 'Archive', 1300, 0, 1200, 800, { fills: [solid('#FFFFFF')], clipsContent: true }, [card('35:1', 1340, 40, 'Order 0999', 'Delivered', '#059669', '#2563EB'), radio, slider, rating, combo]);
 
   const dialog = node('60:1', 'FRAME', 'Confirm dialog', 3000, 0, 400, 200, {
     fills: [solid('#FFFFFF')], cornerRadius: 12,

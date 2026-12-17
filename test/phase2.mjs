@@ -124,6 +124,21 @@ test('accordion: the click switches variants and the height follows', () => {
   assert.match(yaml, /Text: ="Refunds go back to the card used, within 5 days."/);
 });
 
+test('radio group, slider, rating and combo box become native controls', () => {
+  assert.match(yaml, /Control: Classic\/Radio@/);
+  assert.match(yaml, /Items: \|-\n\s+=\["Standard delivery", "Express delivery"\]/);
+  assert.match(yaml, /Default: ="Express delivery"/);
+  assert.match(yaml, /Layout: =Layout\.Vertical/);
+  assert.match(yaml, /Control: Classic\/Slider@/);
+  assert.match(yaml, /Default: =25\n/);
+  assert.match(yaml, /ValueFill: =RGBA\(37, 99, 235, 1\)/);
+  assert.match(yaml, /Control: Classic\/Rating@/);
+  assert.match(yaml, /Max: =5\n/);
+  assert.match(yaml, /Default: =3\n/);
+  assert.match(yaml, /Control: Classic\/ComboBox@2\.4\.0/);
+  assert.match(yaml, /InputTextPlaceholder: ="Find people"/);
+});
+
 test('components off: instances are drawn with plain controls', () => {
   const off = convertAll({ components: 'off' });
   assert.doesNotMatch(off.yaml, /CanvasComponent|ComponentDefinitions/);

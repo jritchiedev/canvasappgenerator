@@ -17,7 +17,11 @@ export type Role =
   | 'checkbox'
   | 'toggle'
   | 'dropdown'
-  | 'datepicker';
+  | 'datepicker'
+  | 'combobox'
+  | 'radio'
+  | 'slider'
+  | 'rating';
 
 export interface ClassifyOptions {
   detectComponents: boolean;
@@ -111,7 +115,11 @@ export function classify(n: IRNode, o: ClassifyOptions): Role {
   if (o.detectComponents) {
     const texts = textDescendants(n);
     if (matches(n, /date ?picker|datepicker|calendar input/i) && n.height <= 72) return 'datepicker';
-    if (matches(n, /dropdown|drop-down|select(or)?\b|combo ?box/i) && n.height <= 72 && texts.length <= 2) return 'dropdown';
+    if (matches(n, /combo ?box|multi[ -]?select|auto-?complete|people ?picker|tag ?(input|picker)/i) && n.height <= 72 && texts.length <= 3) return 'combobox';
+    if (matches(n, /dropdown|drop-down|select(or)?\b/i) && n.height <= 72 && texts.length <= 2) return 'dropdown';
+    if (matches(n, /\bradio\b|radio ?(group|button|list)|option ?group|choice ?group|radio/i) && texts.length >= 1 && n.height <= 400) return 'radio';
+    if (matches(n, /\bslider\b|\brange\b|slider/i) && Math.min(n.width, n.height) <= 56 && texts.length === 0) return 'slider';
+    if (matches(n, /\brating\b|\bstars?\b|rating/i) && n.height <= 64 && texts.length === 0 && n.children.filter((c) => c.visible).length >= 3) return 'rating';
     if (matches(n, /toggle|switch/i) && n.height <= 48 && n.width <= 300) return 'toggle';
     if (matches(n, /check ?box/i) && n.height <= 48) return 'checkbox';
     if (matches(n, /input|text ?field|textbox|text box|search ?(bar|box|field)|email field|password/i) && n.height <= 72 && texts.length <= 2)

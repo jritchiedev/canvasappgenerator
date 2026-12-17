@@ -107,7 +107,11 @@
     if (o.detectComponents) {
       const texts = textDescendants(n);
       if (matches(n, /date ?picker|datepicker|calendar input/i) && n.height <= 72) return "datepicker";
-      if (matches(n, /dropdown|drop-down|select(or)?\b|combo ?box/i) && n.height <= 72 && texts.length <= 2) return "dropdown";
+      if (matches(n, /combo ?box|multi[ -]?select|auto-?complete|people ?picker|tag ?(input|picker)/i) && n.height <= 72 && texts.length <= 3) return "combobox";
+      if (matches(n, /dropdown|drop-down|select(or)?\b/i) && n.height <= 72 && texts.length <= 2) return "dropdown";
+      if (matches(n, /\bradio\b|radio ?(group|button|list)|option ?group|choice ?group|radio/i) && texts.length >= 1 && n.height <= 400) return "radio";
+      if (matches(n, /\bslider\b|\brange\b|slider/i) && Math.min(n.width, n.height) <= 56 && texts.length === 0) return "slider";
+      if (matches(n, /\brating\b|\bstars?\b|rating/i) && n.height <= 64 && texts.length === 0 && n.children.filter((c) => c.visible).length >= 3) return "rating";
       if (matches(n, /toggle|switch/i) && n.height <= 48 && n.width <= 300) return "toggle";
       if (matches(n, /check ?box/i) && n.height <= 48) return "checkbox";
       if (matches(n, /input|text ?field|textbox|text box|search ?(bar|box|field)|email field|password/i) && n.height <= 72 && texts.length <= 2)
@@ -155,6 +159,7 @@
         return;
       }
       for (const p of n.fills) if (p.kind === "image") refs.add(p.ref);
+      if (role === "combobox" || role === "radio" || role === "slider" || role === "rating") return;
       n.children.forEach((c) => walk2(c, false));
     };
     walk2(root, true);
@@ -735,7 +740,11 @@
     dropdown: "Classic/DropDown@2.3.1",
     toggle: "Classic/Toggle@2.1.0",
     checkbox: "Classic/CheckBox@2.1.0",
-    datepicker: "Classic/DatePicker@2.5.0"
+    datepicker: "Classic/DatePicker@2.5.0",
+    combobox: "Classic/ComboBox@2.4.0",
+    radio: "Classic/Radio@2.3.0",
+    slider: "Classic/Slider@2.1.0",
+    rating: "Classic/Rating@2.1.0"
   };
   var CANVAS_COMPONENT = "CanvasComponent";
   var allNodes = (n) => n.children.flatMap((c) => [c, ...allNodes(c)]);
@@ -1376,6 +1385,11 @@
           return this.button(n, place, eff, bind);
         case "input":
           return this.input(n, place, eff, bind);
+        case "combobox":
+        case "radio":
+        case "slider":
+        case "rating":
+          return this.choiceControl(role, n, place, eff);
         case "dropdown":
         case "toggle":
         case "checkbox":
@@ -1889,6 +1903,82 @@
       p.ShowLabel = "false";
       if (toggleIsOn(n)) p.Default = "true";
       return { name: this.makeName("tgl", n, "Toggle"), control: CONTROL.toggle, props: p, children: [] };
+    }
+    // ----- more input controls -----
+    /** Combo box, radio group, slider and rating, read from how the Figma layer is drawn. */
+    choiceControl(role, n, place, op) {
+      var _a, _b, _c, _d, _e, _f;
+      this.count(role);
+      const p = {};
+      this.place(p, n, place);
+      const texts = textDescendants(n);
+      const all = descendants(n);
+      const round = (d) => d.type === "ELLIPSE" || d.radii.some((r) => r >= Math.min(d.width, d.height) / 2 - 1) && Math.abs(d.width - d.height) <= 2;
+      const solid = (d) => {
+        var _a2, _b2;
+        return (_b2 = (_a2 = d.fills.find((f) => f.kind === "solid")) == null ? void 0 : _a2.color) != null ? _b2 : null;
+      };
+      if (texts[0]) this.textProps(p, texts[0].text.style, op, texts[0]);
+      if (role === "combobox") {
+        const hint = (_c = (_b = (_a = texts[0]) == null ? void 0 : _a.text) == null ? void 0 : _b.characters) != null ? _c : "";
+        p.Items = `[${fxString2(hint || "Option 1")}]`;
+        if (hint) p.InputTextPlaceholder = fxString2(hint);
+        p.SelectMultiple = /multi/i.test(`${n.name} ${(_d = n.componentName) != null ? _d : ""}`) ? "true" : "false";
+        const fill = this.solidFill(n, op);
+        if (fill) p.Fill = fill;
+        this.border(p, n, op);
+        return { name: this.makeName("cmb", n, "ComboBox"), control: CONTROL.combobox, props: p, children: [] };
+      }
+      if (role === "radio") {
+        const items = texts.map((t) => t.text.characters.trim()).filter(Boolean);
+        p.Items = `[${items.map(fxString2).join(", ")}]`;
+        const pos = (d) => this.offsetIn(n, d);
+        const circles = all.filter((d) => round(d) && d.width <= 32);
+        const dots = circles.filter((c) => circles.some((o) => o !== c && o.width > c.width + 2 && Math.abs(pos(o).x + o.width / 2 - (pos(c).x + c.width / 2)) < 3 && Math.abs(pos(o).y + o.height / 2 - (pos(c).y + c.height / 2)) < 3));
+        if (dots[0]) {
+          const d = pos(dots[0]);
+          const near = texts.slice().sort((a, b) => Math.hypot(pos(a).x - d.x, pos(a).y - d.y) - Math.hypot(pos(b).x - d.x, pos(b).y - d.y))[0];
+          if (near) p.Default = fxString2(near.text.characters.trim());
+          const c = solid(dots[0]);
+          if (c) p.RadioSelectionFill = rgba(c, op);
+        }
+        const xs = texts.map((t) => pos(t).x), ys = texts.map((t) => pos(t).y);
+        const horizontal = texts.length > 1 && Math.max(...xs) - Math.min(...xs) > Math.max(...ys) - Math.min(...ys);
+        p.Layout = horizontal ? "Layout.Horizontal" : "Layout.Vertical";
+        if (circles[0]) p.RadioSize = num(Math.max(...circles.map((c) => c.width)));
+        this.zeroPadding(p);
+        return { name: this.makeName("rad", n, "Radio"), control: CONTROL.radio, props: p, children: [] };
+      }
+      if (role === "slider") {
+        const vertical = n.height > n.width;
+        const len = vertical ? n.height : n.width;
+        const knob = all.filter(round).sort((a, b) => b.width - a.width)[0];
+        const bars = all.filter((d) => d !== knob && solid(d) && !round(d)).sort((a, b) => vertical ? b.height - a.height : b.width - a.width);
+        const value2 = knob ? vertical ? 1 - (this.offsetIn(n, knob).y + knob.height / 2) / len : (this.offsetIn(n, knob).x + knob.width / 2) / len : 0.5;
+        p.Min = "0";
+        p.Max = "100";
+        p.Default = num(Math.round(Math.max(0, Math.min(1, value2)) * 100));
+        p.Layout = vertical ? "Layout.Vertical" : "Layout.Horizontal";
+        p.ShowValue = "false";
+        if (bars[0]) p.RailFill = rgba(solid(bars[0]), op);
+        if (bars[1]) p.ValueFill = rgba(solid(bars[1]), op);
+        if (knob && solid(knob)) p.HandleFill = rgba(solid(knob), op);
+        return { name: this.makeName("sld", n, "Slider"), control: CONTROL.slider, props: p, children: [] };
+      }
+      const stars = n.children.filter((c) => c.visible);
+      const colorOf = (d) => {
+        var _a2, _b2;
+        return JSON.stringify((_b2 = solid(d)) != null ? _b2 : solid((_a2 = descendants(d).find((x) => solid(x))) != null ? _a2 : d));
+      };
+      const first = colorOf(stars[0]);
+      let value = 0;
+      while (value < stars.length && colorOf(stars[value]) === first) value++;
+      p.Max = String(stars.length);
+      p.Default = String(value === stars.length && new Set(stars.map(colorOf)).size === 1 ? stars.length : value);
+      p.ShowValue = "false";
+      const fc = (_f = solid(stars[0])) != null ? _f : solid((_e = descendants(stars[0]).find((x) => solid(x))) != null ? _e : stars[0]);
+      if (fc) p.RatingFill = rgba(fc, op);
+      return { name: this.makeName("rtg", n, "Rating"), control: CONTROL.rating, props: p, children: [] };
     }
     // ----- galleries -----
     gallery(parent, items, op) {
