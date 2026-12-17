@@ -7,6 +7,7 @@ import type { ScreenResult } from './convert';
 import { MSAPP_TEMPLATE } from './msapp-template';
 import { toYaml, componentDefYaml, yamlText } from './yaml';
 import { themeOnStart } from './variables';
+import { resolveLayout, layoutAppProps, type ResolvedLayout } from './applayout';
 
 export interface MsappOptions {
   /** App name shown in Studio and on the Apps list. */
@@ -20,6 +21,8 @@ export interface MsappOptions {
   /** Fixed size for a non-responsive app; defaults to the first screen's design size. */
   width?: number;
   height?: number;
+  /** Device, size and orientation (see applayout.ts). Wins over responsive/width/height. */
+  layout?: ResolvedLayout;
   /** For tests: fixed ids and time. */
   ids?: { app: string; file: string };
   now?: Date;
@@ -75,7 +78,7 @@ function b64(s: string): string {
 const SRC_HEADER =
   '# Generated from Figma by figma-to-powerapps.\n';
 
-function appSource(formulas: string | undefined, start: string): string {
+function appSource(formulas: string | undefined, start: string, extra: Record<string, string> = {}): string {
   let out = 'App:\n  Properties:\n';
   const f = (formulas ?? '').trimEnd();
   if (f) {
@@ -85,6 +88,7 @@ function appSource(formulas: string | undefined, start: string): string {
   if (onStart) out += `    OnStart: =${onStart}\n`;
   out += `    StartScreen: =${start}\n`;
   out += '    Theme: =PowerAppsTheme\n';
+  for (const [k, v] of Object.entries(extra)) out += `    ${k}: ${v}\n`;
   return SRC_HEADER + out;
 }
 
@@ -93,10 +97,16 @@ export function msappFiles(o: MsappOptions): ZipEntry[] {
   if (!o.screens.length) throw new Error('No screens to put in the app.');
   const screens = o.screens.filter((s) => s.kind === 'screen');
   if (screens.length !== o.screens.length) throw new Error('A whole app needs Screen output, not Container.');
-  const responsive = o.responsive !== false;
   const first = screens[0];
-  const width = Math.round(o.width ?? first.width);
-  const height = Math.round(o.height ?? first.height);
+  const layout = o.layout ?? resolveLayout(
+    {
+      fit: o.responsive === false ? 'fixed' : 'responsive',
+      size: o.width && o.height ? 'custom' : 'design',
+      width: o.width,
+      height: o.height,
+    },
+    [{ name: first.name, width: first.width, height: first.height }],
+  );
   const now = o.now ?? new Date();
   const ids = o.ids ?? { app: uuid(), file: uuid() };
   const files: Record<string, string> = { ...MSAPP_TEMPLATE };
@@ -105,14 +115,14 @@ export function msappFiles(o: MsappOptions): ZipEntry[] {
   props.Name = b64(o.appName) + '.msapp';
   props.Id = ids.app;
   props.FileID = ids.file;
-  props.DocumentLayoutScaleToFit = !responsive;
-  props.DocumentLayoutMaintainAspectRatio = !responsive;
-  if (!responsive) {
-    props.DocumentLayoutWidth = width;
-    props.DocumentLayoutHeight = height;
-    props.DocumentLayoutOrientation = width >= height ? 'landscape' : 'portrait';
-  }
-  props.DocumentAppType = width < 600 && !responsive ? 'Phone' : 'DesktopOrTablet';
+  props.DocumentLayoutScaleToFit = layout.scaleToFit;
+  props.DocumentLayoutMaintainAspectRatio = layout.lockAspect;
+  props.DocumentLayoutLockOrientation = layout.lockOrientation;
+  props.DocumentLayoutWidth = layout.width;
+  props.DocumentLayoutHeight = layout.height;
+  props.DocumentLayoutOrientation = layout.orientation;
+  // Studio's Tablet format with a custom size keeps Figma's pixels (see applayout.ts).
+  props.DocumentAppType = 'DesktopOrTablet';
   props.ControlCount = {};
   files['Properties.json'] = JSON.stringify(props);
 
@@ -123,7 +133,7 @@ export function msappFiles(o: MsappOptions): ZipEntry[] {
   // The blank app's own screen; Studio rebuilds controls from Src, so it is left out.
   for (const k of Object.keys(files)) if (k.startsWith('Controls/') && k !== 'Controls/1.json') delete files[k];
 
-  files['Src/App.pa.yaml'] = appSource(o.formulas, first.name);
+  files['Src/App.pa.yaml'] = appSource(o.formulas, first.name, layoutAppProps(layout));
   // A click that goes to a frame not in this app would be a formula error in Studio, so it tells
   // the user which screen to add instead.
   const known = new Set(screens.map((s) => s.name));

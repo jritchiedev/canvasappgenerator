@@ -53,7 +53,7 @@ To make the plugin available to everyone in your Figma organization without impo
 2. Menu > Plugins > Development > **Import plugin from manifest…** and pick `manifest.json` in this folder.
 3. Select one or more frames, run **Plugins > Development > Figma to Power Apps**, click **Convert**.
 4. In Power Apps Studio, in this order:
-   1. Once per app: Settings > Display > **App layout: Responsive** (older Studio: turn off **Scale to fit**) so screens follow the device size. With Sizing set to Fixed pixels, set the screen size to the frame size instead.
+   1. Once per app: set up Settings > Display the way the plugin's steps say for your **App type** (orientation, size, App layout: Responsive or Scale to fit, lock orientation). The app file does this for you.
    2. **App.Formulas tab**: copy, select **App** in the Tree view, paste into the **Formulas** property.
    3. **Images tab** (only with Images = Media files): download the zip and upload every file under **Media > Upload**, keeping the names.
    4. **Screen YAML tab**: copy, then
@@ -97,15 +97,36 @@ The command line does the same: it writes `AllScreens.pa.yaml` (one paste for al
 
 ## Phone, tablet and desktop
 
-Screens follow the device size once the app's layout is Responsive (see the steps above). The **Sizing** option decides how:
+### App type
 
-- **Fit any device (smart, default)**: Figma constraints become formulas (`Left & right` becomes `Width = Parent.Width - 32`, `Right` becomes `X = Parent.Width - 72`, `Center` stays centered, `Scale` keeps proportions). Layers left at Figma's default left/top constraint get sensible guesses: full-width or wide bars and cards stretch, centered items stay centered, small items near the right or bottom edge stay there. Auto layout children that fill their parent stretch, rows of equal cards share the width, and a long auto layout screen scrolls.
+Choose the kind of app under **App type** (plugin and web page) or with command line flags. These are the settings Studio has under Settings > Display; the app file opens with them set, and the paste steps list them for an app you already have.
+
+| Setting | Choices | Command line |
+| --- | --- | --- |
+| For | Phone, tablet and desktop (default), Phone only, Tablet only, Desktop and web only | `--device any\|phone\|tablet\|desktop` |
+| Layout | Responsive, fills the screen (default); Fixed, scaled to fit | `--fit responsive\|fixed` |
+| Screen size | Same as the design (default), a common device size, or custom | `--size design\|<preset>\|390x844` |
+| Orientation | From the size, portrait, landscape | `--orientation auto\|portrait\|landscape` |
+| Lock orientation | Automatic (on for phone and fixed apps), on, off | `--lock-orientation auto\|on\|off` |
+
+Phone sizes: iPhone 12 to 14 (390 × 844), iPhone 15, 16 and Pixel (393 × 852), iPhone 16 Pro and 17 (402 × 874), iPhone Plus and Pro Max (430 × 932), iPhone SE and mini (375 × 667), Android compact (360 × 800), Galaxy and Pixel XL (412 × 915). Tablet and desktop sizes include iPad, iPad mini, iPad Pro, Android tablets, the Power Apps 16:9 and 3:2 sizes, and 1366, 1440, 1536, 1920 and 1280 wide windows. `figma2pa --help` lists the preset names.
+
+- **Phone only, responsive**: only the phone layouts of a screen are used, the app is set to the phone size in portrait with orientation locked, and screens fill any phone. App.MinScreenWidth and MinScreenHeight are 320 and 568, so a narrower window scrolls rather than squeezing the layout. Tablet only and desktop only work the same way with their own minimums (600 × 600 and 1024 × 600).
+- **Fixed, scaled to fit**: the design keeps its size and Power Apps scales the whole app to the device (Scale to fit and Lock aspect ratio on). A frame drawn at another width is scaled to the chosen size, so a 375 px design fills a 390 px app exactly. A frame taller than the app is called out, because Studio cuts off what is below.
+- Every app uses Studio's Tablet format with a custom size. Studio's Phone format draws on a fixed 640 × 1136 canvas at twice Figma's scale and offers no other sizes, so designs would be resized; the Tablet format keeps Figma's pixels and is what Microsoft recommends for responsive apps, phones included.
+
+### How controls resize
+
+In a responsive app, the **Resizing** setting decides how controls follow the screen:
+
+- **Smart (default)**: Figma constraints become formulas (`Left & right` becomes `Width = Parent.Width - 32`, `Right` becomes `X = Parent.Width - 72`, `Center` stays centered, `Scale` keeps proportions). Layers left at Figma's default left/top constraint get sensible guesses: full-width or wide bars and cards stretch, centered items stay centered, small items near the right or bottom edge stay there. Auto layout children that fill their parent stretch, rows of equal cards share the width, and a long auto layout screen scrolls.
 - **Figma constraints only**: only what is set in Figma.
-- **Fixed pixels**: exact positions and sizes, as in v0.1.
+
+A fixed app uses exact positions and sizes. `--responsive smart|constraints|off` still works on the command line; `off` is the same as `--fit fixed`.
 
 Single-line text cuts off with "…" rather than wrapping when a layout narrows.
 
-**Different layouts per device.** Select the Mobile, Tablet and Desktop frames of a screen together ("Orders – Mobile" and "Orders – Desktop", or frames named the same on boards called Mobile and Desktop). With **Merge phone/tablet/desktop** on, they become one screen that holds each layout in its own container and shows the right one for the width. It switches halfway between the design widths (390 and 1366 switch at 878). Links to any of those frames go to the one screen. The command line does the same, unless you pass `--no-breakpoints`; `--responsive smart|constraints|off` sets the sizing.
+**Different layouts per device.** Select the Mobile, Tablet and Desktop frames of a screen together ("Orders – Mobile" and "Orders – Desktop", or frames named the same on boards called Mobile and Desktop). With **Merge phone/tablet/desktop** on and App type For: Phone, tablet and desktop, they become one screen that holds each layout in its own container and shows the right one for the width. It switches halfway between the design widths (390 and 1366 switch at 878). Links to any of those frames go to the one screen. The command line does the same, unless you pass `--no-breakpoints`; `--responsive smart|constraints|off` sets the sizing.
 
 ![The same pasted screen at three widths](docs/images/responsive-sizes.png)
 
@@ -171,7 +192,7 @@ Detection weighs layer names, component and variant names, the layer's shape and
 - Embedded images make large formulas. The plugin re-exports photos over 150 KB as JPEG at up to 2x their size on the canvas, but a full-bleed photo can still add a few hundred KB. For several big photos, switch Images to Media files.
 - Text that hugs its width inside a space-between row is set to fill the free space, so a fallback font in Power Apps doesn't cut it off.
 - Letter spacing isn't supported in Power Apps and is dropped. Fonts that Power Apps doesn't have (Inter, Montserrat and so on) fall back to the browser's font.
-- With Sizing set to Fixed pixels, a Screen paste keeps the frame's size. If the frame is taller than the app's screen, change the app's size in Settings > Display or use the default sizing.
+- In a fixed app, a screen taller than the app's size is cut off at the bottom. Choose a taller size or a responsive layout.
 - Named formulas are fixed values: to switch Light/Dark at runtime, change `ThemeMode = "Light";` to read a variable, for example `ThemeMode = Coalesce(gblThemeMode, "Light");`.
 - Prototype overlays, swaps and scroll-to actions are not converted (they are listed as warnings).
 - Galleries are filled with static rows from the design. Point `Items` at your data source and the `ThisItem.*` fields at its columns.

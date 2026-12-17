@@ -38,7 +38,7 @@
   details[open] summary { color: var(--fg); }
   .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; padding: 0 14px 12px; }
   .opts label { display: flex; align-items: center; gap: 6px; }
-  .opts .wide { grid-column: 1 / -1; display: grid; grid-template-columns: 80px 1fr; align-items: center; gap: 8px; }
+  .opts .wide { grid-column: 1 / -1; display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; }
   .opts select, .opts .num { border: 1px solid var(--border); border-radius: 4px; background: var(--bg); padding: 3px 4px; }
   .num { width: 60px; }
   .sub { color: var(--fg2); }
@@ -78,6 +78,23 @@
   <button class="btn" id="check" title="Find what Power Apps cannot show the way Figma does">Check design</button>
   <button class="btn primary push" id="convert">Convert</button>
 </div>
+<details id="appType" open>
+  <summary>App type <span class="sub" id="appTypeSummary"></span></summary>
+  <div class="opts">
+    <label class="wide" title="Phone only keeps the phone layouts, sizes the app for a phone and locks portrait.">For
+      <select id="device"><option value="any">Phone, tablet and desktop</option><option value="phone">Phone only</option><option value="tablet">Tablet only</option><option value="desktop">Desktop and web only</option></select></label>
+    <label class="wide" title="Responsive: screens fill the device and controls move and stretch. Fixed: the design keeps its size and the app scales to fit.">Layout
+      <select id="fit"><option value="responsive">Responsive, fills the screen</option><option value="fixed">Fixed, scaled to fit</option></select></label>
+    <label class="wide" title="The size Studio designs at. Frames of another width are scaled to it in a fixed app.">Screen size
+      <select id="size"></select></label>
+    <label class="wide" id="customRow" hidden>Custom
+      <span><input class="num" type="number" id="customW" min="50" max="3840" value="390" /> × <input class="num" type="number" id="customH" min="50" max="3840" value="844" /></span></label>
+    <label class="wide">Orientation
+      <select id="orientation"><option value="auto">From the size</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
+    <label class="wide" title="Automatic: locked for phone and fixed apps.">Lock orientation
+      <select id="lockOrientation"><option value="auto">Automatic</option><option value="on">On</option><option value="off">Off</option></select></label>
+  </div>
+</details>
 <details>
   <summary>Settings</summary>
   <div class="opts">
@@ -91,8 +108,8 @@
     <label title="Power Apps sizes text in points. 0.75 turns 16 px into 12 pt.">Font scale <input class="num" type="number" step="0.05" id="fontScale" value="0.75" /></label>
     <label class="wide" title="Inside the YAML: pictures show as soon as you paste. Media files: upload them to Media in Studio first.">Pictures
       <select id="imageMode"><option value="inline">Inside the YAML</option><option value="media">Files to upload to Media</option></select></label>
-    <label class="wide" title="Fit any screen size uses Figma constraints and auto layout, and stretches full-width bars and rows of cards.">Sizing
-      <select id="responsive"><option value="smart">Fit any screen size</option><option value="constraints">Only Figma constraints</option><option value="off">Fixed, exactly as drawn</option></select></label>
+    <label class="wide" title="For responsive apps. Smart uses Figma constraints and auto layout, and stretches full-width bars and rows of cards.">Resizing
+      <select id="responsive"><option value="smart">Smart: constraints and good guesses</option><option value="constraints">Only Figma constraints</option></select></label>
   </div>
 </details>
 <details class="merge">
@@ -140,6 +157,46 @@
       document.querySelectorAll('#output button').forEach((x) => x.classList.toggle('on', x === b));
     };
   }
+  let presets = null;
+  const layoutValue = () => ({
+    device: $('device').value,
+    fit: $('fit').value,
+    size: $('size').value || 'design',
+    width: parseInt($('customW').value, 10) || undefined,
+    height: parseInt($('customH').value, 10) || undefined,
+    orientation: $('orientation').value,
+    lockOrientation: $('lockOrientation').value,
+  });
+  const GROUPS = { phone: 'Phone', tablet: 'Tablet', desktop: 'Desktop' };
+  function fillSizes(keep) {
+    const sel = $('size');
+    const want = keep ?? sel.value;
+    sel.textContent = '';
+    const opt = (v, t, parent) => { const o = document.createElement('option'); o.value = v; o.textContent = t; (parent || sel).appendChild(o); };
+    opt('design', 'Same as the design');
+    const d = $('device').value;
+    for (const k of Object.keys(GROUPS)) {
+      if (!presets || (d !== 'any' && d !== k)) continue;
+      const g = document.createElement('optgroup');
+      g.label = GROUPS[k];
+      for (const p of presets[k]) opt(p.id, p.label, g);
+      sel.appendChild(g);
+    }
+    opt('custom', 'Custom size');
+    sel.value = [...sel.options].some((o) => o.value === want) ? want : 'design';
+    layoutChanged();
+  }
+  function layoutChanged() {
+    $('customRow').hidden = $('size').value !== 'custom';
+    $('responsive').disabled = $('fit').value === 'fixed';
+    const d = $('device');
+    const size = $('size').value === 'custom' ? `${$('customW').value} × ${$('customH').value}` : $('size').value === 'design' ? 'design size' : $('size').selectedOptions[0]?.textContent.replace(/^.*\((.*)\)$/, '$1');
+    $('appTypeSummary').textContent = `${d.selectedOptions[0].textContent}, ${$('fit').value === 'fixed' ? 'fixed' : 'responsive'}, ${size}`;
+  }
+  $('device').onchange = () => fillSizes();
+  for (const id of ['fit', 'size', 'customW', 'customH', 'orientation', 'lockOrientation']) $(id).addEventListener('change', layoutChanged);
+  fillSizes();
+
   const options = () => ({
     output,
     preserveAutoLayout: $('preserveAutoLayout').checked,
@@ -149,6 +206,7 @@
     useVariables: $('useVariables').checked,
     imageMode: $('imageMode').value,
     responsive: $('responsive').value,
+    layout: layoutValue(),
     mergeBreakpoints: $('mergeBreakpoints').checked,
     controlSet: $('modernControls').checked ? 'modern' : 'classic',
     fontScale: parseFloat($('fontScale').value) || 0.75,
@@ -265,9 +323,7 @@
       one.textContent = 'To start a new app, click Download app, then in Power Apps choose Apps > Import app > From file. To add to an app you have:';
       meta.appendChild(one);
     }
-    add($('responsive').value === 'off'
-      ? `Set the app's screen size to ${msg.frames[0].width} × ${msg.frames[0].height} (Settings > Display > Size).`
-      : 'Turn on Settings > Display > App layout: Responsive. You only do this once per app.');
+    for (const t of msg.layoutSteps || []) add(t);
     if (msg.formulas) add('Copy App.Formulas. In the Tree view select App, then paste into its Formulas property, replacing what is there.');
     if (msg.media.length) add(`Download the ${msg.media.length} images and upload them under Media > Upload. Keep the file names.`);
     const many = msg.frames.length > 1;
@@ -346,13 +402,22 @@
     if (!msg) return;
     if (msg.type === 'selection') $('status').textContent = msg.count ? `${msg.count} selected` : 'Select frames to convert';
     if (msg.type === 'progress') $('status').textContent = msg.text;
+    if (msg.type === 'presets') { presets = msg.presets; fillSizes(); }
     if (msg.type === 'options') {
       const o = msg.options;
       for (const k of ['preserveAutoLayout', 'detectComponents', 'detectGalleries', 'includeHidden', 'mergeBreakpoints']) if (k in o) $(k).checked = !!o[k];
       if (o.fontScale) $('fontScale').value = o.fontScale;
       if ('useVariables' in o) $('useVariables').checked = !!o.useVariables;
       if (o.imageMode) $('imageMode').value = o.imageMode;
-      if (o.responsive) $('responsive').value = o.responsive;
+      if (o.responsive && o.responsive !== 'off') $('responsive').value = o.responsive;
+      const l = o.layout || (o.responsive === 'off' ? { fit: 'fixed' } : {});
+      if (l.device) $('device').value = l.device;
+      if (l.fit) $('fit').value = l.fit;
+      if (l.orientation) $('orientation').value = l.orientation;
+      if (l.lockOrientation) $('lockOrientation').value = l.lockOrientation;
+      if (l.width) $('customW').value = l.width;
+      if (l.height) $('customH').value = l.height;
+      fillSizes(l.size);
       $('modernControls').checked = o.controlSet === 'modern';
       if (o.output) document.querySelector(`#output button[data-v="${o.output}"]`)?.click();
     }

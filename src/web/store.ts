@@ -1,4 +1,5 @@
 import type { WebOptions } from './pipeline';
+import { defaultAppLayout, normalizeLayout, type AppLayout } from '../core/applayout';
 
 const P = 'figma2pa.';
 
@@ -21,7 +22,7 @@ function write(key: string, value: unknown) {
 
 export interface Recent { source: 'figma' | 'penpot'; key: string; name: string; thumbnail?: string; opened: number }
 export interface Team { id: string; name: string }
-export interface Settings extends WebOptions { app: boolean }
+export interface Settings extends WebOptions { app: boolean; layout: AppLayout }
 
 export const defaultSettings: Settings = {
   output: 'screen',
@@ -36,6 +37,7 @@ export const defaultSettings: Settings = {
   fontScale: 0.75,
   useVariables: true,
   controlSet: 'classic',
+  layout: { ...defaultAppLayout },
 };
 
 export const store = {
@@ -62,6 +64,12 @@ export const store = {
   forgetRecent(source: string, key: string) {
     write('recent', store.recent().filter((x) => !(x.source === source && x.key === key)));
   },
-  settings: (): Settings => ({ ...defaultSettings, ...read<Partial<Settings>>('settings', {}) }),
+  settings: (): Settings => {
+    const s = { ...defaultSettings, ...read<Partial<Settings>>('settings', {}) };
+    // Older settings kept a fixed app as Sizing: off.
+    s.layout = normalizeLayout(s.layout ?? (s.responsive === 'off' ? { fit: 'fixed' } : null));
+    if (s.responsive === 'off') s.responsive = 'smart';
+    return s;
+  },
   setSettings: (s: Settings) => write('settings', s),
 };
