@@ -9,6 +9,7 @@ import { classify, TAG_RE, findRepeatRun, isContainer, textDescendants, descenda
 import { buildContext, type DesignContext } from './context';
 import { findSelectionGroups, stateLooksOf, lookOf, tintBetween, variantLabel, selectedRow, sid, pascal, type Look, type SelectionGroup } from './components';
 import { findLink, listIdent, listName, propertyFx, searchColumn, displayFx, fieldColumn, pickFilterFx, canSort, type SpLinks, type SpLink } from './sharepoint';
+import { itemVar, fieldValueFx, fieldDefaultFx, patchColumn, saveFx, deleteFx, passItem, SAVE_RE, DELETE_RE, CANCEL_RE, NEW_RE, type FieldControl } from './forms';
 import { parseDataName, stripDataName, fxIdent, fxComment, type DataBinding, type DataRef } from './databind';
 import { applyAccessibility, contrastIssues } from './a11y';
 import { dataUri } from './assets';
@@ -750,6 +751,114 @@ export class Converter {
     }
   }
 
+  /** Forms that save. A screen with fields linked to one list or table ({Orders.Title} inputs,
+   *  dropdowns, date pickers, toggles) and a button named Save or Submit becomes an edit form: the
+   *  fields show the item in a screen variable (blank for a new item), Save patches them back, and
+   *  Delete and Cancel buttons do what they say. A linked gallery's click passes its row along. */
+  private wireForms(controls: Control[]) {
+    const all: Control[] = [];
+    const walk = (cs: Control[]) => cs.forEach((c) => (all.push(c), walk(c.children)));
+    walk(controls);
+    const KIND: Record<string, FieldControl> = {
+      [CONTROL.input]: 'input',
+      [CONTROL.dropdown]: 'dropdown',
+      [CONTROL.datepicker]: 'datepicker',
+      [CONTROL.toggle]: 'toggle',
+      [CONTROL.checkbox]: 'checkbox',
+    };
+    const clickable = (c: Control) => [CONTROL.button, CONTROL.image, CONTROL.label].includes(c.control as never);
+    const says = (re: RegExp, c: Control) => re.test(c.name.replace(/([a-z0-9])([A-Z])/g, '$1 $2'));
+    // [confirm] dialogs (logic tags): their buttons are not the form's buttons, and a button that
+    // opens one hands its work to the dialog's confirm button.
+    const dialogNames = new Set(this.dialogs.map((d) => d.name));
+    const inDialog = new Set<Control>();
+    const mark = (c: Control) => (inDialog.add(c), c.children.forEach(mark));
+    all.filter((c) => dialogNames.has(c.name)).forEach(mark);
+    const closeFx = `UpdateContext({${OVERLAY_VAR}: ""})`;
+    const runsAt = (c: Control): { target: Control; then: string | null; prefix: string } => {
+      const m = c.props.OnSelect?.match(new RegExp(`^UpdateContext\\(\\{${OVERLAY_VAR}: "(\\w+)"\\}\\)$`));
+      const d = m && this.dialogs.find((x) => x.name === m[1]);
+      // The dialog's buttons are Cancel then the confirm button, which runs the click.
+      const layer = d && all.find((x) => x.name === d.name);
+      const btns: Control[] = [];
+      const grab = (x: Control) => (x.control === CONTROL.button && btns.push(x), x.children.forEach(grab));
+      if (layer) grab(layer);
+      const ok = btns.filter((x) => x.props.OnSelect?.startsWith(closeFx)).pop();
+      if (!ok) return { target: c, then: c.props.OnSelect ?? null, prefix: '' };
+      const rest = ok.props.OnSelect!.startsWith(closeFx) ? ok.props.OnSelect!.slice(closeFx.length).replace(/^;\s*/, '') : ok.props.OnSelect!;
+      return { target: ok, then: rest || null, prefix: `${closeFx}; ` };
+    };
+
+    // A list screen: its rows and New button open the form with the right item.
+    for (const g of this.linkedGalleries) {
+      const gal = all.find((c) => c.name === g.gallery);
+      if (!gal) continue;
+      const v = itemVar(g.link.source);
+      const inRow: Control[] = [];
+      const rows = (cs: Control[]) => cs.forEach((c) => (inRow.push(c), rows(c.children)));
+      rows([gal]);
+      for (const c of inRow) if (c.props.OnSelect?.includes('Navigate(')) c.props.OnSelect = passItem(c.props.OnSelect, v, 'ThisItem');
+      for (const c of all) {
+        if (inRow.includes(c) || !clickable(c) || !says(NEW_RE, c) || !c.props.OnSelect?.includes('Navigate(')) continue;
+        c.props.OnSelect = passItem(c.props.OnSelect, v, 'Blank()');
+      }
+    }
+
+    const fields = this.data.filter((d) => d.linked && d.field && d.source && all.some((c) => c.name === d.control && KIND[c.control]));
+    const sources = [...new Set(fields.map((f) => f.source!.toLowerCase()))];
+    const save = all.filter((c) => !inDialog.has(c) && clickable(c) && says(SAVE_RE, c));
+    if (!sources.length || !save.length) return;
+    if (sources.length > 1 || save.length > 1) {
+      this.warn(`This screen has ${sources.length > 1 ? 'fields from more than one list or table' : 'more than one Save button'}, so no form was wired to it.`, undefined, 'Keep one form per screen: fields from one list and one Save button.', 'info');
+      return;
+    }
+    const link = findLink(this.o.sharePoint, fields[0].source);
+    if (!link) return;
+    const v = itemVar(link.source);
+    const values: Record<string, string> = {};
+    const used: Control[] = [];
+    for (const f of fields) {
+      const c = all.find((x) => x.name === f.control)!;
+      const kind = KIND[c.control];
+      const value = fieldValueFx(link, f.field!, kind, c.name);
+      const col = patchColumn(link, f.field!);
+      if (!value) {
+        this.warn(`${c.name} can't save ${col} (a ${fieldColumn(link, f.field!).type} column); it was left out of the form.`, undefined, 'Use a dropdown for choice, person and lookup columns, a date picker for dates and a toggle for Yes/No.', 'info');
+        continue;
+      }
+      values[col] = value;
+      used.push(c);
+      if (kind === 'dropdown') {
+        // Keep the column's choices; preselect the edited item's value, and nothing for a new item.
+        const d = fieldDefaultFx(link, f.field!, kind, v);
+        if (d) c.props[d.property] = d.fx;
+        c.props.AllowEmptySelection = 'true';
+      } else {
+        const d = kind === 'input' ? { property: 'Default', fx: propertyFx(link, v, f.field!, 'Default') } : fieldDefaultFx(link, f.field!, kind, v);
+        if (d) c.props[d.property] = d.fx;
+      }
+      f.todo = `Form field: shows ${col} of the item being edited (${v}, blank for a new one) and saves it with ${save[0].name}.`;
+      f.done = true;
+    }
+    if (!used.length) return;
+    const btn = save[0];
+    const sv = runsAt(btn);
+    sv.target.props.OnSelect = sv.prefix + saveFx(link, v, values, sv.then);
+    this.data.push({ control: btn.name, property: 'OnSelect', source: link.source, field: null, todo: `Save: writes ${used.map((c) => c.name).join(', ')} to ${listName(link)}, as a new item when ${v} is blank. Shows a message either way.`, linked: true, done: true });
+    const del = all.find((c) => !inDialog.has(c) && clickable(c) && says(DELETE_RE, c));
+    if (del) {
+      const dl = runsAt(del);
+      dl.target.props.OnSelect = dl.prefix + deleteFx(link, v, dl.then);
+      del.props.DisplayMode = `If(IsBlank(${v}), DisplayMode.Disabled, ${del.props.DisplayMode ?? 'DisplayMode.Edit'})`;
+      this.data.push({ control: del.name, property: 'OnSelect', source: link.source, field: null, todo: `Delete: removes the item being edited from ${listName(link)}; disabled for a new item.`, linked: true, done: true });
+    }
+    const cancel = all.find((c) => !inDialog.has(c) && clickable(c) && says(CANCEL_RE, c) && !c.props.OnSelect);
+    if (cancel) {
+      cancel.props.OnSelect = `${used.map((c) => `Reset(${c.name})`).join('; ')}; Back()`;
+      this.data.push({ control: cancel.name, property: 'OnSelect', source: link.source, field: null, todo: 'Cancel: undoes the changes and goes back.', linked: true, done: true });
+    }
+  }
+
   private loneData(c: Control, ref: DataRef) {
     const target = c.control === CONTROL.container && c.name.startsWith('grp') && c.children[0] ? c.children[0] : c;
     const prop = (
@@ -893,6 +1002,7 @@ export class Converter {
       .filter((t) => t !== name && ![...(this.o.screenNames?.values() ?? [])].includes(t))
       .map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`);
     this.wireLinkedGalleries(controls);
+    this.wireForms(controls);
     if (this.o.controlSet === 'modern') modernize(controls);
     return {
       kind,
