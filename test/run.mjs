@@ -181,7 +181,7 @@ test('a repeated list (gallery) whose texts hold Figma line breaks and non-ASCII
     { id: `t${i}`, name: titles[i], type: 'TEXT', visible: true, characters: titles[i], absoluteBoundingBox: box(64, i * 120, 500, 60), fills: fill, style: { fontFamily: 'Inter', fontWeight: 400, fontSize: 16, textAlignHorizontal: 'LEFT', textAlignVertical: 'TOP', textAutoResize: 'HEIGHT' } },
   ] });
   const list = { id: 'l1', name: 'Features', type: 'FRAME', visible: true, absoluteBoundingBox: box(0, 0, 600, 460), fills: [], layoutMode: 'VERTICAL', itemSpacing: 20, children: [0, 1, 2, 3].map(card) };
-  const frame = { id: 'f1', name: "What's new \u2014 caf\u00e9", type: 'FRAME', visible: true, absoluteBoundingBox: box(0, 0, 880, 600), fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 } }], children: [list] };
+  const frame = { id: 'f1', name: "What's new \u2014 caf\u00e9", type: 'FRAME', visible: true, absoluteBoundingBox: box(0, 0, 880, 600), fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 } }], children: [list, { id: 'p1', name: 'Hero', type: 'RECTANGLE', visible: true, absoluteBoundingBox: box(620, 0, 200, 120), fills: [{ type: 'IMAGE', imageRef: 'abc', scaleMode: 'FILL' }] }] };
   const r = core.convertFrame(core.fromRest(frame), core.emptyAssets(), { output: 'screen' }).result;
   const y = core.toYaml(r);
   assert.doesNotMatch(y, /[\r\u0085\u2028\u2029]/);
@@ -193,6 +193,9 @@ test('a repeated list (gallery) whose texts hold Figma line breaks and non-ASCII
     if (m) assert.doesNotMatch(m[1], /[^\x20-\x7e]|[:#{}[\]]/, line);
   }
   assert.match(y, /Caf\u00e9 \u2728 \{icons\} # one library/);
+  // a picture that could not be exported must not point at SampleImage, which a new app does not have
+  assert.doesNotMatch(y, /SampleImage/);
+  assert.match(y, /Image: =""/);
   const bytes = core.buildMsapp({ appName: 'Whats new', screens: [r], formulas: '', now: new Date('2026-12-17T00:00:00Z'), ids: { app: 'a', file: 'f' } });
   const path = join(outDir, 'Whats new.msapp');
   writeFileSync(path, bytes);

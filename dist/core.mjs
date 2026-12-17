@@ -1629,7 +1629,7 @@ var Converter = class {
         } else if (!isRoot && classify({ ...d, visible: true }, this.o) === "vector") {
           const src = this.assets.nodes.get(d.id);
           const key2 = vk0 + "i:" + (label2 || sid(d.id));
-          const f = field(key2, "image", (label2 || "Icon") + " image", src ? this.img(src, d.name) : "SampleImage");
+          const f = field(key2, "image", (label2 || "Icon") + " image", src ? this.img(src, d.name) : '""');
           for (const x of maps) {
             const t = twin(x);
             const a = t && this.assets.nodes.get(t.id);
@@ -2039,13 +2039,14 @@ var Converter = class {
     return { name: this.makeName("lin", n, "Divider"), control: CONTROL.rect, props: p, children: [] };
   }
   imageProps(p, n, src, position) {
-    if (src) p.Image = this.img(src, n.name);
-    else {
-      p.Image = "SampleImage";
-      this.warn(`"${n.name}": the image could not be exported, so a sample image stands in.`, n, "Check that the image shows in Figma, then convert again.");
-    }
     p.ImagePosition = position;
     p.Fill = "RGBA(0, 0, 0, 0)";
+    if (src) p.Image = this.img(src, n.name);
+    else {
+      p.Image = '""';
+      p.Fill = "RGBA(229, 231, 235, 1)";
+      this.warn(`"${n.name}": the image could not be exported, so a grey box stands in.`, n, "Check that the image shows in Figma, then convert again.");
+    }
   }
   imageFill(n, place, op, bind) {
     this.count("image");
