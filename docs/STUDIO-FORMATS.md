@@ -83,7 +83,17 @@ No `DataSources` section was written by Studio for this app, even though the pub
 
 ### Forms
 
-Studio wrote `Form@2.4.4` with `TypedDataCard@1.0.7` cards. Card variants seen: `ClassicTextualEdit`, `ClassicTextualView`, `ClassicNumberEdit`, `ClassicDateEdit`, `ClassicComboBoxEdit`, `ClassicAttachmentsEdit`. Each card has `DataField` (internal column name in quotes) and `Update` (for example `=Value(DataCardValue18.Text)` or `=DataCardValue2.Selected`). Also `Attachments@2.3.0` and `Classic/DatePicker@2.6.0` (the converter writes 2.5.0, which Studio still accepts).
+Studio wrote `Form@2.4.4` with `TypedDataCard@1.0.7` cards. Card variants seen: `ClassicTextualEdit`, `ClassicTextualView`, `ClassicNumberEdit`, `ClassicDateEdit`, `ClassicComboBoxEdit`, `ClassicAttachmentsEdit`. Each card has `DataField` (internal column name in quotes) and `Update` (for example `=Value(DataCardValue18.Text)` or `=DataCardValue2.Selected`). Also `Attachments@2.3.0` and `Classic/DatePicker@2.6.0` (the converter now writes 2.6.0 too).
+
+## Control versions Studio inserts
+
+Read in December 2026 from a blank app: each control inserted from the Insert pane, then Tree view > Screen > Copy and the clipboard YAML read back. The converter only writes versions from this list.
+
+- Classic: `Label@2.5.1`, `Classic/Button@2.2.0`, `Classic/TextInput@2.3.2`, `Classic/DropDown@2.3.1`, `Classic/ComboBox@2.4.0`, `Classic/DatePicker@2.6.0`, `Classic/CheckBox@2.1.0`, `Classic/Radio@2.3.0`, `Classic/Toggle@2.1.0`, `Classic/Slider@2.1.0`, `Rating@2.1.0`, `Classic/Icon@2.5.0`, `ListBox@2.2.0`, `RichTextEditor@2.7.1`, `PenInput@2.3.0`, `Timer@2.1.1`, `HtmlViewer@2.1.0`, `Camera@2.4.0`, `BarcodeReader@1.0.25`, `AddMedia@2.2.1` with `Image@2.2.3` (Group `AddMediaWithImage`), `Video@2.4.2`, `Audio@2.3.1`, `Microphone@2.2.0`, `Import@2.1.0`, `Export@2.1.0`, `PDFViewer@2.5.0`, `Map@1.8.27`, `AddressInput@1.3.21`, `Toolbar@2.0.5`, `Header@0.0.44`.
+- Charts: a title `Label` plus `BarChart@2.4.0` (column chart), `LineChart@2.3.0` or `PieChart@2.3.0`, and `Legend@2.1.0`, tied together by a `Group:` key. `Items.Labels` and `Items.Series1`.. map columns; the legend reads `Chart.SeriesLabels` and `Chart.ItemColorSet`. Shapes: `Circle@2.3.0`, `Triangle@2.3.0`, `Arrow@2.3.0`, `Star@2.4.0`.
+- Modern: `ModernButton@1.0.0`, `ModernTextInput@1.1.4`, `ModernDropdown@1.0.4`, `ModernCombobox@1.1.3`, `ModernDatePicker@1.0.2`, `ModernCheckbox@1.0.2`, `ModernRadio@1.0.2`, `ModernToggle@1.0.1`, `ModernSlider@1.0.2`, `ModernRating@1.1.0`, `ModernText@1.0.2`, `ModernIcon@1.1.3`, `ModernLink@1.0.1`, `ModernBadge@1.0.0`, `ModernAvatar@1.1.2`, `ModernCard@1.3.0`, `ModernProgressBar@1.0.0`, `ModernSpinner@1.1.0`, `ModernInformationButton@1.0.3`, `ModernNumberInput@1.1.3`, `ModernTabList@1.0.2`, `ModernAttachments@1.5.0`, `ModernDataGrid@1.8.0` (the Table preview control asks to upgrade to it). The Insert pane no longer offers the classic Data table.
+
+Classic icon names: the `Icon.` enum is the display name in PascalCase for most icons (`Icon.EmojiFrown`, `Icon.Printing3D`). Exceptions checked with App checker are in `src/core/icons.ts` (for example the display name "Down" is `Icon.ChevronDown`, "Filter" is `Icon.FilterFlat`, "Menu" is `Icon.Hamburger`, "Apps" is `Icon.Waffle`).
 
 ## In the solution .zip
 

@@ -7,6 +7,475 @@ import { join } from "node:path";
 // src/core/ir.ts
 var emptyAssets = () => ({ nodes: /* @__PURE__ */ new Map(), imageFills: /* @__PURE__ */ new Map() });
 
+// src/core/icons.ts
+var BUILTIN_ICONS = [
+  ["3D printing", "Printing3D"],
+  ["Add", "Add"],
+  ["Add document", "AddDocument"],
+  ["Add library", "AddLibrary"],
+  ["Add to calendar", "AddToCalendar"],
+  ["Add user", "AddUser"],
+  ["Airplane", "Airplane"],
+  ["Alarm", "Alarm"],
+  ["Arrow down", "ArrowDown"],
+  ["Arrow left", "ArrowLeft"],
+  ["Arrow right", "ArrowRight"],
+  ["Arrow up", "ArrowUp"],
+  ["Back arrow", "BackArrow"],
+  ["Bell", "Bell"],
+  ["Blocked", "Blocked"],
+  ["Bookmark", "Bookmark"],
+  ["Bookmark (filled)", "BookmarkFilled"],
+  ["Bug", "Bug"],
+  ["Bus", "Bus"],
+  ["Calculator", "Calculator"],
+  ["Calendar blank", "CalendarBlank"],
+  ["Camera", "Camera"],
+  ["Camera aperture focus", "CameraAperture"],
+  ["Cancel", "Cancel"],
+  ["Cancel (badge)", "CancelBadge"],
+  ["Cars", "Cars"],
+  ["Check", "Check"],
+  ["Check (badge)", "CheckBadge"],
+  ["Clear drawing", "ClearDrawing"],
+  ["Clock", "Clock"],
+  ["Collapse view", "CollapseView"],
+  ["Color picker", "ColorPicker"],
+  ["Compose", "Compose"],
+  ["Computer desktop", "ComputerDesktop"],
+  ["Controller", "Controller"],
+  ["Copy", "Copy"],
+  ["Crop", "Crop"],
+  ["Currency", "Currency"],
+  ["Cut", "Cut"],
+  ["Data", "Database"],
+  ["Detail list", "DetailList"],
+  ["Devices", "Devices"],
+  ["Diamond", "Diamond"],
+  ["Dock left", "DockLeft"],
+  ["Dock right", "DockRight"],
+  ["Document", "Document"],
+  ["Document with content", "DocumentWithContent"],
+  ["Down", "ChevronDown"],
+  ["Download", "Download"],
+  ["Draw", "Draw"],
+  ["Edit", "Edit"],
+  ["Emoji - Frown", "EmojiFrown"],
+  ["Emoji - Happy", "EmojiHappy"],
+  ["Emoji - Neutral", "EmojiNeutral"],
+  ["Emoji - Sad", "EmojiSad"],
+  ["Emoji - Smile", "EmojiSmile"],
+  ["Enhance", "Enhance"],
+  ["Erase", "Erase"],
+  ["Error", "Error"],
+  ["Expand view", "ExpandView"],
+  ["Export", "Export"],
+  ["Filter", "Filter"],
+  ["Flag", "Flag"],
+  ["Flat filter", "FilterFlat"],
+  ["Flat filter (filled)", "FilterFlatFilled"],
+  ["Folder", "Folder"],
+  ["Globe", "Globe"],
+  ["Globe - Changes pending", "GlobeChangesPending"],
+  ["Globe - Error", "GlobeError"],
+  ["Globe - Not connected", "GlobeNotConnected"],
+  ["Globe - Refresh", "GlobeRefresh"],
+  ["Globe - Warning", "GlobeWarning"],
+  ["Half filled circle", "HalfFilledCircle"],
+  ["Hamburger menu", "Hamburger"],
+  ["Hashtag", "TrendingHashtag"],
+  ["Health", "Health"],
+  ["Heart", "Heart"],
+  ["Help", "Help"],
+  ["Hide", "Hide"],
+  ["History", "History"],
+  ["Home", "Home"],
+  ["Horizontal line", "HorizontalLine"],
+  ["Hospital", "Hospital"],
+  ["Import", "Import"],
+  ["Information", "Information"],
+  ["Items", "Items"],
+  ["Journal", "Journal"],
+  ["Key", "Key"],
+  ["Laptop", "Laptop"],
+  ["Layers", "LevelsLayersItems"],
+  ["Leave", "Leave"],
+  ["Left", "ChevronLeft"],
+  ["Lightbulb", "Lightbulb"],
+  ["Lightning bolt", "LightningBolt"],
+  ["Like / Dislike", "LikeDislike"],
+  ["Line weight", "LineWeight"],
+  ["Link", "Link"],
+  ["List reminder", "ListWatchlistRemind"],
+  ["List scroll empty", "ListScrollEmpty"],
+  ["List scroll watchlist", "ListScrollWatchlist"],
+  ["Location", "Location"],
+  ["Lock", "Lock"],
+  ["Log journal", "LogJournal"],
+  ["Mail", "Mail"],
+  ["Manufacture", "Manufacture"],
+  ["Medical", "Medical"],
+  ["Message", "Message"],
+  ["Microphone", "Microphone"],
+  ["Mobile", "Mobile"],
+  ["Money", "Money"],
+  ["More", "More"],
+  ["Newspaper", "Newspaper"],
+  ["Next arrow", "NextArrow"],
+  ["Note", "Note"],
+  ["Notebook", "Notebook"],
+  ["Office building", "OfficeBuilding"],
+  ["Open in new window", "OpenInNewWindow"],
+  ["Options list", "OptionsList"],
+  ["Paper clip", "PaperClip"],
+  ["Paste", "Paste"],
+  ["PDF document", "DocumentPDF"],
+  ["People", "People"],
+  ["Person", "Person"],
+  ["Phone", "Phone"],
+  ["Phonebook", "Phonebook"],
+  ["Picture frames", "PhotosPictures"],
+  ["Pin", "Pin"],
+  ["Post", "Post"],
+  ["Print", "Print"],
+  ["Publish", "Publish"],
+  ["Question mark", "QuestionMark"],
+  ["Radar", "RadarActivityMonitor"],
+  ["Redo", "Redo"],
+  ["Reload", "Reload"],
+  ["Reset", "Reset"],
+  ["Ribbon", "Ribbon"],
+  ["Right", "ChevronRight"],
+  ["Save", "Save"],
+  ["Scan", "Scan"],
+  ["Search", "Search"],
+  ["Send", "Send"],
+  ["Settings", "Settings"],
+  ["Share", "Share"],
+  ["Shirt", "Shirt"],
+  ["Shop", "Shop"],
+  ["Shopping cart", "ShoppingCart"],
+  ["Signal", "Signal"],
+  ["Sort", "Sort"],
+  ["Support", "Support"],
+  ["Sync", "Sync"],
+  ["Tablet", "Tablet"],
+  ["Tag", "Tag"],
+  ["Text", "Text"],
+  ["Thumbs down", "ThumbsDown"],
+  ["Thumbs down (filled)", "ThumbsDownFilled"],
+  ["Thumbs up", "ThumbsUp"],
+  ["Thumbs up (filled)", "ThumbsUpFilled"],
+  ["Tools", "Tools"],
+  ["Tools wrench", "ToolsWrench"],
+  ["Train", "Train"],
+  ["Transportation", "Transportation"],
+  ["Trash", "Trash"],
+  ["Tray", "Tray"],
+  ["Trending", "Trending"],
+  ["Trending upward", "TrendingUpwards"],
+  ["Undo", "Undo"],
+  ["Unlock", "Unlock"],
+  ["Up", "ChevronUp"],
+  ["Vertical line", "VerticalLine"],
+  ["Video", "Video"],
+  ["View", "View"],
+  ["Waffle menu", "Waffle"],
+  ["Warning", "Warning"],
+  ["Waypoint", "Waypoint"],
+  ["Weather", "Weather"],
+  ["Zoom in", "ZoomIn"],
+  ["Zoom out", "ZoomOut"]
+];
+var SYNONYMS = {
+  close: "cancel",
+  x: "cancel",
+  dismiss: "cancel",
+  xmark: "cancel",
+  times: "cancel",
+  clear: "cancel",
+  closecircle: "cancelbadge",
+  xcircle: "cancelbadge",
+  plus: "add",
+  new: "add",
+  create: "add",
+  delete: "trash",
+  bin: "trash",
+  remove: "trash",
+  trashcan: "trash",
+  trash2: "trash",
+  magnifier: "search",
+  magnifyingglass: "search",
+  find: "search",
+  loupe: "search",
+  gear: "settings",
+  cog: "settings",
+  cogwheel: "settings",
+  options: "settings",
+  preferences: "settings",
+  menu: "hamburger",
+  hamburger: "hamburger",
+  burger: "hamburger",
+  bars: "hamburger",
+  list: "detaillist",
+  listview: "detaillist",
+  user: "person",
+  profile: "person",
+  account: "person",
+  usercircle: "person",
+  personcircle: "person",
+  users: "people",
+  group: "people",
+  team: "people",
+  contacts: "people",
+  adduser: "adduser",
+  useradd: "adduser",
+  personadd: "adduser",
+  userplus: "adduser",
+  notification: "bell",
+  notifications: "bell",
+  alert: "bell",
+  alerts: "bell",
+  email: "mail",
+  envelope: "mail",
+  inbox: "mail",
+  message: "message",
+  chat: "message",
+  comment: "message",
+  comments: "message",
+  pencil: "edit",
+  pen: "edit",
+  write: "edit",
+  modify: "edit",
+  info: "information",
+  infocircle: "information",
+  about: "information",
+  question: "help",
+  questioncircle: "help",
+  helpcircle: "help",
+  support: "support",
+  warning: "warning",
+  warn: "warning",
+  triangleexclamation: "warning",
+  exclamationtriangle: "warning",
+  alerttriangle: "warning",
+  check: "check",
+  tick: "check",
+  done: "check",
+  checkmark: "check",
+  ok: "check",
+  checkcircle: "checkbadge",
+  circlecheck: "checkbadge",
+  checkmarkcircle: "checkbadge",
+  chevronright: "chevronright",
+  caretright: "chevronright",
+  angleright: "chevronright",
+  navigatenext: "chevronright",
+  chevronleft: "chevronleft",
+  caretleft: "chevronleft",
+  angleleft: "chevronleft",
+  navigatebefore: "chevronleft",
+  chevrondown: "chevrondown",
+  caretdown: "chevrondown",
+  angledown: "chevrondown",
+  expandmore: "chevrondown",
+  dropdown: "chevrondown",
+  chevronup: "chevronup",
+  caretup: "chevronup",
+  angleup: "chevronup",
+  expandless: "chevronup",
+  back: "backarrow",
+  arrowback: "backarrow",
+  goback: "backarrow",
+  forward: "nextarrow",
+  arrowforward: "nextarrow",
+  next: "nextarrow",
+  calendar: "calendarblank",
+  date: "calendarblank",
+  event: "calendarblank",
+  time: "clock",
+  schedule: "clock",
+  watch: "clock",
+  call: "phone",
+  telephone: "phone",
+  pin: "location",
+  mappin: "location",
+  marker: "location",
+  place: "location",
+  locationpin: "location",
+  mapmarker: "location",
+  padlock: "lock",
+  locked: "lock",
+  unlocked: "unlock",
+  eye: "view",
+  visible: "view",
+  show: "view",
+  visibility: "view",
+  preview: "view",
+  eyeoff: "hide",
+  hidden: "hide",
+  eyeslash: "hide",
+  visibilityoff: "hide",
+  eyeclosed: "hide",
+  refresh: "reload",
+  rotate: "reload",
+  rotatecw: "reload",
+  funnel: "filter",
+  attach: "paperclip",
+  attachment: "paperclip",
+  clip: "paperclip",
+  cart: "shoppingcart",
+  basket: "shoppingcart",
+  bag: "shop",
+  shoppingbag: "shop",
+  store: "shop",
+  like: "thumbsup",
+  thumbup: "thumbsup",
+  dislike: "thumbsdown",
+  thumbdown: "thumbsdown",
+  favorite: "heart",
+  favourite: "heart",
+  love: "heart",
+  ellipsis: "more",
+  dots: "more",
+  morehorizontal: "more",
+  morehoriz: "more",
+  kebab: "more",
+  meatballs: "more",
+  dotshorizontal: "more",
+  apps: "waffle",
+  grid: "waffle",
+  appgrid: "waffle",
+  launcher: "waffle",
+  logout: "leave",
+  signout: "leave",
+  exit: "leave",
+  logoff: "leave",
+  house: "home",
+  dashboard: "home",
+  image: "photospictures",
+  photo: "photospictures",
+  picture: "photospictures",
+  photos: "photospictures",
+  gallery: "photospictures",
+  images: "photospictures",
+  file: "document",
+  doc: "document",
+  page: "document",
+  filetext: "documentwithcontent",
+  pdf: "documentpdf",
+  filepdf: "documentpdf",
+  duplicate: "copy",
+  clipboard: "paste",
+  externallink: "openinnewwindow",
+  openexternal: "openinnewwindow",
+  launch: "openinnewwindow",
+  openinnew: "openinnewwindow",
+  newwindow: "openinnewwindow",
+  mic: "microphone",
+  videocamera: "video",
+  movie: "video",
+  web: "globe",
+  world: "globe",
+  language: "globe",
+  internet: "globe",
+  dollar: "currency",
+  coin: "currency",
+  wallet: "money",
+  cash: "money",
+  payment: "money",
+  disk: "save",
+  floppy: "save",
+  printer: "print",
+  idea: "lightbulb",
+  bulb: "lightbulb",
+  flash: "lightningbolt",
+  bolt: "lightningbolt",
+  zap: "lightningbolt",
+  lightning: "lightningbolt",
+  label: "tag",
+  price: "tag",
+  smartphone: "mobile",
+  cellphone: "mobile",
+  computer: "computerdesktop",
+  desktop: "computerdesktop",
+  monitor: "computerdesktop",
+  plane: "airplane",
+  flight: "airplane",
+  car: "cars",
+  vehicle: "cars",
+  bookmarkfill: "bookmarkfilled",
+  qrcode: "scan",
+  qr: "scan",
+  barcode: "scan",
+  scanner: "scan",
+  sliders: "filterflat",
+  tune: "filterflat",
+  sorting: "sort",
+  arrowupdown: "sort",
+  upload: "publish",
+  cloudupload: "publish",
+  clouddownload: "download",
+  database: "database",
+  data: "database",
+  storage: "database",
+  trending: "trending",
+  chart: "trending",
+  trendingup: "trendingupwards",
+  hashtag: "trendinghashtag",
+  hash: "trendinghashtag",
+  layers: "levelslayersitems",
+  stack: "levelslayersitems",
+  reminder: "listwatchlistremind",
+  building: "officebuilding",
+  office: "officebuilding",
+  hospital: "hospital",
+  health: "health",
+  medical: "medical",
+  share2: "share",
+  sharealt: "share",
+  sync: "sync",
+  key: "key",
+  error: "error",
+  errorcircle: "error",
+  blocked: "blocked",
+  block: "blocked",
+  ban: "blocked",
+  zoomin: "zoomin",
+  zoomout: "zoomout",
+  wrench: "toolswrench",
+  tool: "tools",
+  history: "history",
+  recent: "history",
+  location: "location",
+  smile: "emojismile",
+  happy: "emojihappy",
+  sad: "emojisad",
+  frown: "emojifrown",
+  neutral: "emojineutral"
+};
+var squash = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
+var BY_KEY = /* @__PURE__ */ new Map();
+for (const [display, name] of BUILTIN_ICONS) {
+  BY_KEY.set(squash(name), name);
+  BY_KEY.set(squash(display), name);
+}
+var NOISE = /\b(icons?|ic|ico|glyph|symbol|outlined?|filled|fill|regular|solid|line|light|bold|thin|duotone|sharp|rounded|round|two ?tone|size|px|\d+ ?px|\d+|mini|small|medium|large|default|normal|state|type|name|variant|style|property \d+|color|colour)\b/gi;
+function builtInIcon(...names) {
+  for (const raw of names) {
+    if (!raw) continue;
+    const parts = raw.split(/[\/,|]/).map((p) => p.replace(/^[^=]*=/, "")).reverse();
+    for (const part of parts) {
+      const words2 = part.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").replace(NOISE, " ").trim();
+      const key2 = squash(words2);
+      if (!key2) continue;
+      const hit = BY_KEY.get(key2) ?? BY_KEY.get(SYNONYMS[key2] ?? "");
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
 // src/core/classify.ts
 var CONTAINER_TYPES = /* @__PURE__ */ new Set(["FRAME", "GROUP", "COMPONENT", "INSTANCE", "SECTION"]);
 var VECTORISH = /* @__PURE__ */ new Set(["VECTOR", "ELLIPSE", "LINE", "RECTANGLE", "OTHER"]);
@@ -127,9 +596,23 @@ var TAGS = {
   datepicker: "datepicker",
   date: "datepicker",
   image: "vector",
-  icon: "vector",
   picture: "vector",
   svg: "vector",
+  icon: "icon",
+  timer: "timer",
+  countdown: "timer",
+  progress: "progress",
+  progressbar: "progress",
+  spinner: "spinner",
+  loader: "spinner",
+  listbox: "listbox",
+  list: "listbox",
+  richtext: "richeditor",
+  richtexteditor: "richeditor",
+  editor: "richeditor",
+  number: "number",
+  numberinput: "number",
+  numeric: "number",
   container: "container",
   group: "container"
 };
@@ -139,8 +622,9 @@ function forcedRole(n) {
   if (!m) return null;
   const role = TAGS[m[1].replace(/\s+/g, "").toLowerCase()];
   if (!role) return null;
+  if (role === "icon") return iconName(n) ? "icon" : "vector";
   if (n.type === "TEXT") return role === "button" || role === "vector" ? role : null;
-  if (!isContainer(n)) return role === "vector" ? role : null;
+  if (!isContainer(n)) return role === "vector" || role === "spinner" ? "vector" : null;
   if (role === "label") return textDescendants(n).length === 1 ? "label" : null;
   return role;
 }
@@ -163,6 +647,37 @@ function isControlFamily(n) {
   const l = label(n);
   return CONTROL_WORDS.filter((re) => re.test(l)).length >= 2;
 }
+var iconName = (n) => builtInIcon(n.name.replace(TAG_RE, " "), n.componentName);
+function iconColor(n) {
+  const leaves = n.children.length ? descendants(n).filter((d) => d.children.length === 0) : [n];
+  const paints2 = leaves.flatMap((l) => [...l.fills, ...l.strokeWeight > 0 ? l.strokes : []]);
+  if (!paints2.length || paints2.some((p) => p.kind !== "solid")) return null;
+  const cs = paints2.map((p) => p.color).filter((c) => c.a > 0);
+  if (!cs.length) return null;
+  const same = cs.every((c) => Math.abs(c.r - cs[0].r) + Math.abs(c.g - cs[0].g) + Math.abs(c.b - cs[0].b) < 6);
+  return same ? cs[0] : null;
+}
+function isBuiltinIcon(n) {
+  if (n.type === "TEXT" || Math.max(n.width, n.height) > 96) return false;
+  if (!(isIconLike(n) || n.type === "VECTOR")) return false;
+  return iconName(n) != null && iconColor(n) != null;
+}
+function clockSeconds(s) {
+  const m = s.trim().match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  return (Number(m[1] ?? 0) * 60 + Number(m[2])) * 60 + Number(m[3]);
+}
+function namedControl(n, texts) {
+  const kids = n.children.filter((c) => c.visible);
+  const wide = n.width >= n.height * 3;
+  if (matches(n, /\b(timer|countdown|stopwatch)\b/i) && texts.length >= 1 && texts.length <= 2 && n.height <= 120 && texts.some((t) => clockSeconds(t.text.characters) != null)) return "timer";
+  if (matches(n, /progress|percent(age)? ?bar|completion ?bar/i) && texts.length === 0 && wide && n.height <= 32 && kids.length >= 1) return "progress";
+  if (matches(n, /spinner|loader|loading|busy ?indicator|activity ?indicator/i) && texts.length === 0 && Math.abs(n.width - n.height) <= 4 && n.width <= 120) return "spinner";
+  if (matches(n, /list ?box|listbox|select ?list|multi ?select ?list/i) && texts.length >= 2 && n.height > 48) return "listbox";
+  if (matches(n, /rich ?text ?(editor|field|box|input|area)|wysiwyg|text ?editor/i) && n.height >= 60) return "richeditor";
+  if (matches(n, /number ?(input|field|box|picker)|numeric ?(input|field)|quantity|\bqty\b|stepper|spin ?button|counter ?input/i) && n.height <= 72 && texts.length <= 3 && backgroundOf(n) != null) return "number";
+  return null;
+}
 function classify(n, o) {
   if (!o.includeHidden && !n.visible) return "skip";
   if (n.width <= 0 && n.height <= 0) return "skip";
@@ -177,6 +692,8 @@ function classify(n, o) {
     return "label";
   }
   const rotated = Math.abs(n.rotation) > 0.5 && Math.abs(Math.abs(n.rotation) - 180) > 0.5;
+  if (o.detectComponents && n.type === "VECTOR" && namedControl(n, []) === "spinner") return "spinner";
+  if (o.builtinIcons && n.type === "VECTOR" && isBuiltinIcon(n)) return "icon";
   if (n.type === "VECTOR" || n.type === "OTHER") return "vector";
   if (n.type === "LINE") return rotated && Math.abs(Math.abs(n.rotation) - 90) > 0.5 ? "vector" : "line";
   if (n.type === "ELLIPSE") {
@@ -191,6 +708,11 @@ function classify(n, o) {
     return "shape";
   }
   if (rotated || n.blurred || n.children.some((c) => c.isMask)) return "vector";
+  if (o.detectComponents) {
+    const named = namedControl(n, textDescendants(n));
+    if (named) return named;
+  }
+  if (o.builtinIcons && isBuiltinIcon(n)) return "icon";
   if (isIconLike(n)) return "vector";
   if (o.detectComponents && !isControlFamily(n)) {
     const texts = textDescendants(n);
@@ -245,12 +767,12 @@ function planAssets(root, o) {
   const walk2 = (n, isRoot) => {
     const role = isRoot ? "container" : classify(n, o);
     if (role === "skip") return;
-    if (role === "vector") {
+    if (role === "vector" || role === "spinner") {
       svg.add(n.id);
       return;
     }
     for (const p of n.fills) if (p.kind === "image") refs.add(p.ref);
-    if (role === "combobox" || role === "radio" || role === "slider" || role === "rating") return;
+    if (["combobox", "radio", "slider", "rating", "icon", "timer", "progress", "listbox", "richeditor"].includes(role)) return;
     n.children.forEach((c) => walk2(c, false));
   };
   walk2(root, true);
@@ -297,7 +819,11 @@ var MODERN = {
   combobox: "ModernCombobox@1.1.3",
   radio: "ModernRadio@1.0.2",
   slider: "ModernSlider@1.0.2",
-  rating: "ModernRating@1.1.0"
+  rating: "ModernRating@1.1.0",
+  number: "ModernNumberInput@1.1.3",
+  progress: "ModernProgressBar@1.0.0",
+  spinner: "ModernSpinner@1.1.0",
+  link: "ModernLink@1.0.1"
 };
 var PLACE = ["X", "Y", "Width", "Height", "Visible", "DisplayMode", "AccessibleLabel", "AlignInContainer", "FillPortions", "LayoutMinWidth", "LayoutMinHeight", "LayoutMaxWidth", "LayoutMaxHeight"];
 var TEXT = ["Font", "FontWeight", "Size", "Color"];
@@ -315,8 +841,19 @@ function brand(c) {
   if (a < 0.5 || r > 240 && g > 240 && b > 240) return void 0;
   return c;
 }
+function link(c) {
+  const p = c.props;
+  const url = p.OnSelect?.match(/^Launch\(("(?:[^"]|"")*")\)$/)?.[1];
+  if (!url || p.Underline !== "true" || !/^RGBA\(\d+,\s*\d+,\s*\d+,\s*0\)$/.test(p.Fill ?? "")) return null;
+  const out = keep(p, [...PLACE, ...TEXT, "Text", "Align", "VerticalAlign", "Italic", "Tooltip"]);
+  out.Url = url;
+  out.Underline = "true";
+  return { ...c, control: MODERN.link, props: out };
+}
 function button(c) {
   const p = c.props;
+  const asLink = link(c);
+  if (asLink) return asLink;
   if (!p.Text || p.Text === '""' || /^RGBA\(\d+,\s*\d+,\s*\d+,\s*0\)$/.test(p.Color ?? "")) return null;
   const out = keep(p, [...PLACE, ...TEXT, "Tooltip", "Text", "OnSelect", "BorderColor", "BorderStyle", "BorderThickness", "RadiusTopLeft", "RadiusTopRight", "RadiusBottomLeft", "RadiusBottomRight", "Align", "VerticalAlign", "PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight"]);
   const fill = brand(p.Fill);
@@ -333,8 +870,17 @@ function button(c) {
   }
   return { ...c, control: MODERN.button, props: out };
 }
+function numberInput(c) {
+  const p = c.props;
+  const out = keep(p, [...PLACE, ...TEXT, ...BOX, "OnChange", "Align"]);
+  if (p.Default && /^-?\d+(\.\d+)?$/.test(p.Default)) out.Default = p.Default;
+  if (p.HintText) out.HintText = p.HintText;
+  out.Appearance = "Appearance.Outline";
+  return { ...c, control: MODERN.number, props: out };
+}
 function input(c) {
   const p = c.props;
+  if (p.Format === "TextFormat.Number") return numberInput(c);
   const out = keep(p, [...PLACE, ...TEXT, ...BOX, "Default", "OnChange", "Align"]);
   if (p.HintText) out.Placeholder = p.HintText;
   if (p.Mode === "TextMode.Password") out.Type = "TextInputType.Password";
@@ -404,6 +950,22 @@ function rating(c) {
   if (p.RatingFill) out.Color = p.RatingFill;
   return { ...c, control: MODERN.rating, props: out };
 }
+function progress(c) {
+  const share = Number(c.children[0]?.props.Width?.match(/^Parent\.Width \* ([\d.]+)$/)?.[1] ?? NaN);
+  if (!Number.isFinite(share)) return null;
+  const out = keep(c.props, PLACE);
+  out.Value = String(Math.round(share * 100));
+  out.Max = "100";
+  out.Thickness = Number(c.props.Height) >= 6 ? "ProgressThickness.Large" : "ProgressThickness.Medium";
+  out.AccessibleLabel = '"Progress"';
+  return { ...c, control: MODERN.progress, variant: void 0, props: out, children: [], hint: void 0 };
+}
+function spinner(c) {
+  const out = keep(c.props, PLACE);
+  out.Label = '""';
+  out.AccessibleLabel = '"Loading"';
+  return { ...c, control: MODERN.spinner, props: out, hint: void 0 };
+}
 var BY_TYPE = {
   "Classic/Button": button,
   "Classic/TextInput": input,
@@ -435,7 +997,7 @@ function modernize(controls) {
   for (let i = 0; i < controls.length; i++) {
     const c = controls[i];
     if (c.children.length) modernize(c.children);
-    const f = BY_TYPE[c.control.split("@")[0]];
+    const f = c.hint === "progress" ? progress : c.hint === "spinner" ? spinner : BY_TYPE[c.control.split("@")[0]];
     const m = f?.(c);
     if (m) controls[i] = fluentText(m);
   }
@@ -1265,11 +1827,15 @@ var CONTROL = {
   dropdown: "Classic/DropDown@2.3.1",
   toggle: "Classic/Toggle@2.1.0",
   checkbox: "Classic/CheckBox@2.1.0",
-  datepicker: "Classic/DatePicker@2.5.0",
+  datepicker: "Classic/DatePicker@2.6.0",
   combobox: "Classic/ComboBox@2.4.0",
   radio: "Classic/Radio@2.3.0",
   slider: "Classic/Slider@2.1.0",
-  rating: "Rating@2.1.0"
+  rating: "Rating@2.1.0",
+  icon: "Classic/Icon@2.5.0",
+  timer: "Timer@2.1.1",
+  listbox: "ListBox@2.2.0",
+  richeditor: "RichTextEditor@2.7.1"
 };
 var CANVAS_COMPONENT = "CanvasComponent";
 var allNodes = (n) => n.children.flatMap((c) => [c, ...allNodes(c)]);
@@ -1476,22 +2042,22 @@ var Converter = class {
     }[target.control];
     if (!prop) return;
     const path = ref.field ? `${ref.source}.${ref.field}` : ref.source;
-    const link = findLink(this.o.sharePoint, ref.source);
-    if (link && ref.field) {
-      const col2 = fieldColumn(link, ref.field).column;
+    const link2 = findLink(this.o.sharePoint, ref.source);
+    if (link2 && ref.field) {
+      const col2 = fieldColumn(link2, ref.field).column;
       if (prop === "Items") {
-        target.props.Items = propertyFx(link, "", ref.field, prop);
-        this.data.push({ control: target.name, property: prop, source: ref.source, field: ref.field, todo: `Lists the ${col2} values of ${listName(link)}.`, linked: true, done: true });
+        target.props.Items = propertyFx(link2, "", ref.field, prop);
+        this.data.push({ control: target.name, property: prop, source: ref.source, field: ref.field, todo: `Lists the ${col2} values of ${listName(link2)}.`, linked: true, done: true });
         return;
       }
-      target.props[prop] = `${fxComment(`${path}: shows the first item of ${listName(link)}; point it at the item this screen is about`)}
-${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
+      target.props[prop] = `${fxComment(`${path}: shows the first item of ${listName(link2)}; point it at the item this screen is about`)}
+${propertyFx(link2, `First(${listIdent(link2)})`, ref.field, prop)}`;
       this.data.push({
         control: target.name,
         property: prop,
         source: ref.source,
         field: ref.field,
-        todo: `Shows ${col2} of the first item in ${listName(link)}; replace First(${listIdent(link)}) with the item this screen is about, such as a gallery's Selected item.`,
+        todo: `Shows ${col2} of the first item in ${listName(link2)}; replace First(${listIdent(link2)}) with the item this screen is about, such as a gallery's Selected item.`,
         linked: true
       });
       return;
@@ -2055,6 +2621,36 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
       case "checkbox":
       case "datepicker":
         return this.formControl(role, n, place, eff, bind);
+      case "icon":
+        return this.builtinIcon(n, place, eff);
+      case "timer":
+        return this.timer(n, place, eff);
+      case "progress":
+        return this.progress(n, place, eff);
+      case "spinner": {
+        const c = this.vector(n, place, eff, bind);
+        c.hint = "spinner";
+        return c;
+      }
+      case "listbox":
+        return this.listBox(n, place, eff);
+      case "richeditor":
+        return this.richEditor(n, place, eff);
+      case "number": {
+        const c = this.input(n, place, eff, bind);
+        const field = c.control === CONTROL.input ? c : c.children.find((k) => k.control === CONTROL.input);
+        if (field) {
+          field.props.Format = "TextFormat.Number";
+          const v = (textDescendants(n)[0]?.text?.characters ?? "").trim().replace(/,/g, "");
+          if (/^-?\d+(\.\d+)?$/.test(v)) {
+            field.props.Default = v;
+            delete field.props.HintText;
+            field.props.Color = rgba(textDescendants(n)[0].text.style.color, eff);
+          }
+        }
+        this.count("number");
+        return c;
+      }
       default:
         return this.container(n, place, eff, bind);
     }
@@ -2729,6 +3325,104 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
     }
     return { name: this.makeName("tgl", n, "Toggle"), control: CONTROL.toggle, props: p, children: [] };
   }
+  // ----- less common controls (Phase 6) -----
+  /** A built-in Power Apps icon, coloured like the layer. */
+  builtinIcon(n, place, op) {
+    this.count("icon");
+    const p = {};
+    this.place(p, n, place);
+    p.Icon = `Icon.${iconName(n)}`;
+    p.Color = rgba(iconColor(n), op);
+    p.Fill = "RGBA(0, 0, 0, 0)";
+    this.zeroPadding(p);
+    p.BorderThickness = "0";
+    p.FocusedBorderThickness = "0";
+    return { name: this.makeName("ico", n, "Icon"), control: CONTROL.icon, props: p, children: [] };
+  }
+  /** A countdown: the timer runs for the time the design shows and displays what is left. */
+  timer(n, place, op) {
+    this.count("timer");
+    const t = textDescendants(n).find((d) => clockSeconds(d.text.characters) != null);
+    const secs = clockSeconds(t.text.characters);
+    const p = {};
+    this.place(p, n, place);
+    p.Duration = String(Math.max(1, secs) * 1e3);
+    const fmt = secs >= 3600 ? "hh:mm:ss" : "mm:ss";
+    p.Text = `Text(Time(0, 0, RoundUp((Self.Duration - Self.Value) / 1000, 0)), "${fmt}")`;
+    p.AutoStart = "false";
+    p.Repeat = "false";
+    this.textProps(p, t.text.style, op, t);
+    p.Align = { LEFT: "Align.Left", CENTER: "Align.Center", RIGHT: "Align.Right", JUSTIFIED: "Align.Left" }[t.text.alignH];
+    const bg = this.solidFill(n, op);
+    p.Fill = bg ?? "RGBA(0, 0, 0, 0)";
+    p.HoverFill = bg ? `ColorFade(Self.Fill, -10%)` : "RGBA(0, 0, 0, 0)";
+    p.PressedFill = p.HoverFill;
+    p.HoverColor = "Self.Color";
+    p.PressedColor = "Self.Color";
+    this.border(p, n, op);
+    this.radius(p, n);
+    return { name: this.makeName("tmr", n, "Timer"), control: CONTROL.timer, props: p, children: [] };
+  }
+  /** A track with a shorter bar in it. The bar's width is a share of the track, so binding the
+   *  share to data later is one formula. */
+  progress(n, place, op) {
+    this.count("progress");
+    const all = [n, ...descendants(n)];
+    const painted = all.filter((d) => d.fills.some((f) => f.kind === "solid" && f.color.a > 0));
+    const track = painted.find((d) => d.width >= n.width - 1) ?? null;
+    const bar = painted.filter((d) => d !== track && d.width < n.width - 1).sort((a, b) => b.width - a.width)[0] ?? null;
+    const share = bar ? Math.max(0, Math.min(1, bar.width / n.width)) : 0;
+    const w = this.wrap(n, place, []);
+    if (track) {
+      w.props.Fill = this.solidFill(track, op) ?? "RGBA(0, 0, 0, 0)";
+      this.radius(w.props, track);
+    }
+    w.props.LayoutMinHeight = w.props.LayoutMinHeight ?? "1";
+    if (bar) {
+      const bp = { X: "0", Y: "0", Height: "Parent.Height", Width: `Parent.Width * ${num2(Math.round(share * 1e3) / 1e3)}` };
+      bp.Fill = this.solidFill(bar, op) ?? "RGBA(0, 120, 212, 1)";
+      this.radius(bp, bar);
+      bp.BorderThickness = "0";
+      w.children.push({ name: this.makeName("bar", bar, "ProgressValue"), control: CONTROL.container, variant: "ManualLayout", props: { ...bp, DropShadow: "DropShadow.None", BorderStyle: "BorderStyle.None" }, children: [] });
+    }
+    w.hint = "progress";
+    return w;
+  }
+  /** A list of choices that stays open: one item per text line in the design. */
+  listBox(n, place, op) {
+    this.count("listbox");
+    const texts = textDescendants(n);
+    const p = {};
+    this.place(p, n, place);
+    p.Items = `[${texts.map((t) => fxString2(t.text.characters.trim())).join(", ")}]`;
+    this.textProps(p, texts[0].text.style, op, texts[0]);
+    const bg = this.solidFill(n, op);
+    if (bg) p.Fill = bg;
+    this.border(p, n, op);
+    const rows = n.children.filter((c) => c.visible && textDescendants(c).length === 1);
+    const sel = rows.find((r) => {
+      const f = this.solidFill(r, op);
+      return f != null && f !== bg && !/, 0\)$/.test(f);
+    });
+    if (sel) {
+      const label2 = textDescendants(sel)[0];
+      p.Default = fxString2(label2.text.characters.trim());
+      p.SelectionFill = this.solidFill(sel, op);
+      p.SelectionColor = rgba(label2.text.style.color, op);
+    }
+    const first = texts[0];
+    p.ItemPaddingLeft = num2(Math.max(0, this.offsetIn(n, first).x));
+    return { name: this.makeName("lst", n, "ListBox"), control: CONTROL.listbox, props: p, children: [] };
+  }
+  /** A formatted text editor, starting with the text the design shows. */
+  richEditor(n, place, op) {
+    this.count("richeditor");
+    const p = {};
+    this.place(p, n, place);
+    const body = textDescendants(n).filter((t) => t.height > 0).sort((a, b) => b.text.characters.length - a.text.characters.length)[0];
+    p.Default = body ? fxString2(body.text.characters) : '""';
+    return { name: this.makeName("rte", n, "RichText"), control: CONTROL.richeditor, props: p, children: [] };
+  }
   // ----- more input controls -----
   /** Combo box, radio group, slider and rating, read from how the Figma layer is drawn. */
   choiceControl(role, n, place, op) {
@@ -2887,21 +3581,21 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
         if (new Set(vals).size > 1) fields.push({ name: fieldName(node, "Icon"), kind: "image", idx });
       }
     });
-    const link = findLink(this.o.sharePoint, source);
-    if (link) {
-      const dropped = fields.filter((f) => !named.has(f.idx) || f.kind === "fill" || f.kind === "color" || f.kind !== "text" && fieldColumn(link, f.name).type !== "hyperlink");
+    const link2 = findLink(this.o.sharePoint, source);
+    if (link2) {
+      const dropped = fields.filter((f) => !named.has(f.idx) || f.kind === "fill" || f.kind === "color" || f.kind !== "text" && fieldColumn(link2, f.name).type !== "hyperlink");
       if (dropped.length)
-        this.warn(`"${parent.name}": rows read ${listName(link)}, so ${dropped.map((f) => f.name).join(", ")} (different in each drawn row but not named {${source}.Field}) show the first row's look.`, parent, `Name those layers {${source}.Column} to show a column, or set them with a formula on ThisItem.`, "info");
+        this.warn(`"${parent.name}": rows read ${listName(link2)}, so ${dropped.map((f) => f.name).join(", ")} (different in each drawn row but not named {${source}.Field}) show the first row's look.`, parent, `Name those layers {${source}.Column} to show a column, or set them with a formula on ThisItem.`, "info");
       const keep2 = fields.filter((f) => !dropped.includes(f));
       fields.length = 0;
       fields.push(...keep2);
     }
     const bind = /* @__PURE__ */ new Map();
     for (const f of fields) if (f.kind !== "color") {
-      const col2 = link ? fieldColumn(link, f.name) : null;
+      const col2 = link2 ? fieldColumn(link2, f.name) : null;
       bind.set(tFlat[f.idx].id + (f.kind === "fill" ? "#fill" : ""), col2 ? f.kind === "text" ? displayFx("ThisItem", col2.column, col2.type) : `ThisItem.${fxIdent(col2.column)}` : `ThisItem.${fxIdent(f.name)}`);
     }
-    const selIdx = link ? -1 : selectedRow(items, parent.name);
+    const selIdx = link2 ? -1 : selectedRow(items, parent.name);
     for (const it of items) {
       this.selection.delete(it.id);
       this.extraActions.delete(it.id);
@@ -2946,10 +3640,10 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
       });
       return `{${cols2.length ? " " + cols2.join(", ") + " " : " Index: 0 "}}`;
     });
-    let itemsFx = link ? listIdent(link) : `Table(
+    let itemsFx = link2 ? listIdent(link2) : `Table(
 ${rows.map((r) => "  " + r).join(",\n")}
 )`;
-    if (source && !link) itemsFx = `${fxComment(`Sample rows from Figma. For live data replace this with ${fxIdent(source)}`)}
+    if (source && !link2) itemsFx = `${fxComment(`Sample rows from Figma. For live data replace this with ${fxIdent(source)}`)}
 ${itemsFx}`;
     const span = vertical ? items.reduce((s, i) => s + i.height, 0) + layout.gap * (items.length - 1) : items.reduce((s, i) => s + i.width, 0) + layout.gap * (items.length - 1);
     const cross = Math.max(...items.map((i) => vertical ? i.width : i.height));
@@ -2984,9 +3678,9 @@ ${itemsFx}`;
     }
     const galName = this.makeName("gal", parent, "List");
     const cols = fields.map((f) => f.name).join(", ");
-    if (link) {
-      this.linkedGalleries.push({ gallery: galName, link, fields: fields.filter((f) => f.kind === "text").map((f) => f.name) });
-      this.data.push({ control: galName, property: "Items", source, field: null, todo: `Reads ${listName(link)}${cols ? ` (the rows show ${cols})` : ""}.`, linked: true, done: true });
+    if (link2) {
+      this.linkedGalleries.push({ gallery: galName, link: link2, fields: fields.filter((f) => f.kind === "text").map((f) => f.name) });
+      this.data.push({ control: galName, property: "Items", source, field: null, todo: `Reads ${listName(link2)}${cols ? ` (the rows show ${cols})` : ""}.`, linked: true, done: true });
       return { name: galName, control: CONTROL.gallery, variant: vertical ? "Vertical" : "Horizontal", props: p, children: item ? [item] : [] };
     }
     this.data.push({
@@ -9295,6 +9989,8 @@ Options
   --lock-orientation auto|on|off
                        auto (default): on for phone and fixed apps
   --modern             Use modern (Fluent) input controls instead of classic ones
+  --builtin-icons      Icons named like a Power Apps icon ("Search", "ic_close") become the built-in
+                       Icon control (recolourable, pressable) instead of a picture of the layer
   --no-breakpoints     Keep Mobile/Tablet/Desktop versions of a screen as separate screens instead
                        of one screen that switches layout by width
   --app-name <name>    Name of the generated app file (default: the Figma file name). With Screen
@@ -9446,6 +10142,7 @@ async function main() {
     responsive: a.responsive === "off" || a.responsive === "constraints" ? a.responsive : "smart",
     mergeBreakpoints: !a["no-breakpoints"],
     controlSet: a.modern ? "modern" : "classic",
+    builtinIcons: !!a["builtin-icons"],
     accessibility: !a["no-accessibility"]
   };
   const refs = frames.map((f, i) => ({ id: f.id, name: f.name, width: f.node.absoluteBoundingBox?.width ?? 0, height: f.node.absoluteBoundingBox?.height ?? 0, context: f.page, i }));

@@ -3,7 +3,7 @@
 import { modernize } from './modern';
 import type { Assets, AutoLayout, IRNode, Paint, RGBA, TextStyle, VarSlot, Constraint } from './ir';
 import type { VariableTable } from './variables';
-import { classify, TAG_RE, findRepeatRun, isContainer, textDescendants, descendants, signature, type ClassifyOptions, type Role } from './classify';
+import { classify, TAG_RE, findRepeatRun, isContainer, textDescendants, descendants, signature, iconName, iconColor, clockSeconds, type ClassifyOptions, type Role } from './classify';
 import { buildContext, type DesignContext } from './context';
 import { findSelectionGroups, stateLooksOf, lookOf, tintBetween, variantLabel, selectedRow, sid, pascal, type Look, type SelectionGroup } from './components';
 import { findLink, listIdent, listName, propertyFx, searchColumn, displayFx, fieldColumn, type SpLinks, type SpLink } from './sharepoint';
@@ -50,6 +50,9 @@ export interface ConvertOptions extends ClassifyOptions {
   components?: 'auto' | 'off';
   /** 'classic' (default): Classic/* input controls. 'modern': Fluent (modern) controls where one exists. */
   controlSet?: 'classic' | 'modern';
+  /** Icons named like a Power Apps icon ("Search", "ic_close") become the built-in Icon control, which
+   *  can be recoloured and pressed, instead of a picture of the layer. Default off. */
+  builtinIcons?: boolean;
   /** {Source} names linked to SharePoint lists: galleries read the list and {Source.Field} layers
    *  show its columns (see sharepoint.ts). */
   sharePoint?: SpLinks;
@@ -122,6 +125,10 @@ export interface Control {
   variant?: string;
   props: Record<string, string>; // formula without the leading '='
   children: Control[];
+  /** What the control stands for when the classic one is only an approximation (a spinner drawn as a
+   *  picture, a progress bar drawn as two boxes), so the modern pass can swap in the real control.
+   *  Never written to YAML. */
+  hint?: 'spinner' | 'progress';
 }
 
 /** A converter warning tied to the layer it is about, for the design check and its select-layer links. */
@@ -185,11 +192,15 @@ export const CONTROL = {
   dropdown: 'Classic/DropDown@2.3.1',
   toggle: 'Classic/Toggle@2.1.0',
   checkbox: 'Classic/CheckBox@2.1.0',
-  datepicker: 'Classic/DatePicker@2.5.0',
+  datepicker: 'Classic/DatePicker@2.6.0',
   combobox: 'Classic/ComboBox@2.4.0',
   radio: 'Classic/Radio@2.3.0',
   slider: 'Classic/Slider@2.1.0',
   rating: 'Rating@2.1.0',
+  icon: 'Classic/Icon@2.5.0',
+  timer: 'Timer@2.1.1',
+  listbox: 'ListBox@2.2.0',
+  richeditor: 'RichTextEditor@2.7.1',
 };
 
 export const CANVAS_COMPONENT = 'CanvasComponent';
@@ -1058,6 +1069,36 @@ export class Converter {
       case 'checkbox':
       case 'datepicker':
         return this.formControl(role, n, place, eff, bind);
+      case 'icon':
+        return this.builtinIcon(n, place, eff);
+      case 'timer':
+        return this.timer(n, place, eff);
+      case 'progress':
+        return this.progress(n, place, eff);
+      case 'spinner': {
+        const c = this.vector(n, place, eff, bind);
+        c.hint = 'spinner';
+        return c;
+      }
+      case 'listbox':
+        return this.listBox(n, place, eff);
+      case 'richeditor':
+        return this.richEditor(n, place, eff);
+      case 'number': {
+        const c = this.input(n, place, eff, bind);
+        const field = c.control === CONTROL.input ? c : c.children.find((k) => k.control === CONTROL.input);
+        if (field) {
+          field.props.Format = 'TextFormat.Number';
+          const v = (textDescendants(n)[0]?.text?.characters ?? '').trim().replace(/,/g, '');
+          if (/^-?\d+(\.\d+)?$/.test(v)) {
+            field.props.Default = v;
+            delete field.props.HintText;
+            field.props.Color = rgba(textDescendants(n)[0].text!.style.color, eff);
+          }
+        }
+        this.count('number');
+        return c;
+      }
       default:
         return this.container(n, place, eff, bind);
     }
@@ -1806,6 +1847,108 @@ export class Converter {
       this.count('themeToggle');
     }
     return { name: this.makeName('tgl', n, 'Toggle'), control: CONTROL.toggle, props: p, children: [] };
+  }
+
+  // ----- less common controls (Phase 6) -----
+
+  /** A built-in Power Apps icon, coloured like the layer. */
+  private builtinIcon(n: IRNode, place: Placement, op: number): Control {
+    this.count('icon');
+    const p: Record<string, string> = {};
+    this.place(p, n, place);
+    p.Icon = `Icon.${iconName(n)}`;
+    p.Color = rgba(iconColor(n), op);
+    p.Fill = 'RGBA(0, 0, 0, 0)';
+    this.zeroPadding(p);
+    p.BorderThickness = '0';
+    p.FocusedBorderThickness = '0';
+    return { name: this.makeName('ico', n, 'Icon'), control: CONTROL.icon, props: p, children: [] };
+  }
+
+  /** A countdown: the timer runs for the time the design shows and displays what is left. */
+  private timer(n: IRNode, place: Placement, op: number): Control {
+    this.count('timer');
+    const t = textDescendants(n).find((d) => clockSeconds(d.text!.characters) != null)!;
+    const secs = clockSeconds(t.text!.characters)!;
+    const p: Record<string, string> = {};
+    this.place(p, n, place);
+    p.Duration = String(Math.max(1, secs) * 1000);
+    const fmt = secs >= 3600 ? 'hh:mm:ss' : 'mm:ss';
+    p.Text = `Text(Time(0, 0, RoundUp((Self.Duration - Self.Value) / 1000, 0)), "${fmt}")`;
+    p.AutoStart = 'false';
+    p.Repeat = 'false';
+    this.textProps(p, t.text!.style, op, t);
+    p.Align = { LEFT: 'Align.Left', CENTER: 'Align.Center', RIGHT: 'Align.Right', JUSTIFIED: 'Align.Left' }[t.text!.alignH];
+    const bg = this.solidFill(n, op);
+    p.Fill = bg ?? 'RGBA(0, 0, 0, 0)';
+    p.HoverFill = bg ? `ColorFade(Self.Fill, -10%)` : 'RGBA(0, 0, 0, 0)';
+    p.PressedFill = p.HoverFill;
+    p.HoverColor = 'Self.Color';
+    p.PressedColor = 'Self.Color';
+    this.border(p, n, op);
+    this.radius(p, n);
+    return { name: this.makeName('tmr', n, 'Timer'), control: CONTROL.timer, props: p, children: [] };
+  }
+
+  /** A track with a shorter bar in it. The bar's width is a share of the track, so binding the
+   *  share to data later is one formula. */
+  private progress(n: IRNode, place: Placement, op: number): Control {
+    this.count('progress');
+    const all = [n, ...descendants(n)];
+    const painted = all.filter((d) => d.fills.some((f) => f.kind === 'solid' && f.color.a > 0));
+    const track = painted.find((d) => d.width >= n.width - 1) ?? null;
+    const bar = painted.filter((d) => d !== track && d.width < n.width - 1).sort((a, b) => b.width - a.width)[0] ?? null;
+    const share = bar ? Math.max(0, Math.min(1, bar.width / n.width)) : 0;
+    const w = this.wrap(n, place, []);
+    if (track) {
+      w.props.Fill = this.solidFill(track, op) ?? 'RGBA(0, 0, 0, 0)';
+      this.radius(w.props, track);
+    }
+    w.props.LayoutMinHeight = w.props.LayoutMinHeight ?? '1';
+    if (bar) {
+      const bp: Record<string, string> = { X: '0', Y: '0', Height: 'Parent.Height', Width: `Parent.Width * ${num(Math.round(share * 1000) / 1000)}` };
+      bp.Fill = this.solidFill(bar, op) ?? 'RGBA(0, 120, 212, 1)';
+      this.radius(bp, bar);
+      bp.BorderThickness = '0';
+      w.children.push({ name: this.makeName('bar', bar, 'ProgressValue'), control: CONTROL.container, variant: 'ManualLayout', props: { ...bp, DropShadow: 'DropShadow.None', BorderStyle: 'BorderStyle.None' }, children: [] });
+    }
+    w.hint = 'progress';
+    return w;
+  }
+
+  /** A list of choices that stays open: one item per text line in the design. */
+  private listBox(n: IRNode, place: Placement, op: number): Control {
+    this.count('listbox');
+    const texts = textDescendants(n);
+    const p: Record<string, string> = {};
+    this.place(p, n, place);
+    p.Items = `[${texts.map((t) => fxString(t.text!.characters.trim())).join(', ')}]`;
+    this.textProps(p, texts[0].text!.style, op, texts[0]);
+    const bg = this.solidFill(n, op);
+    if (bg) p.Fill = bg;
+    this.border(p, n, op);
+    // A highlighted row (its own fill, different from the box) is the selected item and its colours.
+    const rows = n.children.filter((c) => c.visible && textDescendants(c).length === 1);
+    const sel = rows.find((r) => { const f = this.solidFill(r, op); return f != null && f !== bg && !/, 0\)$/.test(f); });
+    if (sel) {
+      const label = textDescendants(sel)[0];
+      p.Default = fxString(label.text!.characters.trim());
+      p.SelectionFill = this.solidFill(sel, op)!;
+      p.SelectionColor = rgba(label.text!.style.color, op);
+    }
+    const first = texts[0];
+    p.ItemPaddingLeft = num(Math.max(0, this.offsetIn(n, first).x));
+    return { name: this.makeName('lst', n, 'ListBox'), control: CONTROL.listbox, props: p, children: [] };
+  }
+
+  /** A formatted text editor, starting with the text the design shows. */
+  private richEditor(n: IRNode, place: Placement, op: number): Control {
+    this.count('richeditor');
+    const p: Record<string, string> = {};
+    this.place(p, n, place);
+    const body = textDescendants(n).filter((t) => t.height > 0).sort((a, b) => b.text!.characters.length - a.text!.characters.length)[0];
+    p.Default = body ? fxString(body.text!.characters) : '""';
+    return { name: this.makeName('rte', n, 'RichText'), control: CONTROL.richeditor, props: p, children: [] };
   }
 
   // ----- more input controls -----

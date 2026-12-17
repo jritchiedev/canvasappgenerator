@@ -124,6 +124,7 @@
     <label><input type="checkbox" id="detectGalleries" checked /> Repeated items to galleries</label>
     <label><input type="checkbox" id="useVariables" checked /> Variables to App.Formulas</label>
     <label title="Fluent controls follow the app theme. Hover and pressed colours come from the theme."><input type="checkbox" id="modernControls" /> Modern (Fluent) controls</label>
+    <label title="Icons named like a Power Apps icon (Search, Close, Settings) use the built-in Icon control, which you can recolour and press. Off: each icon is a picture of the design."><input type="checkbox" id="builtinIcons" /> Power Apps icons where the name matches</label>
     <label title="Select the phone, tablet and desktop frames of a screen together to get one screen that fits each size."><input type="checkbox" id="mergeBreakpoints" checked /> Merge phone, tablet, desktop</label>
     <label><input type="checkbox" id="includeHidden" /> Include hidden layers</label>
     <label title="Power Apps sizes text in points. 0.75 turns 16 px into 12 pt.">Font scale <input class="num" type="number" step="0.05" id="fontScale" value="0.75" /></label>
@@ -230,6 +231,7 @@
     layout: layoutValue(),
     mergeBreakpoints: $('mergeBreakpoints').checked,
     controlSet: $('modernControls').checked ? 'modern' : 'classic',
+    builtinIcons: $('builtinIcons').checked,
     fontScale: parseFloat($('fontScale').value) || 0.75,
     existingFormulas: $('existingFormulas').value,
     sharePointText: $('spLinks').value,
@@ -456,6 +458,7 @@
       if (l.height) $('customH').value = l.height;
       fillSizes(l.size);
       $('modernControls').checked = o.controlSet === 'modern';
+      $('builtinIcons').checked = !!o.builtinIcons;
       if (o.output) document.querySelector(`#output button[data-v="${o.output}"]`)?.click();
     }
     if (msg.type === 'check') {

@@ -25,6 +25,8 @@ export interface WebOptions {
   fontScale: number;
   useVariables: boolean;
   controlSet?: 'classic' | 'modern';
+  /** Icons named like Power Apps icons become the built-in Icon control. */
+  builtinIcons?: boolean;
   /** Device, size and orientation of the app. Without it, responsive 'off' means a fixed app. */
   layout?: Partial<AppLayout>;
   /** Description, tile colour, language, error handling and exit prompt of the app. */
@@ -65,6 +67,7 @@ export async function convert(input: ConvertInput, log: (s: string) => void): Pr
     responsive: w.responsive,
     mergeBreakpoints: w.mergeBreakpoints,
     controlSet: w.controlSet ?? 'classic',
+    builtinIcons: !!w.builtinIcons,
   };
   const refs = frames.map((f, i) => ({ id: f.id, name: f.name, width: f.node.absoluteBoundingBox?.width ?? 0, height: f.node.absoluteBoundingBox?.height ?? 0, context: f.page, i }));
   const layoutIn: Partial<AppLayout> = w.layout ?? { fit: w.responsive === 'off' ? 'fixed' : 'responsive' };
