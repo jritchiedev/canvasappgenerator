@@ -73,6 +73,7 @@
     <select id="imageMode"><option value="inline">Embedded in YAML</option><option value="media">Media files</option></select></label>
   <label title="Smart: Figma constraints and auto layout, plus sensible guesses (full-width bars stretch, centered items stay centered, rows of cards share the width). Constraints: only what Figma sets. Fixed: exact pixel positions.">Sizing
     <select id="responsive"><option value="smart">Fit any device (smart)</option><option value="constraints">Figma constraints only</option><option value="off">Fixed pixels</option></select></label>
+  <label title="Modern controls use the Fluent look and follow the app theme. Hover and pressed colours come from the theme, not from Figma."><input type="checkbox" id="modernControls" /> Modern (Fluent) controls</label>
   <label title="Select the Mobile, Tablet and Desktop frames of a screen together: they become one screen that shows the right layout for the device width."><input type="checkbox" id="mergeBreakpoints" checked /> Merge phone/tablet/desktop</label>
 </div>
 <details class="merge">
@@ -127,6 +128,7 @@
     imageMode: $('imageMode').value,
     responsive: $('responsive').value,
     mergeBreakpoints: $('mergeBreakpoints').checked,
+    controlSet: $('modernControls').checked ? 'modern' : 'classic',
     fontScale: parseFloat($('fontScale').value) || 0.75,
     existingFormulas: $('existingFormulas').value,
   });
@@ -332,6 +334,7 @@
       if ('useVariables' in o) $('useVariables').checked = !!o.useVariables;
       if (o.imageMode) $('imageMode').value = o.imageMode;
       if (o.responsive) $('responsive').value = o.responsive;
+      $('modernControls').checked = o.controlSet === 'modern';
       if (o.output) document.querySelector(`#output button[data-v="${o.output}"]`)?.click();
     }
     if (msg.type === 'check') {

@@ -139,6 +139,7 @@ $('convert').onclick = async () => {
     imageMode: val('images') as WebOptions['imageMode'],
     responsive: val('responsive') as WebOptions['responsive'],
     mergeBreakpoints: on('mergeBreakpoints'),
+    controlSet: on('modernControls') ? 'modern' : 'classic',
     preserveAutoLayout: on('preserveAutoLayout'),
     detectComponents: on('detectComponents'),
     detectGalleries: on('detectGalleries'),

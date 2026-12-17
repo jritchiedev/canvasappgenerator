@@ -1,5 +1,6 @@
 // Converts the IR tree of one Figma frame into a tree of Power Apps controls.
 
+import { modernize } from './modern';
 import type { Assets, AutoLayout, IRNode, Paint, RGBA, TextStyle, VarSlot, Constraint } from './ir';
 import type { VariableTable } from './variables';
 import { classify, findRepeatRun, isContainer, textDescendants, descendants, type ClassifyOptions, type Role } from './classify';
@@ -431,6 +432,7 @@ export class Converter {
     const missing = [...this.navTargets]
       .filter((t) => t !== name && ![...(this.o.screenNames?.values() ?? [])].includes(t))
       .map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`);
+    if (this.o.controlSet === 'modern') modernize(controls);
     return {
       kind,
       name,
@@ -797,7 +799,7 @@ export class Converter {
       height: first.height,
       customProps,
       props: { Width: num(first.width), Height: num(first.height), Fill: 'RGBA(0, 0, 0, 0)' },
-      children,
+      children: this.o.controlSet === 'modern' ? modernize(children) : children,
     };
     const entry: DefEntry = { def, fields: keep, variants, defaultLabel, transitions };
     this.ctx.definitions.set(comp.key, entry);

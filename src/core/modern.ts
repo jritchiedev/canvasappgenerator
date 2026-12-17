@@ -1,0 +1,160 @@
+// Modern (Fluent) controls: an option that swaps input controls for their modern versions.
+// The converter always builds classic controls; this pass rewrites the ones that have a modern
+// counterpart. Control names and versions are what Studio wrote for freshly inserted modern
+// controls (2026-12-17), and property names are the ones Studio lists for each of them.
+
+import type { Control } from './convert';
+
+export const MODERN = {
+  button: 'ModernButton@1.0.0',
+  input: 'ModernTextInput@1.1.4',
+  toggle: 'ModernToggle@1.0.1',
+  checkbox: 'ModernCheckbox@1.0.2',
+  dropdown: 'ModernDropdown@1.0.4',
+  datepicker: 'ModernDatePicker@1.0.2',
+  combobox: 'ModernCombobox@1.1.3',
+  radio: 'ModernRadio@1.0.2',
+  slider: 'ModernSlider@1.0.2',
+  rating: 'ModernRating@1.1.0',
+};
+
+const PLACE = ['X', 'Y', 'Width', 'Height', 'Visible', 'DisplayMode', 'AccessibleLabel', 'AlignInContainer', 'FillPortions', 'LayoutMinWidth', 'LayoutMinHeight', 'LayoutMaxWidth', 'LayoutMaxHeight'];
+const TEXT = ['Font', 'FontWeight', 'Size', 'Color'];
+const BOX = ['Fill', 'BorderColor', 'BorderStyle', 'BorderThickness', 'RadiusTopLeft', 'RadiusTopRight', 'RadiusBottomLeft', 'RadiusBottomRight', 'PaddingTop', 'PaddingBottom', 'PaddingLeft', 'PaddingRight'];
+
+function keep(p: Record<string, string>, names: string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const k of names) if (p[k] != null) out[k] = p[k];
+  return out;
+}
+
+const RGBA = /^RGBA\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/;
+/** A colour that reads as a brand colour: opaque enough and not white. */
+function brand(c: string | undefined): string | undefined {
+  const m = c?.match(RGBA);
+  if (!m) return undefined;
+  const [r, g, b, a] = m.slice(1).map(Number);
+  if (a < 0.5 || (r > 240 && g > 240 && b > 240)) return undefined;
+  return c;
+}
+
+function button(c: Control): Control | null {
+  const p = c.props;
+  // Transparent click layers stay classic: a modern button always paints a background.
+  if (!p.Text || p.Text === '""') return null;
+  const out = keep(p, [...PLACE, ...TEXT, 'Tooltip', 'Text', 'OnSelect', 'BorderColor', 'BorderStyle', 'BorderThickness', 'RadiusTopLeft', 'RadiusTopRight', 'RadiusBottomLeft', 'RadiusBottomRight', 'Align', 'VerticalAlign', 'PaddingTop', 'PaddingBottom', 'PaddingLeft', 'PaddingRight']);
+  const fill = brand(p.Fill);
+  if (fill) {
+    out.Appearance = 'ButtonAppearance.Primary';
+    out.BasePaletteColor = fill;
+  } else {
+    const edge = brand(p.BorderColor) ?? brand(p.Color);
+    out.Appearance = p.BorderStyle && p.BorderStyle !== 'BorderStyle.None' ? 'ButtonAppearance.Outline' : 'ButtonAppearance.Subtle';
+    if (edge) out.BasePaletteColor = edge;
+  }
+  return { ...c, control: MODERN.button, props: out };
+}
+
+function input(c: Control): Control {
+  const p = c.props;
+  const out = keep(p, [...PLACE, ...TEXT, ...BOX, 'Default', 'OnChange', 'Align']);
+  if (p.HintText) out.Placeholder = p.HintText;
+  if (p.Mode === 'TextMode.Password') out.Type = 'TextInputType.Password';
+  else if (p.Mode === 'TextMode.MultiLine') out.Type = 'TextInputType.Multiline';
+  out.Appearance = 'Appearance.Outline';
+  return { ...c, control: MODERN.input, props: out };
+}
+
+function toggle(c: Control): Control {
+  const p = c.props;
+  // Studio's modern toggle has no OnSelect and takes its state from Default (not Checked).
+  const out = keep(p, [...PLACE, ...TEXT, 'Tooltip', 'Default', 'OnCheck', 'OnUncheck']);
+  out.Label = p.ShowLabel === 'false' ? '""' : p.Text ?? '""';
+  if (brand(p.TrueFill)) out.BasePaletteColor = p.TrueFill;
+  return { ...c, control: MODERN.toggle, props: out };
+}
+
+function checkbox(c: Control): Control {
+  const p = c.props;
+  const out = keep(p, [...PLACE, ...TEXT, 'Tooltip', 'Default', 'OnCheck', 'OnUncheck']);
+  out.Label = p.Text ?? '""';
+  const tint = brand(p.CheckmarkFill) ?? brand(p.CheckboxBorderColor);
+  if (tint) out.BasePaletteColor = tint;
+  return { ...c, control: MODERN.checkbox, props: out };
+}
+
+function dropdown(c: Control): Control {
+  const p = c.props;
+  const out = keep(p, [...PLACE, ...TEXT, ...BOX, 'Items', 'OnChange']);
+  if (p.Default) out.Default = `{Value: ${p.Default}}`;
+  // Without this Studio shows ThisItem.Value1, a column our single-column tables don't have.
+  out.ItemDisplayText = 'ThisItem.Value';
+  out.Appearance = 'Appearance.Outline';
+  return { ...c, control: MODERN.dropdown, props: out };
+}
+
+function datepicker(c: Control): Control {
+  const p = c.props;
+  const out = keep(p, [...PLACE, ...TEXT, ...BOX, 'DefaultDate', 'OnChange']);
+  if (p.InputTextPlaceholder) out.Placeholder = p.InputTextPlaceholder;
+  out.Appearance = 'Appearance.Outline';
+  return { ...c, control: MODERN.datepicker, props: out };
+}
+
+function combobox(c: Control): Control {
+  const p = c.props;
+  const out = keep(p, [...PLACE, ...TEXT, ...BOX, 'Items', 'InputTextPlaceholder', 'SelectMultiple', 'OnChange']);
+  out.ItemDisplayText = 'ThisItem.Value';
+  out.Appearance = 'Appearance.Outline';
+  return { ...c, control: MODERN.combobox, props: out };
+}
+
+function radio(c: Control): Control {
+  const p = c.props;
+  const out = keep(p, [...PLACE, ...TEXT, 'Fill', 'Items', 'Default', 'RadioSize', 'RadioSelectionFill', 'OnChange', 'PaddingTop', 'PaddingBottom', 'PaddingLeft', 'PaddingRight']);
+  if (p.Layout) out.Layout = p.Layout.replace(/^Layout\./, 'OptionLayout.');
+  out.ItemDisplayText = 'ThisItem.Value';
+  if (brand(p.RadioSelectionFill)) out.BasePaletteColor = p.RadioSelectionFill;
+  return { ...c, control: MODERN.radio, props: out };
+}
+
+function slider(c: Control): Control {
+  const p = c.props;
+  const out = keep(p, [...PLACE, 'Tooltip', 'Min', 'Max', 'Default', 'OnChange']);
+  if (p.Layout) out.LayoutDirection = p.Layout.replace(/^Layout\./, 'LayoutDirection.');
+  const tint = brand(p.ValueFill) ?? brand(p.HandleFill);
+  if (tint) out.BasePaletteColor = tint;
+  return { ...c, control: MODERN.slider, props: out };
+}
+
+function rating(c: Control): Control {
+  const p = c.props;
+  const out = keep(p, [...PLACE, 'Tooltip', 'Max', 'Default', 'OnChange']);
+  if (p.RatingFill) out.Color = p.RatingFill;
+  return { ...c, control: MODERN.rating, props: out };
+}
+
+const BY_TYPE: Record<string, (c: Control) => Control | null> = {
+  'Classic/Button': button,
+  'Classic/TextInput': input,
+  'Classic/Toggle': toggle,
+  'Classic/CheckBox': checkbox,
+  'Classic/DropDown': dropdown,
+  'Classic/DatePicker': datepicker,
+  'Classic/ComboBox': combobox,
+  'Classic/Radio': radio,
+  'Classic/Slider': slider,
+  Rating: rating,
+};
+
+/** Rewrites classic input controls in a tree to modern ones (in place, returns the same array). */
+export function modernize(controls: Control[]): Control[] {
+  for (let i = 0; i < controls.length; i++) {
+    const c = controls[i];
+    if (c.children.length) modernize(c.children);
+    const f = BY_TYPE[c.control.split('@')[0]];
+    const m = f?.(c);
+    if (m) controls[i] = m;
+  }
+  return controls;
+}

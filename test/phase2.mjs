@@ -154,6 +154,39 @@ test('components off: instances are drawn with plain controls', () => {
   assert.ok(validate(YAML.parse(off.yaml)));
 });
 
+test('modern controls option: Fluent controls, classic click layers stay', () => {
+  const m = convertAll({ controlSet: 'modern' });
+  assert.ok(validate(YAML.parse(m.yaml)), JSON.stringify(validate.errors?.slice(0, 3)));
+  for (const t of ['ModernRadio@1.0.2', 'ModernSlider@1.0.2', 'ModernRating@1.1.0', 'ModernCombobox@1.1.3', 'ModernButton@1.0.0'])
+    assert.match(m.yaml, new RegExp(`Control: ${t}`), t);
+  assert.doesNotMatch(m.yaml, /Control: (Classic\/(Radio|Slider|ComboBox|TextInput|Toggle|CheckBox|DropDown|DatePicker)|Rating)@/);
+  // The Delete button keeps its blue as the palette colour; hover/pressed come from the theme.
+  const del = m.yaml.slice(m.yaml.indexOf('- btnDelete:')).split(/\n      - /)[0];
+  assert.match(del, /Control: ModernButton@1\.0\.0/);
+  assert.match(del, /Appearance: =ButtonAppearance\.Primary/);
+  assert.match(del, /BasePaletteColor: =RGBA\(37, 99, 235, 1\)/);
+  assert.doesNotMatch(del, /HoverFill|PressedFill|\bFill:/);
+  // Transparent click layers (tabs, backdrop) stay classic buttons.
+  assert.match(m.yaml, /- btnConfirmDialogBackdrop:\n\s+Control: Classic\/Button@2\.2\.0/);
+  assert.match(m.yaml, /LayoutDirection: =LayoutDirection\.Horizontal/);
+  // Property names and enums as Studio lists them for the modern controls.
+  assert.match(m.yaml, /ItemDisplayText: =ThisItem\.Value\n/);
+  assert.doesNotMatch(m.yaml, /Layout: =Layout\./);
+  // Component definitions are modernized too.
+  assert.ok(m.results.some((r) => (r.components ?? []).length));
+
+  // Inputs, toggles and the rest from the main fixture.
+  const f1 = JSON.parse(readFileSync(join(here, 'fixture.json'), 'utf8'));
+  const o = { ...core.defaultOptions, output: 'screen', controlSet: 'modern' };
+  const y1 = core.topFrames(f1).map((f) => core.convertFrame(core.fromRest(f.node, f1), core.emptyAssets(), o, new Set()).yaml).join('\n');
+  assert.match(y1, /Control: ModernTextInput@1\.1\.4/);
+  assert.match(y1, /Placeholder: =/);
+  assert.match(y1, /Type: =TextInputType\.Password/);
+  assert.match(y1, /Control: ModernToggle@1\.0\.1/);
+  assert.doesNotMatch(y1, /HintText|FocusedBorderColor|TrueFill|ShowLabel/);
+  assert.doesNotMatch(y1, /Checked:/);
+});
+
 test('container output: no component definitions, popups travel inside the container', () => {
   const o = { ...core.defaultOptions, output: 'container', context: core.contextFromRest(file, irs) };
   const { yaml: y } = core.convertFrame(irs[0], assets, o, new Set());
