@@ -91,7 +91,7 @@ Legend. **Support**: Yes, Partial, No. **Effort**: S (up to a day), M (2 to 4 da
 | Gallery bound to data with search, filter and sort | No | | M | Med | Must stay delegable for SharePoint and Dataverse |
 | Dropdowns from choice and lookup columns | No | | M | Med | `Choices([@List].Column)` |
 | Person, lookup, choice, date, yes/no, currency column handling | No | | L | Med | Each column type needs its own control and formula |
-| Save: SubmitForm, Patch, Remove | No | | L | Med | With validation, Notify, error handling |
+| Save: SubmitForm, Patch, Remove | Partial | `forms.ts`: Patch and Remove with IfError and Notify from a screen of linked fields and Save, Delete and Cancel buttons | L | Med | SubmitForm with Edit form controls still to do |
 | Collections and local caching | No | | S | Low | |
 | Delegation warnings | No | | M | Low | Design check could flag search/filter patterns that will not delegate |
 | Create the SharePoint list from the design | No | | M | Med | Generate a PnP PowerShell / CLI for Microsoft 365 script or Graph call from `{Orders.Field}` names and inferred types |
@@ -207,6 +207,8 @@ Status: SharePoint lists done (link `{Source}` names to lists and column types i
 - Form designs become Edit and Display forms with data cards, or custom Patch forms when the design is free-form (the maker chooses).
 - Validation from the design (required markers, field types), Save, Cancel, Delete, Notify, error handling.
 - List, detail and edit screen pattern with context passed between screens.
+
+Status: forms that save done with the design's own controls: linked fields show the item a gallery passes in, Save patches it (or creates one), Delete removes it, Cancel resets; errors and success show with Notify. Checked in Studio against a Dataverse table with no formula errors. Still to do: Edit and Display form controls with data cards, and required-field checks (the logic tags work covers `[required]`).
 
 ### Phase 3: Solution-aware output (L)
 

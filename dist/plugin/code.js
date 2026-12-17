@@ -2122,6 +2122,88 @@ ${MY_GROUPS} = Office365Groups.ListOwnedGroupsV3().value;
     return { header: header2, rows, columns, values, sample: body[0][0].node };
   }
 
+  // src/core/forms.ts
+  var ident2 = (s) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(s) ? s : `'${s.replace(/'/g, "''")}'`;
+  var fxStr2 = (s) => `"${s.replace(/"/g, '""')}"`;
+  function itemVar(source) {
+    const words2 = source.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+    return `loc${words2.map((w) => w[0].toUpperCase() + w.slice(1)).join("") || "Form"}Item`;
+  }
+  var SAVE_RE = /\b(save|submit|update)\b/i;
+  var DELETE_RE = /\b(delete|remove)\b/i;
+  var CANCEL_RE = /\b(cancel|discard)\b/i;
+  var NEW_RE = /\b(new|add|create)\b/i;
+  function patchColumn(l, field) {
+    var _a;
+    const { column, type } = fieldColumn(l, field);
+    return ((_a = l.kind) != null ? _a : "sharepoint") === "dataverse" && (type === "lookup" || type === "person") ? splitLookup(column, "")[0] : column;
+  }
+  function fieldValueFx(l, field, control, name) {
+    var _a;
+    const { type } = fieldColumn(l, field);
+    const dv = ((_a = l.kind) != null ? _a : "sharepoint") === "dataverse";
+    switch (control) {
+      case "input":
+        if (type === "text" || type === "note" || type === "hyperlink") return `${name}.Text`;
+        if (type === "number" || type === "currency") return `Value(${name}.Text)`;
+        if (type === "date" || type === "datetime") return `DateValue(${name}.Text)`;
+        if (type === "boolean") return `${name}.Text = "Yes"`;
+        if (type === "choice" && !dv) return `{Value: ${name}.Text}`;
+        return null;
+      case "dropdown": {
+        const pick = `${name}.Selected`;
+        if (type === "choice") return dv ? `${pick}.Value` : pick;
+        if (type === "lookup" || type === "person") return pick;
+        if (type === "text" || type === "note") return `${pick}.Value`;
+        return null;
+      }
+      case "datepicker":
+        return type === "date" || type === "datetime" ? `${name}.SelectedDate` : type === "text" ? `Text(${name}.SelectedDate, DateTimeFormat.ShortDate)` : null;
+      case "toggle":
+      case "checkbox":
+        return type === "boolean" ? `${name}.Value` : null;
+    }
+  }
+  function fieldDefaultFx(l, field, control, record) {
+    var _a;
+    const { column, type } = fieldColumn(l, field);
+    const dv = ((_a = l.kind) != null ? _a : "sharepoint") === "dataverse";
+    const raw = `${record}.${ident2(column)}`;
+    if (control === "datepicker") return { property: "DefaultDate", fx: type === "date" || type === "datetime" ? raw : `DateValue(${raw})` };
+    if (control === "toggle" || control === "checkbox") return type === "boolean" ? { property: "Default", fx: raw } : null;
+    if (control === "dropdown") {
+      if (type === "choice") return { property: "Default", fx: dv ? `Text(${raw})` : `${raw}.Value` };
+      if (type === "lookup" && !dv) return { property: "Default", fx: `${raw}.Value` };
+      if (type === "text" || type === "note") return { property: "Default", fx: raw };
+      return null;
+    }
+    return null;
+  }
+  function saveFx(l, v, values, then) {
+    const list = listIdent(l);
+    const rec = Object.entries(values).map(([col2, fx]) => `${ident2(col2)}: ${fx}`).join(", ");
+    return [
+      "IfError(",
+      `    UpdateContext({${v}: Patch(${list}, If(IsBlank(${v}), Defaults(${list}), ${v}), {${rec}})}),`,
+      `    Notify(${fxStr2("Could not save: ")} & FirstError.Message, NotificationType.Error),`,
+      // A click that already says something (a [notify] tag) replaces the default message.
+      (then == null ? void 0 : then.includes("Notify(")) ? `    ${then}` : `    Notify(${fxStr2("Saved")}, NotificationType.Success)${then ? `; ${then}` : ""}`,
+      ")"
+    ].join("\n");
+  }
+  function deleteFx(l, v, then) {
+    return [
+      "IfError(",
+      `    Remove(${listIdent(l)}, ${v}),`,
+      `    Notify(${fxStr2("Could not delete: ")} & FirstError.Message, NotificationType.Error),`,
+      `    ${(then == null ? void 0 : then.includes("Notify(")) ? "" : `Notify(${fxStr2("Deleted")}, NotificationType.Success); `}UpdateContext({${v}: Blank()})${then ? `; ${then}` : ""}`,
+      ")"
+    ].join("\n");
+  }
+  function passItem(onSelect, v, value) {
+    return onSelect.replace(/Navigate\(\s*([^,()]+?)\s*,\s*(ScreenTransition\.\w+)\s*\)/g, `Navigate($1, $2, {${v}: ${value}})`);
+  }
+
   // src/core/databind.ts
   var PART = String.raw`[A-Za-z_][A-Za-z0-9_ ]*?`;
   var REF = new RegExp(String.raw`\{\s*(${PART})\s*(?:\.\s*(${PART})\s*)?\}`);
@@ -2143,7 +2225,7 @@ ${MY_GROUPS} = Office365Groups.ListOwnedGroupsV3().value;
   // src/core/a11y.ts
   var FOCUS_COLOR = "RGBA(0, 120, 212, 1)";
   var GENERIC = /^(frame|group|rectangle|ellipse|vector|line|text|container|component|instance|union|subtract|intersect|exclude|polygon|star|image|auto layout|section|layer|shape|icon|ic|button|btn|mask)\s*\d*$/i;
-  var fxStr2 = (s) => `"${s.replace(/"/g, '""')}"`;
+  var fxStr3 = (s) => `"${s.replace(/"/g, '""')}"`;
   function humanize(name) {
     var _a;
     if (!name) return "";
@@ -2193,7 +2275,7 @@ ${MY_GROUPS} = Office365Groups.ListOwnedGroupsV3().value;
       if (isType(c, "Classic/Button")) {
         if (p.Text === '""') {
           const words2 = labelFor(n, "text") || "Button";
-          p.Text = fxStr2(words2);
+          p.Text = fxStr3(words2);
           p.Color = p.HoverColor = p.PressedColor = p.DisabledColor = "RGBA(0, 0, 0, 0)";
           p.Size = "1";
         }
@@ -2201,43 +2283,43 @@ ${MY_GROUPS} = Office365Groups.ListOwnedGroupsV3().value;
         p.TabIndex = "0";
       } else if (isType(c, "Classic/TextInput")) {
         const words2 = labelFor(n);
-        p.AccessibleLabel = words2 ? fxStr2(words2) : p.HintText ? "Self.HintText" : '"Text input"';
+        p.AccessibleLabel = words2 ? fxStr3(words2) : p.HintText ? "Self.HintText" : '"Text input"';
         focusRing(p);
       } else if (isType(c, "Classic/DropDown") || isType(c, "Classic/DatePicker") || isType(c, "Classic/Toggle")) {
-        p.AccessibleLabel = fxStr2(labelFor(n, "text") || (isType(c, "Classic/Toggle") ? "Switch" : isType(c, "Classic/DatePicker") ? "Date" : "Choose an option"));
+        p.AccessibleLabel = fxStr3(labelFor(n, "text") || (isType(c, "Classic/Toggle") ? "Switch" : isType(c, "Classic/DatePicker") ? "Date" : "Choose an option"));
         p.TabIndex = "0";
         (_a = p.FocusedBorderThickness) != null ? _a : p.FocusedBorderThickness = "2";
       } else if (isType(c, "Classic/CheckBox")) {
-        if (p.Text === '""') p.Text = fxStr2(labelFor(n, "text") || "Check box");
+        if (p.Text === '""') p.Text = fxStr3(labelFor(n, "text") || "Check box");
         p.TabIndex = "0";
       } else if (isType(c, "ListBox") || isType(c, "RichTextEditor")) {
-        p.AccessibleLabel = fxStr2(labelFor(n) || (isType(c, "ListBox") ? "List" : "Text editor"));
+        p.AccessibleLabel = fxStr3(labelFor(n) || (isType(c, "ListBox") ? "List" : "Text editor"));
         (_b = p.TabIndex) != null ? _b : p.TabIndex = "0";
       } else if (["Camera", "PenInput", "Audio", "Video", "Microphone"].some((t) => isType(c, t))) {
         const fallback = { Camera: "Camera", PenInput: "Signature", Audio: "Audio", Video: "Video", Microphone: "Microphone" }[c.control.split("@")[0]];
-        p.AccessibleLabel = fxStr2(labelFor(n) || fallback);
+        p.AccessibleLabel = fxStr3(labelFor(n) || fallback);
       } else if (isType(c, "Classic/Icon")) {
         const words2 = labelFor(n);
         if (clickable) {
-          p.AccessibleLabel = fxStr2(words2 || "Icon button");
+          p.AccessibleLabel = fxStr3(words2 || "Icon button");
           p.TabIndex = "0";
           focusRing(p);
         } else p.AccessibleLabel = '""';
       } else if (isType(c, "Gallery")) {
         const ref = parseDataName(n == null ? void 0 : n.name);
-        p.AccessibleLabel = fxStr2(labelFor(n) || (ref ? humanize(ref.source) : "") || "List");
+        p.AccessibleLabel = fxStr3(labelFor(n) || (ref ? humanize(ref.source) : "") || "List");
       } else if (isType(c, "Image")) {
         const words2 = labelFor(n);
         if (clickable) {
-          p.AccessibleLabel = fxStr2(words2 || "Image button");
+          p.AccessibleLabel = fxStr3(words2 || "Image button");
           p.TabIndex = "0";
           focusRing(p);
-        } else p.AccessibleLabel = words2 && !inGallery ? fxStr2(words2) : '""';
+        } else p.AccessibleLabel = words2 && !inGallery ? fxStr3(words2) : '""';
       } else if (isType(c, "Label") || isType(c, "Rectangle")) {
         if (clickable) {
           p.TabIndex = "0";
           focusRing(p);
-          if (isType(c, "Rectangle")) p.AccessibleLabel = fxStr2(labelFor(n) || "Button");
+          if (isType(c, "Rectangle")) p.AccessibleLabel = fxStr3(labelFor(n) || "Button");
         }
       }
       const g = inGallery || isType(c, "Gallery");
@@ -2921,6 +3003,111 @@ ${MY_GROUPS} = Office365Groups.ListOwnedGroupsV3().value;
         siblings.splice(siblings.indexOf(gal) + (flow ? 0 : 1), 0, { name: emptyName, control: CONTROL.label, props: props2, children: [] });
       }
     }
+    /** Forms that save. A screen with fields linked to one list or table ({Orders.Title} inputs,
+     *  dropdowns, date pickers, toggles) and a button named Save or Submit becomes an edit form: the
+     *  fields show the item in a screen variable (blank for a new item), Save patches them back, and
+     *  Delete and Cancel buttons do what they say. A linked gallery's click passes its row along. */
+    wireForms(controls) {
+      var _a, _b, _c;
+      const all2 = [];
+      const walk2 = (cs) => cs.forEach((c) => (all2.push(c), walk2(c.children)));
+      walk2(controls);
+      const KIND2 = {
+        [CONTROL.input]: "input",
+        [CONTROL.dropdown]: "dropdown",
+        [CONTROL.datepicker]: "datepicker",
+        [CONTROL.toggle]: "toggle",
+        [CONTROL.checkbox]: "checkbox"
+      };
+      const clickable = (c) => [CONTROL.button, CONTROL.image, CONTROL.label].includes(c.control);
+      const says = (re, c) => re.test(c.name.replace(/([a-z0-9])([A-Z])/g, "$1 $2"));
+      const dialogNames = new Set(this.dialogs.map((d) => d.name));
+      const inDialog = /* @__PURE__ */ new Set();
+      const mark = (c) => (inDialog.add(c), c.children.forEach(mark));
+      all2.filter((c) => dialogNames.has(c.name)).forEach(mark);
+      const closeFx = `UpdateContext({${OVERLAY_VAR}: ""})`;
+      const runsAt = (c) => {
+        var _a2, _b2;
+        const m = (_a2 = c.props.OnSelect) == null ? void 0 : _a2.match(new RegExp(`^UpdateContext\\(\\{${OVERLAY_VAR}: "(\\w+)"\\}\\)$`));
+        const d = m && this.dialogs.find((x) => x.name === m[1]);
+        const layer = d && all2.find((x) => x.name === d.name);
+        const btns = [];
+        const grab = (x) => (x.control === CONTROL.button && btns.push(x), x.children.forEach(grab));
+        if (layer) grab(layer);
+        const ok = btns.filter((x) => {
+          var _a3;
+          return (_a3 = x.props.OnSelect) == null ? void 0 : _a3.startsWith(closeFx);
+        }).pop();
+        if (!ok) return { target: c, then: (_b2 = c.props.OnSelect) != null ? _b2 : null, prefix: "" };
+        const rest = ok.props.OnSelect.startsWith(closeFx) ? ok.props.OnSelect.slice(closeFx.length).replace(/^;\s*/, "") : ok.props.OnSelect;
+        return { target: ok, then: rest || null, prefix: `${closeFx}; ` };
+      };
+      for (const g of this.linkedGalleries) {
+        const gal = all2.find((c) => c.name === g.gallery);
+        if (!gal) continue;
+        const v2 = itemVar(g.link.source);
+        const inRow = [];
+        const rows = (cs) => cs.forEach((c) => (inRow.push(c), rows(c.children)));
+        rows([gal]);
+        for (const c of inRow) if ((_a = c.props.OnSelect) == null ? void 0 : _a.includes("Navigate(")) c.props.OnSelect = passItem(c.props.OnSelect, v2, "ThisItem");
+        for (const c of all2) {
+          if (inRow.includes(c) || !clickable(c) || !says(NEW_RE, c) || !((_b = c.props.OnSelect) == null ? void 0 : _b.includes("Navigate("))) continue;
+          c.props.OnSelect = passItem(c.props.OnSelect, v2, "Blank()");
+        }
+      }
+      const fields = this.data.filter((d) => d.linked && d.field && d.source && all2.some((c) => c.name === d.control && KIND2[c.control]));
+      const sources = [...new Set(fields.map((f) => f.source.toLowerCase()))];
+      const save = all2.filter((c) => !inDialog.has(c) && clickable(c) && says(SAVE_RE, c));
+      if (!sources.length || !save.length) return;
+      if (sources.length > 1 || save.length > 1) {
+        this.warn(`This screen has ${sources.length > 1 ? "fields from more than one list or table" : "more than one Save button"}, so no form was wired to it.`, void 0, "Keep one form per screen: fields from one list and one Save button.", "info");
+        return;
+      }
+      const link2 = findLink(this.o.sharePoint, fields[0].source);
+      if (!link2) return;
+      const v = itemVar(link2.source);
+      const values = {};
+      const used = [];
+      for (const f of fields) {
+        const c = all2.find((x) => x.name === f.control);
+        const kind = KIND2[c.control];
+        const value = fieldValueFx(link2, f.field, kind, c.name);
+        const col2 = patchColumn(link2, f.field);
+        if (!value) {
+          this.warn(`${c.name} can't save ${col2} (a ${fieldColumn(link2, f.field).type} column); it was left out of the form.`, void 0, "Use a dropdown for choice, person and lookup columns, a date picker for dates and a toggle for Yes/No.", "info");
+          continue;
+        }
+        values[col2] = value;
+        used.push(c);
+        if (kind === "dropdown") {
+          const d = fieldDefaultFx(link2, f.field, kind, v);
+          if (d) c.props[d.property] = d.fx;
+          c.props.AllowEmptySelection = "true";
+        } else {
+          const d = kind === "input" ? { property: "Default", fx: propertyFx(link2, v, f.field, "Default") } : fieldDefaultFx(link2, f.field, kind, v);
+          if (d) c.props[d.property] = d.fx;
+        }
+        f.todo = `Form field: shows ${col2} of the item being edited (${v}, blank for a new one) and saves it with ${save[0].name}.`;
+        f.done = true;
+      }
+      if (!used.length) return;
+      const btn = save[0];
+      const sv = runsAt(btn);
+      sv.target.props.OnSelect = sv.prefix + saveFx(link2, v, values, sv.then);
+      this.data.push({ control: btn.name, property: "OnSelect", source: link2.source, field: null, todo: `Save: writes ${used.map((c) => c.name).join(", ")} to ${listName(link2)}, as a new item when ${v} is blank. Shows a message either way.`, linked: true, done: true });
+      const del = all2.find((c) => !inDialog.has(c) && clickable(c) && says(DELETE_RE, c));
+      if (del) {
+        const dl = runsAt(del);
+        dl.target.props.OnSelect = dl.prefix + deleteFx(link2, v, dl.then);
+        del.props.DisplayMode = `If(IsBlank(${v}), DisplayMode.Disabled, ${(_c = del.props.DisplayMode) != null ? _c : "DisplayMode.Edit"})`;
+        this.data.push({ control: del.name, property: "OnSelect", source: link2.source, field: null, todo: `Delete: removes the item being edited from ${listName(link2)}; disabled for a new item.`, linked: true, done: true });
+      }
+      const cancel = all2.find((c) => !inDialog.has(c) && clickable(c) && says(CANCEL_RE, c) && !c.props.OnSelect);
+      if (cancel) {
+        cancel.props.OnSelect = `${used.map((c) => `Reset(${c.name})`).join("; ")}; Back()`;
+        this.data.push({ control: cancel.name, property: "OnSelect", source: link2.source, field: null, todo: "Cancel: undoes the changes and goes back.", linked: true, done: true });
+      }
+    }
     loneData(c, ref) {
       var _a;
       const target = c.control === CONTROL.container && c.name.startsWith("grp") && c.children[0] ? c.children[0] : c;
@@ -3059,6 +3246,7 @@ ${propertyFx(link2, `First(${listIdent(link2)})`, ref.field, prop)}`;
         return t !== name && ![...(_b2 = (_a2 = this.o.screenNames) == null ? void 0 : _a2.values()) != null ? _b2 : []].includes(t);
       }).map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`);
       this.wireLinkedGalleries(controls);
+      this.wireForms(controls);
       if (this.o.controlSet === "modern") modernize(controls);
       return __spreadValues(__spreadValues({
         kind,
@@ -5212,7 +5400,7 @@ ${lines.join("\n")}
     "Color Font Text Value Align Icon Self Parent ThisItem App Screen Theme Width Height Size Fill Border Today Now Blank If Switch Table Record true false Left Right Mid Len Sum Max Min Abs Round Char Back Navigate Launch Set Collect Patch Filter Sort Search Lookup LookUp First Last Index Concat Concatenate Date Time Year Month Day Hour Minute Second Weekday Language User Param Host Notify Reset Select Visible Error Errors Not And Or Mod Power Sqrt Pi Rand Int Trunc Upper Lower Proper Trim Substitute Replace Split Find IsBlank IsEmpty Coalesce With Sequence Shuffle Distinct GroupBy Ungroup AddColumns DropColumns RenameColumns ShowColumns ColorValue ColorFade RGBA FontWeight Transparent DropShadow BorderStyle LayoutDirection ImagePosition TextMode VerticalAlign DisplayMode ScreenTransition DesignWidth DesignHeight ActiveScreen MinScreenHeight MinScreenWidth SizeBreakpoints StudioVersion Testing".split(" ").map((s) => s.toLowerCase())
   );
   var pascal2 = (s) => s.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("");
-  var fxStr3 = (s) => `"${s.replace(/"/g, '""')}"`;
+  var fxStr4 = (s) => `"${s.replace(/"/g, '""')}"`;
   function literal(type, v) {
     var _a;
     if (v == null) return null;
@@ -5225,7 +5413,7 @@ ${lines.join("\n")}
       case "FLOAT":
         return String(Math.round(Number(v) * 1e3) / 1e3);
       case "STRING":
-        return fxStr3(String(v));
+        return fxStr4(String(v));
       case "BOOLEAN":
         return v ? "true" : "false";
     }
@@ -5301,11 +5489,11 @@ ${lines.join("\n")}
           const dark = (_m = (_l = modes.find((m) => /dark/i.test(m.name))) == null ? void 0 : _l.name) != null ? _m : null;
           theme != null ? theme : theme = { variable: THEME_VAR, modes: modes.map((m) => m.name), initial: defName, dark };
           lines.push(`// Modes: ${modes.map((m) => m.name).join(", ")}. Switch the theme while the app runs with`);
-          lines.push(`// Set(${THEME_VAR}, ${fxStr3(dark != null ? dark : modes.find((m) => m.name !== defName).name)}); App.OnStart sets it to ${fxStr3(defName)}.`);
-          lines.push(`${modeVar} = Coalesce(${THEME_VAR}, ${fxStr3(defName)});`);
+          lines.push(`// Set(${THEME_VAR}, ${fxStr4(dark != null ? dark : modes.find((m) => m.name !== defName).name)}); App.OnStart sets it to ${fxStr4(defName)}.`);
+          lines.push(`${modeVar} = Coalesce(${THEME_VAR}, ${fxStr4(defName)});`);
         } else {
           lines.push(`// Modes: ${modes.map((m) => m.name).join(", ")}. Change ${modeVar} to switch every value below.`);
-          lines.push(`${modeVar} = ${fxStr3(defName)};`);
+          lines.push(`${modeVar} = ${fxStr4(defName)};`);
         }
       }
       for (const v of list) {
@@ -5317,7 +5505,7 @@ ${lines.join("\n")}
           continue;
         }
         const others = modes.filter((m) => m.modeId !== def).map((m) => [m.name, valueFx(v, m.modeId)]).filter(([, x]) => x !== dv);
-        lines.push((others.length ? `${name} = Switch(${modeVar}, ${others.map(([m, x]) => `${fxStr3(m)}, ${x}`).join(", ")}, ${dv});` : `${name} = ${dv};`) + mark);
+        lines.push((others.length ? `${name} = Switch(${modeVar}, ${others.map(([m, x]) => `${fxStr4(m)}, ${x}`).join(", ")}, ${dv});` : `${name} = ${dv};`) + mark);
       }
     }
     return { byId, formulas: lines.join("\n") + "\n", count: vars.length, theme };

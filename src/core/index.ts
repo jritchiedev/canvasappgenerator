@@ -41,6 +41,7 @@ export * from './databind';
 export * from './a11y';
 export * from './appsettings';
 export * from './sharepoint';
+export * from './forms';
 export * from './icons';
 export * from './charts';
 export * from './tables';
