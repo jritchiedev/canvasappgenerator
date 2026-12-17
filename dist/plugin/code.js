@@ -80,6 +80,18 @@
     const onlyText = visibleChildren(n, { detectComponents: true, includeHidden: false }).every((c) => c.type === "TEXT");
     return onlyText && n.layout != null && hasVisibleBox(n) && Math.max(...n.radii) > 0 && texts[0].text.characters.length <= 30 && !texts[0].text.characters.includes("\n");
   }
+  function looksLikeInput(n) {
+    const texts = textDescendants(n);
+    if (texts.length !== 1 || n.height < 28 || n.height > 64 || n.width < 3 * n.height) return false;
+    const stroke = n.strokes.some((p) => p.kind === "solid" && p.color.a > 0) && n.strokeWeight > 0;
+    const fill = n.fills.find((p) => p.kind === "solid");
+    const light = !fill || fill.kind === "solid" && (fill.color.r + fill.color.g + fill.color.b) / 3 > 230;
+    const t = texts[0].text;
+    const c = t.style.color;
+    const lum = c ? (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255 : 0;
+    const placeholder = lum > 0.45 && lum < 0.85;
+    return stroke && light && t.alignH === "LEFT" && placeholder && !t.characters.includes("\n");
+  }
   function classify(n, o) {
     if (!o.includeHidden && !n.visible) return "skip";
     if (n.width <= 0 && n.height <= 0) return "skip";
@@ -114,8 +126,9 @@
       if (matches(n, /\brating\b|\bstars?\b|rating/i) && n.height <= 64 && texts.length === 0 && n.children.filter((c) => c.visible).length >= 3) return "rating";
       if (matches(n, /toggle|switch/i) && n.height <= 48 && n.width <= 300) return "toggle";
       if (matches(n, /check ?box/i) && n.height <= 48) return "checkbox";
-      if (matches(n, /input|text ?field|textbox|text box|search ?(bar|box|field)|email field|password/i) && n.height <= 72 && texts.length <= 2)
+      if (matches(n, /input|text ?field|textbox|text box|^search$|search ?(bar|box|field|input)|email field|password/i) && n.height <= 72 && texts.length <= 2)
         return "input";
+      if (looksLikeInput(n)) return "input";
       if (looksLikeButton(n)) return "button";
     }
     if (hasPaint(n, "image") && n.children.length === 0) return "image";
@@ -803,6 +816,7 @@
       this.assets = assets;
       this.o = o;
       this.mediaPool = mediaPool;
+      this.sources = {};
       this.warnings = /* @__PURE__ */ new Set();
       this.issues = /* @__PURE__ */ new Map();
       this.stats = {};
@@ -899,6 +913,7 @@
       let out = name;
       for (let i = 2; this.names.has(out.toLowerCase()); i++) out = `${name}${i}`;
       this.names.add(out.toLowerCase());
+      if (n) this.sources[out] = n.id;
       return out;
     }
     // ----- entry point -----
@@ -957,7 +972,8 @@
         issues: [...this.issues.values(), ...missing.map((m) => ({ message: m, fix: "Select that frame too and convert them together.", severity: "warning" }))],
         stats: this.stats,
         media: [...this.media.values()],
-        components: [...this.usedDefs].map((k) => this.ctx.definitions.get(k).def)
+        components: [...this.usedDefs].map((k) => this.ctx.definitions.get(k).def),
+        sources: this.sources
       };
     }
     // ----- prototype overlays -----
@@ -1542,9 +1558,8 @@
         p.DropShadow = "DropShadow.None";
         return;
       }
-      const r = n.shadow.radius;
-      p.DropShadow = r <= 4 ? "DropShadow.Light" : r <= 12 ? "DropShadow.Regular" : "DropShadow.Bold";
-      this.warn(`"${n.name}": drop shadows map to Power Apps' fixed Light/Regular/Bold presets.`, n, "Nothing to do; check the shadow strength in Studio.", "info");
+      p.DropShadow = shadowPreset(n.shadow.radius, n.shadow.color.a);
+      this.warn(`"${n.name}": drop shadows map to the nearest of Power Apps' fixed shadow presets.`, n, "Nothing to do; check the shadow strength in Studio.", "info");
     }
     textProps(p, s, op, n) {
       var _a;
@@ -1991,6 +2006,34 @@
       return { name: this.makeName("rtg", n, "Rating"), control: CONTROL.rating, props: p, children: [] };
     }
     // ----- galleries -----
+    /** Per-row colors: point the control drawn for each varying layer (or, when the layer was
+     *  folded into a parent control such as a button's label, that parent) at its Items column. */
+    bindRowStyles(item, template, fields) {
+      var _a;
+      if (!fields.length) return;
+      const controlOf = /* @__PURE__ */ new Map();
+      const walkC = (c) => {
+        const id = this.sources[c.name];
+        if (id && !controlOf.has(id)) controlOf.set(id, c);
+        c.children.forEach(walkC);
+      };
+      walkC(item);
+      const parentOf = /* @__PURE__ */ new Map();
+      const walkN = (n) => n.children.forEach((k) => {
+        parentOf.set(k.id, n);
+        walkN(k);
+      });
+      walkN(template);
+      for (const f of fields) {
+        let id = f.id;
+        while (id && !controlOf.has(id)) id = (_a = parentOf.get(id)) == null ? void 0 : _a.id;
+        const c = id ? controlOf.get(id) : void 0;
+        if (!c) continue;
+        const prop = f.kind === "color" ? "Color" : "Fill";
+        if (f.kind === "fill" && id !== f.id) continue;
+        if (prop in c.props && !c.props[prop].startsWith("ThisItem.")) c.props[prop] = `ThisItem.${f.name}`;
+      }
+    }
     gallery(parent, items, op) {
       this.count("gallery");
       const layout = parent.layout;
@@ -2012,11 +2055,18 @@
       };
       tFlat.forEach((node, idx) => {
         if (node.type === "TEXT") {
+          let base = null;
+          const once = () => base != null ? base : base = fieldName(node, "Text");
           const vals = per.map((f) => {
             var _a, _b, _c;
             return (_c = (_b = (_a = f[idx]) == null ? void 0 : _a.text) == null ? void 0 : _b.characters) != null ? _c : "";
           });
-          if (new Set(vals).size > 1) fields.push({ name: fieldName(node, "Text"), kind: "text", idx });
+          if (new Set(vals).size > 1) fields.push({ name: once(), kind: "text", idx });
+          const colors = per.map((f) => {
+            var _a, _b;
+            return rgba((_b = (_a = f[idx]) == null ? void 0 : _a.text) == null ? void 0 : _b.style.color, op);
+          });
+          if (new Set(colors).size > 1) fields.push({ name: once() + "Color", kind: "color", idx });
         } else if (classify(node, this.o) !== "vector") {
           const vals = per.map((f) => {
             var _a;
@@ -2033,7 +2083,7 @@
         }
       });
       const bind = /* @__PURE__ */ new Map();
-      for (const f of fields) bind.set(tFlat[f.idx].id + (f.kind === "fill" ? "#fill" : ""), `ThisItem.${f.name}`);
+      for (const f of fields) if (f.kind !== "color") bind.set(tFlat[f.idx].id + (f.kind === "fill" ? "#fill" : ""), `ThisItem.${f.name}`);
       const selIdx = selectedRow(items, parent.name);
       for (const it of items) {
         this.selection.delete(it.id);
@@ -2078,7 +2128,7 @@
           var _a, _b;
           if (fd.idx < 0) return `${fd.name}: ${fxString2(String(row + 1))}`;
           const node = f[fd.idx];
-          const v = fd.kind === "text" ? fxString2(applyCase(node.text.characters, node.text.style.textCase)) : fd.kind === "fill" ? (_a = this.solidFill(node, op)) != null ? _a : "RGBA(0, 0, 0, 0)" : this.img((_b = this.assets.nodes.get(node.id)) != null ? _b : "", node.name);
+          const v = fd.kind === "text" ? fxString2(applyCase(node.text.characters, node.text.style.textCase)) : fd.kind === "fill" ? (_a = this.solidFill(node, op)) != null ? _a : "RGBA(0, 0, 0, 0)" : fd.kind === "color" ? rgba(node.text.style.color, op) : this.img((_b = this.assets.nodes.get(node.id)) != null ? _b : "", node.name);
           return `${fd.name}: ${v}`;
         });
         return `{${cols.length ? " " + cols.join(", ") + " " : " Index: 0 "}}`;
@@ -2099,6 +2149,7 @@ ${rows.map((r) => "  " + r).join(",\n")}
       p.Fill = "RGBA(0, 0, 0, 0)";
       p.BorderThickness = "0";
       const item = this.node(template, { kind: "manual", x: 0, y: 0 }, op, bind);
+      if (item) this.bindRowStyles(item, template, fields.filter((f) => f.kind === "color" || f.kind === "fill").map((f) => __spreadProps(__spreadValues({}, f), { id: tFlat[f.idx].id })));
       if (item && template.child.stretch) {
         if (vertical) item.props.Width = "Parent.TemplateWidth";
         else item.props.Height = "Parent.TemplateHeight";
@@ -2128,6 +2179,20 @@ ${rows.map((r) => "  " + r).join(",\n")}
   function cssFontStack(family) {
     const f = family.replace(/['"]/g, "").trim();
     return /^segoe ui$/i.test(f) ? "Segoe UI,sans-serif" : `${f},Segoe UI,sans-serif`;
+  }
+  var SHADOW_PRESETS = [
+    ["Light", 3.6, 0.13],
+    ["Semilight", 7.2, 0.13],
+    ["Regular", 14.4, 0.13],
+    ["Semibold", 28.8, 0.18],
+    ["Bold", 57.6, 0.22],
+    ["ExtraBold", 80, 0.25]
+  ];
+  function shadowPreset(radius, alpha) {
+    const strength = Math.max(radius, 0.5) * Math.max(alpha, 0.01);
+    let best = SHADOW_PRESETS[0];
+    for (const pr of SHADOW_PRESETS) if (Math.abs(Math.log(pr[1] * pr[2] / strength)) < Math.abs(Math.log(best[1] * best[2] / strength))) best = pr;
+    return "DropShadow." + best[0];
   }
   function toggleIsOn(n) {
     var _a;
@@ -7836,6 +7901,9 @@ ${body}
     return out;
   }
 
+  // src/core/snapshot.ts
+  var SNAPSHOT_FORMAT = "figma2pa-snapshot";
+
   // src/core/designcheck.ts
   var HUGE_IMAGE_PX = 3e3;
   var INTERACTIVE = ["button", "input", "dropdown", "toggle", "checkbox", "datepicker"];
@@ -8439,7 +8507,7 @@ ${body}
     });
     figma.viewport.scrollAndZoomIntoView(figma.currentPage.selection);
   }
-  async function convertSelection(options) {
+  async function convertSelection(options, snapshot = false) {
     var _a, _b;
     const sel = figma.currentPage.selection.filter((n) => FRAMEISH.has(n.type));
     if (sel.length === 0) {
@@ -8465,7 +8533,9 @@ ${body}
     o.screenNames = planGroupScreenNames(groups);
     let formulas = "";
     let formulaNote = "";
-    if (useVariables) {
+    let varMeta = null;
+    if (snapshot) varMeta = await readVariables();
+    else if (useVariables) {
       figma.ui.postMessage({ type: "progress", text: "Reading variables\u2026" });
       const pasted = String((_a = options.existingFormulas) != null ? _a : "").trim();
       const existing = pasted || await figma.clientStorage.getAsync(formulasKey()) || "";
@@ -8518,6 +8588,26 @@ ${body}
         }
       }
     }
+    if (snapshot) {
+      const frames = [];
+      for (const [i, node] of sel.entries()) {
+        figma.ui.postMessage({ type: "progress", text: `Exporting "${node.name}" as PNG (${i + 1}/${sel.length})\u2026` });
+        const png = await node.exportAsync({ format: "PNG", constraint: { type: "SCALE", value: 1 } });
+        frames.push({ node: jsons[i], png: dataUri(png, "image/png") });
+      }
+      const snap = {
+        format: SNAPSHOT_FORMAT,
+        version: 1,
+        file: figma.root.name,
+        created: (/* @__PURE__ */ new Date()).toISOString(),
+        frames,
+        variables: varMeta,
+        assets: { nodes: Object.fromEntries(assets.nodes), imageFills: Object.fromEntries(assets.imageFills) }
+      };
+      const base = (figma.root.name || "figma").replace(/[\\/:*?"<>|]+/g, " ").trim();
+      figma.ui.postMessage({ type: "snapshot", json: JSON.stringify(snap), fileName: `${base}.snapshot.json` });
+      return;
+    }
     for (const g of groups) {
       if (g.length > 1) results.push(convertBreakpointScreen(g.map((r) => irs[r.i]), assets, o, used, media));
       else results.push(convertFrame(irs[g[0].i], assets, o, used, media).result);
@@ -8557,7 +8647,7 @@ ${body}
     });
   }
   figma.ui.onmessage = async (msg) => {
-    var _a, _c, _d, _e, _f;
+    var _a, _c, _d, _e, _f, _g;
     if (msg.type === "convert") {
       const _b = (_a = msg.options) != null ? _a : {}, { existingFormulas: _ignored } = _b, keep = __objRest(_b, ["existingFormulas"]);
       await figma.clientStorage.setAsync("options", keep);
@@ -8566,13 +8656,19 @@ ${body}
       } catch (e) {
         figma.ui.postMessage({ type: "error", text: String((_c = e == null ? void 0 : e.message) != null ? _c : e) });
       }
+    } else if (msg.type === "snapshot") {
+      try {
+        await convertSelection(msg.options, true);
+      } catch (e) {
+        figma.ui.postMessage({ type: "error", text: String((_d = e == null ? void 0 : e.message) != null ? _d : e) });
+      }
     } else if (msg.type === "check") {
       try {
         await checkSelection(msg.options);
       } catch (e) {
-        figma.ui.postMessage({ type: "error", text: String((_d = e == null ? void 0 : e.message) != null ? _d : e) });
+        figma.ui.postMessage({ type: "error", text: String((_e = e == null ? void 0 : e.message) != null ? _e : e) });
       }
-    } else if (msg.type === "select") await selectLayers((_e = msg.ids) != null ? _e : []);
+    } else if (msg.type === "select") await selectLayers((_f = msg.ids) != null ? _f : []);
     else if (msg.type === "notify") figma.notify(msg.text);
     else if (msg.type === "selectSimilar") {
       const n = selectSimilar();
@@ -8581,7 +8677,7 @@ ${body}
       await figma.clientStorage.deleteAsync(formulasKey());
       figma.notify("Forgot the App.Formulas from earlier conversions of this file.");
     } else if (msg.type === "ready") {
-      figma.ui.postMessage({ type: "options", options: (_f = await figma.clientStorage.getAsync("options")) != null ? _f : {} });
+      figma.ui.postMessage({ type: "options", options: (_g = await figma.clientStorage.getAsync("options")) != null ? _g : {} });
       figma.ui.postMessage({ type: "selection", count: figma.currentPage.selection.length });
     }
   };

@@ -100,3 +100,18 @@ await onmessage({ type: 'convert', options: { output: 'screen' } });
 const res2 = posted.find((m) => m.type === 'result');
 if (!res2.findings?.some((f) => f.layers.length) || !/^# Data checklist for Smoke file/.test(res2.checklist)) { console.log('FAIL result findings/checklist'); process.exit(1); }
 console.log('ok    plugin result has findings and data checklist');
+
+// "Save test snapshot": frames, assets and Figma's PNG in one JSON the fidelity tests can convert.
+{
+  posted.length = 0;
+  await onmessage({ type: 'snapshot', options: { output: 'screen' } });
+  const m = posted.find((x) => x.type === 'snapshot');
+  if (!m) { console.log('FAIL snapshot', posted.filter((x) => x.type !== 'progress')); process.exit(1); }
+  const snap = JSON.parse(m.json);
+  const core = await import('../dist/core.mjs');
+  const { screens } = core.convertSnapshot(snap);
+  const ok = core.isSnapshot(snap) && snap.frames.length === 1 && snap.frames[0].png?.startsWith('data:image/png') && snap.frames[0].node.name === 'Home'
+    && Object.keys(snap.assets.nodes).length === 1 && snap.variables && /Control: Classic\/Button@2.2.0/.test(screens[0].yaml) && m.fileName === 'Smoke file.snapshot.json';
+  if (!ok) { console.log('FAIL snapshot content', m.fileName, Object.keys(snap)); process.exit(1); }
+  console.log('ok    plugin snapshot', Math.round(m.json.length / 1024) + ' KB');
+}
