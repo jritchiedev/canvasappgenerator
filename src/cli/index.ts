@@ -2,7 +2,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { themeOnStart, fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, designCheck, dataChecklist, type Finding, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta } from '../core';
+import { themeOnStart, fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, designCheck, dataChecklist, type Finding, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta, contextFromRest, contextAssetRoots } from '../core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
@@ -185,14 +185,17 @@ async function main() {
   const report: string[] = ['# Figma to Power Apps conversion report', ''];
   const results: ScreenResult[] = [];
 
-  for (const g of groups) {
-   const irs = g.map((r) => fromRest(frames[r.i].node, file));
-   const assets: Assets = emptyAssets();
-   for (const ir of irs) {
-    const plan = planAssets(ir, o);
-    if (!offline) {
-      for (let i = 0; i < plan.svgNodes.length; i += 50) {
-        const ids = plan.svgNodes.slice(i, i + 50);
+  // Every frame's tree first: components shared between screens become one component, and
+  // overlays and component variants are looked up in the file.
+  const allIrs = groups.map((g) => g.map((r) => fromRest(frames[r.i].node, file)));
+  o.context = contextFromRest(file, allIrs.flat());
+  const assets: Assets = emptyAssets();
+  if (!offline) {
+    for (const ir of [...allIrs.flat(), ...contextAssetRoots(o.context)]) {
+      const plan = planAssets(ir, o);
+      const svgs = plan.svgNodes.filter((id) => !assets.nodes.has(id));
+      for (let i = 0; i < svgs.length; i += 50) {
+        const ids = svgs.slice(i, i + 50);
         const r = await api(`/v1/images/${key}?ids=${encodeURIComponent(ids.join(','))}&format=svg&svg_outline_text=true&svg_include_id=false`, token);
         await Promise.all(
           Object.entries(r.images as Record<string, string | null>).map(async ([id, url]) => {
@@ -200,17 +203,21 @@ async function main() {
           }),
         );
       }
-      if (plan.imageRefs.length) {
+      const refs = plan.imageRefs.filter((ref) => !assets.imageFills.has(ref));
+      if (refs.length) {
         fillUrls ??= (await api(`/v1/files/${key}/images`, token)).meta.images;
         await Promise.all(
-          plan.imageRefs.map(async (ref) => {
+          refs.map(async (ref) => {
             const url = fillUrls![ref];
             if (url) assets.imageFills.set(ref, dataUri(await download(url)));
           }),
         );
       }
     }
-   }
+  }
+
+  for (const [gi, g] of groups.entries()) {
+    const irs = allIrs[gi];
     const result = g.length > 1 ? convertBreakpointScreen(irs, assets, o, used, media) : convertFrame(irs[0], assets, o, used, media).result;
     const yaml = toYaml(result);
     results.push(result);

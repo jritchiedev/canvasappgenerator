@@ -3,6 +3,8 @@
 import type { Assets, AutoLayout, IRNode, Paint, RGBA, TextStyle, VarSlot, Constraint } from './ir';
 import type { VariableTable } from './variables';
 import { classify, findRepeatRun, isContainer, textDescendants, descendants, signature, type ClassifyOptions, type Role } from './classify';
+import { buildContext, type DesignContext } from './context';
+import { findSelectionGroups, stateLooksOf, lookOf, tintBetween, variantLabel, selectedRow, sid, pascal, type Look, type SelectionGroup } from './components';
 import { parseDataName, stripDataName, fxIdent, fxComment, type DataBinding, type DataRef } from './databind';
 import { applyAccessibility, contrastIssues } from './a11y';
 
@@ -35,6 +37,16 @@ export interface ConvertOptions extends ClassifyOptions {
   mergeBreakpoints?: boolean;
   /** Screen reader labels, keyboard focus (TabIndex, focus rings) and contrast warnings. Default on. */
   accessibility?: boolean;
+  /** Frames, overlays and component variants converted together (see context.ts). Without it each
+   *  frame is converted on its own: components only count instances in that frame, and prototype
+   *  overlays become warnings. */
+  context?: DesignContext | null;
+  /** 'auto' (default): a Figma component used two or more times (or as tabs, or with clicks that
+   *  switch its variant) becomes one Power Apps canvas component. Screen output only.
+   *  'off': every instance is drawn with plain controls. */
+  components?: 'auto' | 'off';
+  /** 'classic' (default): Classic/* input controls. 'modern': Fluent (modern) controls where one exists. */
+  controlSet?: 'classic' | 'modern';
 }
 
 export const defaultOptions: ConvertOptions = {
@@ -99,6 +111,8 @@ export interface MediaFile {
 export interface Control {
   name: string;
   control: string;
+  /** For canvas component instances (control 'CanvasComponent'): the definition name. */
+  componentName?: string;
   variant?: string;
   props: Record<string, string>; // formula without the leading '='
   children: Control[];
@@ -132,6 +146,25 @@ export interface ScreenResult {
   data?: DataBinding[];
   /** Control name -> id of the Figma layer it came from (used by the fidelity tests). */
   sources?: Record<string, string>;
+  /** Canvas component definitions the screen uses (shared definitions appear in each screen that uses them). */
+  components?: ComponentDef[];
+}
+
+export interface ComponentProp {
+  name: string;
+  dataType: 'Text' | 'Boolean' | 'Image' | 'Color' | 'Number';
+  default: string;
+  description?: string;
+}
+
+export interface ComponentDef {
+  name: string;
+  description: string;
+  width: number;
+  height: number;
+  customProps: ComponentProp[];
+  props: Record<string, string>;
+  children: Control[];
 }
 
 export const CONTROL = {
@@ -147,7 +180,41 @@ export const CONTROL = {
   toggle: 'Classic/Toggle@2.1.0',
   checkbox: 'Classic/CheckBox@2.1.0',
   datepicker: 'Classic/DatePicker@2.5.0',
+  combobox: 'Classic/ComboBox@2.4.0',
+  radio: 'Classic/Radio@2.3.0',
+  slider: 'Classic/Slider@2.1.0',
+  rating: 'Rating@2.1.0',
 };
+
+export const CANVAS_COMPONENT = 'CanvasComponent';
+
+const allNodes = (n: IRNode): IRNode[] => n.children.flatMap((c) => [c, ...allNodes(c)]);
+/** Solid fill of a layer as Power Fx, or null when it has none. */
+const lookFill = (n: IRNode): string | null => {
+  const f = [...n.fills].reverse().find((p) => p.kind === 'solid') as Extract<Paint, { kind: 'solid' }> | undefined;
+  return f ? rgba(f.color, n.opacity) : null;
+};
+
+/** Screen context variable naming the open overlay ("" when none). */
+export const OVERLAY_VAR = 'locOverlay';
+
+interface DefField {
+  name: string;
+  kind: 'text' | 'bool' | 'image' | 'fill' | 'color';
+  default: string;
+  /** Instance id -> value as Power Fx. */
+  values: Map<string, string>;
+}
+
+interface DefEntry {
+  def: ComponentDef;
+  fields: DefField[];
+  /** Variant label -> design size, when there are several variants. */
+  variants: Map<string, { width: number; height: number }>;
+  defaultLabel: string;
+  /** Variant label -> label a click switches to. */
+  transitions: Map<string, string>;
+}
 
 type Placement =
   | { kind: 'manual'; x: number; y: number; pw?: number; ph?: number }
@@ -224,10 +291,22 @@ export class Converter {
   /** Control name -> the layer it was made from, for accessibility labels. */
   private nodeOf = new Map<string, IRNode>();
   private data: DataBinding[] = [];
+  private ctx: DesignContext;
+  /** > 0 while drawing a component definition: no nested components, overlays or screen variables there. */
+  private inDef = 0;
+  /** Actions that run before a layer's own prototype actions (select a tab, switch a variant). */
+  private extraActions = new Map<string, string[]>();
+  /** Layers whose "change to" click was turned into a variant switch. */
+  private changeHandled = new Set<string>();
+  private selection = new Map<string, SelectionGroup>();
+  /** Overlay frame id -> name of its layer on the screen. */
+  private overlayNames = new Map<string, string>();
+  private usedDefs = new Set<string>();
 
   constructor(private assets: Assets, private o: ConvertOptions, usedNames?: Set<string>, private mediaPool?: Map<string, MediaFile>) {
     this.names = usedNames ?? new Set();
     if (mediaPool) this.media = mediaPool;
+    this.ctx = o.context ?? buildContext([]);
   }
 
   /** Name of the App.Formulas entry bound to a node property, if any. */
@@ -251,9 +330,23 @@ export class Converter {
   }
 
   private onSelect(n: IRNode): string | null {
-    const parts: string[] = [];
+    const parts: string[] = [...(this.extraActions.get(n.id) ?? [])];
     for (const r of n.reactions ?? []) {
       if (r.kind === 'back') parts.push('Back()');
+      else if (r.kind === 'overlay') {
+        const ov = this.ctx.overlays.get(r.targetId);
+        if (!ov || this.inDef) {
+          this.warn(`"${n.name}": its prototype opens an overlay${r.targetName ? ` ("${r.targetName}")` : ''} that was not found; add the popup in Power Apps.`, n, 'Include the overlay frame in the file (or the selection) you convert.');
+          continue;
+        }
+        parts.push(`UpdateContext({${OVERLAY_VAR}: ${fxString(this.overlayName(r.targetId))}})`);
+      } else if (r.kind === 'close') {
+        if (this.inDef) continue;
+        parts.push(`UpdateContext({${OVERLAY_VAR}: ""})`);
+      } else if (r.kind === 'changeTo') {
+        if (!this.changeHandled.has(n.id) && !this.selection.has(n.id))
+          this.warn(`"${n.name}": its click switches the component to another variant; that only converts when the variant is in the converted frames or its component set.`, n, 'Convert the whole file, or include the component set.');
+      } else if (r.kind === 'scrollTo') this.warn(`"${n.name}": "scroll to" prototype links are not converted.`, n, 'Use a gallery or a container with scrolling in Power Apps.', 'info');
       else if (r.kind === 'url') parts.push(`Launch(${fxString(r.url)})`);
       else if (r.kind === 'navigate') {
         if (!r.targetName && !this.o.screenNames?.has(r.targetId)) {
@@ -263,7 +356,7 @@ export class Converter {
         const target = this.o.screenNames?.get(r.targetId) ?? screenNameFor(r.targetName ?? '');
         parts.push(`Navigate(${target}, ScreenTransition.None)`);
         this.navTargets.add(target);
-      } else this.warn(`"${n.name}": prototype overlays are not converted; add the popup logic in Power Apps.`, n, 'Build the popup as a frame on the screen; show it with a variable in Power Apps.');
+      }
     }
     return parts.length ? parts.join('; ') : null;
   }
@@ -334,6 +427,7 @@ export class Converter {
   // ----- entry point -----
 
   convertFrame(root: IRNode): ScreenResult {
+    if (!this.o.context) this.ctx = buildContext([root]);
     const kind = this.o.output;
     const op = root.opacity;
     let name: string;
@@ -361,6 +455,19 @@ export class Converter {
       name = c.name;
       controls = [c];
     }
+    const overlays = this.overlayLayers(root);
+    if (overlays.length) {
+      screenProps.OnVisible = `UpdateContext({${OVERLAY_VAR}: ""})`;
+      if (kind === 'screen') controls.push(...overlays);
+      else {
+        // A pasted container keeps its popups inside itself.
+        const c = controls[0];
+        const w = this.wrap({ ...root, name: root.name + ' with popups' }, { kind: 'root' }, [this.reposition(c), ...overlays]);
+        w.props.Width = c.props.Width === 'Parent.Width' ? 'Parent.Width' : num(root.width);
+        w.props.Height = c.props.Height === 'Parent.Height' ? 'Parent.Height' : num(root.height);
+        controls = [w];
+      }
+    }
     if (this.o.accessibility !== false) {
       applyAccessibility(controls, this.nodeOf);
       for (const i of contrastIssues(root, (n) => n !== root && classify(n, this.o) === 'input')) // hint text is meant to be faint
@@ -381,8 +488,373 @@ export class Converter {
       stats: this.stats,
       media: [...this.media.values()],
       data: this.data,
+      components: [...this.usedDefs].map((k) => (this.ctx.definitions.get(k) as DefEntry).def),
       sources: this.sources,
     };
+  }
+
+  // ----- prototype overlays -----
+
+  /** Name of an overlay's layer, which is also the value OVERLAY_VAR takes while it is open. */
+  private overlayName(id: string): string {
+    let n = this.overlayNames.get(id);
+    if (!n) {
+      n = this.makeName('ovl', this.ctx.overlays.get(id) ?? null, 'Popup');
+      this.overlayNames.set(id, n);
+    }
+    return n;
+  }
+
+  /** One full-screen layer per overlay the screen opens: backdrop, then the overlay frame where Figma puts it. */
+  private overlayLayers(root: IRNode): Control[] {
+    const out: Control[] = [];
+    const done = new Set<string>();
+    for (;;) {
+      const next = [...this.overlayNames.keys()].find((id) => !done.has(id));
+      if (!next) break;
+      done.add(next);
+      const ov = this.ctx.overlays.get(next)!;
+      const s = ov.overlay ?? { position: 'CENTER', background: null, closeOnOutside: false };
+      const name = this.overlayNames.get(next)!;
+      this.count('overlay');
+      const close = `UpdateContext({${OVERLAY_VAR}: ""})`;
+      const backdrop: Control = {
+        name: this.makeName('btn', null, name.replace(/^ovl/, '') + 'Backdrop'),
+        control: CONTROL.button,
+        props: {
+          X: '0', Y: '0', Width: 'Parent.Width', Height: 'Parent.Height', Text: '""',
+          Fill: rgba(s.background), HoverFill: 'Self.Fill', PressedFill: 'Self.Fill',
+          BorderStyle: 'BorderStyle.None', BorderThickness: '0', FocusedBorderThickness: '0',
+          RadiusTopLeft: '0', RadiusTopRight: '0', RadiusBottomLeft: '0', RadiusBottomRight: '0',
+          ...(s.closeOnOutside ? { OnSelect: close } : {}),
+        },
+        children: [],
+      };
+      const content = this.node({ ...ov, x: 0, y: 0, reactions: [], visible: true, child: { grow: 0, stretch: false, absolute: false } }, { kind: 'manual', x: 0, y: 0 }, 1, new Map());
+      const layers = [backdrop];
+      if (content) {
+        const W = num(ov.width);
+        const H = num(ov.height);
+        const pos = s.position;
+        const fullW = ov.width >= root.width - 1;
+        const fullH = ov.height >= root.height - 1;
+        content.props.Width = fullW ? 'Parent.Width' : W;
+        content.props.Height = fullH ? 'Parent.Height' : H;
+        content.props.X = fullW || /LEFT$/.test(pos) ? '0' : /RIGHT$/.test(pos) ? `Parent.Width - ${W}` : `(Parent.Width - ${W}) / 2`;
+        content.props.Y = fullH || /^TOP/.test(pos) ? '0' : /^BOTTOM/.test(pos) ? `Parent.Height - ${H}` : `(Parent.Height - ${H}) / 2`;
+        if (pos === 'MANUAL') this.warn(`"${ov.name}": overlays placed relative to the clicked layer open centered.`, ov, 'Set the overlay position to Center or another fixed spot.', 'info');
+        layers.push(content);
+      }
+      out.push({
+        name,
+        control: CONTROL.container,
+        variant: 'ManualLayout',
+        props: {
+          X: '0', Y: '0', Width: 'Parent.Width', Height: 'Parent.Height',
+          Visible: `${OVERLAY_VAR} = ${fxString(name)}`,
+          Fill: 'RGBA(0, 0, 0, 0)', BorderThickness: '0', BorderStyle: 'BorderStyle.None', DropShadow: 'DropShadow.None',
+          RadiusTopLeft: '0', RadiusTopRight: '0', RadiusBottomLeft: '0', RadiusBottomRight: '0',
+        },
+        children: layers,
+      });
+    }
+    return out;
+  }
+
+  // ----- selected items and interaction states -----
+
+  /** Tabs and nav items: the look follows a screen variable that each item's click sets. */
+  private applySelection(n: IRNode, c: Control) {
+    const g = this.selection.get(n.id);
+    if (!g) return;
+    this.count('selectable');
+    const pick = (a: RGBA | null, b: RGBA | null) => (a || b ? `If(${g.condition}, ${rgba(a)}, ${rgba(b)})` : null);
+    if (c.control === CANVAS_COMPONENT) {
+      c.props.Variant = `If(${g.condition}, ${fxString(variantLabel(g.selectedNode.component?.variant))}, ${fxString(variantLabel(g.otherNode.component?.variant))})`;
+      return;
+    }
+    const target = c.control === CONTROL.button ? c : c.control === CONTROL.container && c.children[0]?.control === CONTROL.container && c.name.startsWith('grp') ? c.children[0] : c;
+    const fill = pick(g.selectedLook.fill, g.otherLook.fill);
+    if (fill) target.props.Fill = fill;
+    if (target.props.BorderColor && (g.selectedLook.border || g.otherLook.border)) target.props.BorderColor = pick(g.selectedLook.border, g.otherLook.border)!;
+    if (target.control === CONTROL.button) {
+      const col = pick(g.selectedLook.color, g.otherLook.color);
+      if (col) target.props.Color = col;
+      target.props.HoverFill = `ColorFade(Self.Fill, -10%)`;
+    } else if (g.selectedLook.color && g.otherLook.color && JSON.stringify(g.selectedLook.color) !== JSON.stringify(g.otherLook.color)) {
+      // Labels inside the item follow the same switch.
+      const walk = (x: Control) => {
+        if (x.control === CONTROL.label && x.props.Color === rgba(lookOf(n).color)) x.props.Color = pick(g.selectedLook.color, g.otherLook.color)!;
+        x.children.forEach(walk);
+      };
+      walk(target);
+    }
+  }
+
+  /** Hover, pressed and disabled looks from the component set's State variants. */
+  private applyStates(n: IRNode, c: Control) {
+    if (this.selection.has(n.id)) return;
+    const st = stateLooksOf(n, this.ctx);
+    if (!st) return;
+    const L = st.looks;
+    const base = L.default ?? L[st.self]!;
+    if (c.control === CONTROL.button && c.props.Text !== '""') {
+      this.count('states');
+      const set = (prefix: string, look: Look | undefined) => {
+        if (!look) return;
+        if (look.fill) c.props[prefix + 'Fill'] = rgba(look.fill);
+        if (look.color) c.props[prefix + 'Color'] = rgba(look.color);
+        if (look.border && c.props.BorderThickness !== '0') c.props[prefix + 'BorderColor'] = rgba(look.border);
+      };
+      if (st.self !== 'default' && L.default) {
+        // The design shows a hover/pressed/disabled instance: the button's resting look is the Default variant.
+        if (L.default.fill) c.props.Fill = rgba(L.default.fill);
+        if (L.default.color) c.props.Color = rgba(L.default.color);
+        if (L.default.border && c.props.BorderThickness !== '0') c.props.BorderColor = rgba(L.default.border);
+      }
+      set('Hover', L.hover);
+      set('Pressed', L.pressed);
+      set('Disabled', L.disabled);
+      if (st.self === 'disabled') c.props.DisplayMode = 'DisplayMode.Disabled';
+      return;
+    }
+    if (c.control === CONTROL.button) {
+      // A transparent click layer over a drawn item: tint it toward the hover and pressed looks.
+      this.count('states');
+      const hover = tintBetween(base.fill, L.hover?.fill ?? null);
+      const pressed = tintBetween(base.fill, L.pressed?.fill ?? null);
+      if (hover) c.props.HoverFill = rgba(hover);
+      if (pressed) c.props.PressedFill = rgba(pressed);
+      if (st.self === 'disabled') c.props.DisplayMode = 'DisplayMode.Disabled';
+    }
+  }
+
+  // ----- canvas components -----
+
+  /** Whether an instance becomes a Power Apps component instance (rather than plain controls). */
+  private qualifies(n: IRNode): boolean {
+    if ((this.o.components ?? 'auto') === 'off' || this.o.output !== 'screen' || this.inDef) return false;
+    if (n.type !== 'INSTANCE' || !n.component) return false;
+    // Clicks inside the component would need event properties; keep those drawn as plain controls.
+    if (descendants(n).some((d) => d.reactions?.length)) return false;
+    const uses = this.ctx.instances.get(n.component.key)?.length ?? 1;
+    return uses >= 2 || this.selection.has(n.id) || (n.reactions ?? []).some((r) => r.kind === 'changeTo');
+  }
+
+  private componentInstance(n: IRNode, place: Placement): Control {
+    const e = this.definitionFor(n);
+    this.usedDefs.add(n.component!.key);
+    this.count('component');
+    const p: Record<string, string> = {};
+    this.place(p, n, place);
+    const label = variantLabel(n.component!.variant);
+    // Every input is written on every instance: Studio does not apply a component's
+    // input defaults to instances that it loads from YAML (they come up blank).
+    if (e.variants.size > 1) p.Variant = fxString(label);
+    for (const f of e.fields) p[f.name] = f.values.get(n.id) ?? f.default;
+    const name = this.uniqueName(e.def.name.replace(/^cmp/, '') + '_1', (b, i) => `${b.replace(/_1$/, '')}_${i}`);
+    if (e.transitions.size && e.transitions.has(label) && (n.reactions ?? []).some((r) => r.kind === 'changeTo')) {
+      // Interactive component: a click switches the variant (accordion, checkbox, expand/collapse).
+      const v = this.makeName('loc', n, 'Variant') + 'Variant';
+      const cur = `Coalesce(${v}, ${fxString(label)})`;
+      p.Variant = cur;
+      const sw = [...e.transitions].map(([a, b]) => `${fxString(a)}, ${fxString(b)}`).join(', ');
+      this.extraActions.set(n.id, [...(this.extraActions.get(n.id) ?? []), `UpdateContext({${v}: Switch(${cur}, ${sw}, ${cur})})`]);
+      this.changeHandled.add(n.id);
+      const sizes = [...e.variants].filter(([l]) => l === label || [...e.transitions.values()].includes(l));
+      if (new Set(sizes.map(([, s]) => s.height)).size > 1 && place.kind !== 'root')
+        p.Height = `Switch(${cur}, ${sizes.map(([l, s]) => `${fxString(l)}, ${num(s.height)}`).join(', ')}, ${p.Height})`;
+    }
+    return { name, control: CANVAS_COMPONENT, componentName: e.def.name, props: p, children: [] };
+  }
+
+  private uniqueName(base: string, next: (base: string, i: number) => string): string {
+    let name = base;
+    for (let i = 2; this.names.has(name.toLowerCase()); i++) name = next(base, i);
+    this.names.add(name.toLowerCase());
+    return name;
+  }
+
+  /** Builds (once per app) the component definition for an instance's component. */
+  private definitionFor(n: IRNode): DefEntry {
+    const comp = n.component!;
+    const have = this.ctx.definitions.get(comp.key) as DefEntry | undefined;
+    if (have) return have;
+    const insts = this.ctx.instances.get(comp.key) ?? [n];
+    if (!insts.includes(n)) insts.push(n);
+    const defName = this.uniqueName('cmp' + pascal(comp.name, 'Component'), (b, i) => b + i);
+
+    // One drawing per variant in use, plus variants that clicks switch to.
+    const bases = new Map<string, IRNode>();
+    const of = new Map<string, IRNode[]>();
+    for (const i of [n, ...insts.filter((x) => x !== n)]) {
+      const l = variantLabel(i.component!.variant);
+      if (!bases.has(l)) bases.set(l, i);
+      of.set(l, [...(of.get(l) ?? []), i]);
+    }
+    const lib = comp.setId ? this.ctx.variantSets.get(comp.setId) ?? [] : [];
+    const transitions = new Map<string, string>();
+    const labelOfId = (id: string) => {
+      const v = lib.find((x) => x.id === id) ?? insts.find((x) => x.component?.id === id);
+      return v ? variantLabel(v.component?.variant) : null;
+    };
+    for (let round = 0; round < 8; round++) {
+      let added = false;
+      for (const [l, b] of [...bases]) {
+        const r = (b.reactions ?? []).find((x) => x.kind === 'changeTo') as { targetId: string } | undefined;
+        if (!r || transitions.has(l)) continue;
+        const to = labelOfId(r.targetId);
+        if (!to) continue;
+        transitions.set(l, to);
+        if (!bases.has(to)) {
+          const v = lib.find((x) => x.id === r.targetId);
+          if (v && this.hasAssets(v)) {
+            bases.set(to, v);
+            added = true;
+          }
+        }
+      }
+      if (!added) break;
+    }
+    for (const [a, b] of [...transitions]) if (!bases.has(b) || !bases.has(a)) transitions.delete(a);
+
+    // Values that differ between instances become input properties.
+    const fields = new Map<string, DefField>();
+    const bind: Bindings = new Map();
+    const usedProp = new Set<string>(['variant', 'width', 'height', 'fill', 'x', 'y', 'visible']);
+    const field = (key: string, kind: DefField['kind'], want: string, dflt: string): DefField => {
+      let f = fields.get(key);
+      if (!f) {
+        let nm = pascal(want, 'Value');
+        for (let i = 2; usedProp.has(nm.toLowerCase()); i++) nm = pascal(want, 'Value') + i;
+        usedProp.add(nm.toLowerCase());
+        f = { name: nm, kind, default: dflt, values: new Map() };
+        fields.set(key, f);
+      }
+      return f;
+    };
+    const differs = new Set<string>();
+    for (const [l, b] of bases) {
+      const group = of.get(l) ?? [];
+      const maps = group.map((i) => {
+        const m = new Map<string, IRNode>();
+        for (const d of [i, ...allNodes(i)]) m.set(sid(d.id), d);
+        return { i, m };
+      });
+      // Looks (colors, icons, shown layers) belong to one variant; text is shared by all of them.
+      const vk0 = bases.size > 1 ? l + '|' : '';
+      const visit = (d: IRNode, isRoot: boolean) => {
+        const twin = (i: { m: Map<string, IRNode> }) => i.m.get(sid(d.id));
+        const label = GENERIC.test(d.name.trim()) ? '' : d.name;
+        if (d.type === 'TEXT' && d.text) {
+          const key = d.propRefs?.characters ? 'p:' + d.propRefs.characters : 't:' + (label || sid(d.id));
+          const f = field(key, 'text', d.propRefs?.characters ?? (label || 'Text'), fxString(applyCase(d.text.characters, d.text.style.textCase)));
+          if (d.propRefs?.characters) differs.add(key);
+          for (const x of maps) {
+            const t = twin(x);
+            if (!t?.text) continue;
+            const v = fxString(applyCase(t.text.characters, t.text.style.textCase));
+            f.values.set(x.i.id, v);
+            if (v !== f.default) differs.add(key);
+          }
+          bind.set(d.id, `${defName}.${f.name}`);
+          const ck = vk0 + 'c:' + (label || sid(d.id));
+          const cf = field(ck, 'color', (label || 'Text') + ' color', rgba(d.text.style.color));
+          for (const x of maps) {
+            const t = twin(x);
+            if (!t?.text) continue;
+            const v = rgba(t.text.style.color, t.opacity);
+            cf.values.set(x.i.id, v);
+            if (v !== cf.default) differs.add(ck);
+          }
+          bind.set(d.id + '#color', `${defName}.${cf.name}`);
+        } else if (!isRoot && classify({ ...d, visible: true }, this.o) === 'vector') {
+          const src = this.assets.nodes.get(d.id);
+          const key = vk0 + 'i:' + (label || sid(d.id));
+          const f = field(key, 'image', (label || 'Icon') + ' image', src ? this.img(src, d.name) : 'SampleImage');
+          for (const x of maps) {
+            const t = twin(x);
+            const a = t && this.assets.nodes.get(t.id);
+            if (!a) continue;
+            const v = this.img(a, t!.name);
+            f.values.set(x.i.id, v);
+            if (v !== f.default) differs.add(key);
+          }
+          bind.set(d.id, `${defName}.${f.name}`);
+        } else if (!isRoot || d.fills.length) {
+          const fill = lookFill(d);
+          if (fill !== null) {
+            const key = vk0 + 'f:' + (isRoot ? '@root' : label || sid(d.id));
+            const f = field(key, 'fill', isRoot ? 'Background' : (label || 'Shape') + ' fill', fill);
+            for (const x of maps) {
+              const t = twin(x);
+              const v = t ? lookFill(t) : null;
+              if (v === null) continue;
+              f.values.set(x.i.id, v);
+              if (v !== f.default) differs.add(key);
+            }
+            bind.set(d.id + '#fill', `${defName}.${f.name}`);
+          }
+        }
+        if (!isRoot) {
+          const vk = d.propRefs?.visible ? 'b:' + d.propRefs.visible : vk0 + 'v:' + (label || sid(d.id));
+          const f = field(vk, 'bool', d.propRefs?.visible ?? 'Show ' + (label || 'Layer'), d.visible ? 'true' : 'false');
+          if (d.propRefs?.visible) differs.add(vk);
+          for (const x of maps) {
+            const t = twin(x);
+            const v = t ? (t.visible ? 'true' : 'false') : 'false';
+            f.values.set(x.i.id, v);
+            if (v !== f.default) differs.add(vk);
+          }
+          bind.set(d.id + '#visible', `${defName}.${f.name}`);
+        }
+        if (classify({ ...d, visible: true }, this.o) !== 'vector' || isRoot) d.children.forEach((c) => visit(c, false));
+      };
+      visit(b, true);
+    }
+    // Drop properties that never change; their bindings go too.
+    const keep = [...fields].filter(([k]) => differs.has(k)).map(([, f]) => f);
+    for (const [k, v] of [...bind]) if (!keep.some((f) => v === `${defName}.${f.name}`)) bind.delete(k);
+
+    // Draw each variant; a Variant property picks the one shown.
+    this.inDef++;
+    const children: Control[] = [];
+    const defaultLabel = variantLabel(n.component!.variant) && bases.has(variantLabel(insts[0].component!.variant)) ? variantLabel(insts[0].component!.variant) : [...bases.keys()][0];
+    const variants = new Map<string, { width: number; height: number }>();
+    for (const [l, b] of bases) {
+      variants.set(l, { width: b.width, height: b.height });
+      const root: IRNode = { ...b, x: 0, y: 0, reactions: [], opacity: 1, visible: true, child: { grow: 0, stretch: false, absolute: false } };
+      const c = this.container(root, { kind: 'manual', x: 0, y: 0 }, 1, bind);
+      Object.assign(c.props, { X: '0', Y: '0', Width: 'Parent.Width', Height: 'Parent.Height' });
+      if (bases.size > 1) c.props.Visible = `${defName}.Variant = ${fxString(l)}`;
+      children.push(c);
+    }
+    this.inDef--;
+    if (this.o.accessibility !== false) applyAccessibility(children, this.nodeOf);
+    const first = bases.get(defaultLabel)!;
+    const customProps: ComponentProp[] = [];
+    if (bases.size > 1)
+      customProps.push({ name: 'Variant', dataType: 'Text', default: fxString(defaultLabel), description: `Which variant shows: ${[...bases.keys()].join(' | ')}` });
+    const TYPE: Record<DefField['kind'], ComponentProp['dataType']> = { text: 'Text', bool: 'Boolean', image: 'Image', fill: 'Color', color: 'Color' };
+    for (const f of keep) customProps.push({ name: f.name, dataType: TYPE[f.kind], default: f.default });
+    const def: ComponentDef = {
+      name: defName,
+      description: `From the Figma component "${comp.name}".`,
+      width: first.width,
+      height: first.height,
+      customProps,
+      props: { Width: num(first.width), Height: num(first.height), Fill: 'RGBA(0, 0, 0, 0)' },
+      children,
+    };
+    const entry: DefEntry = { def, fields: keep, variants, defaultLabel, transitions };
+    this.ctx.definitions.set(comp.key, entry);
+    this.names.add(defName.toLowerCase());
+    return entry;
+  }
+
+  /** Whether a library variant's icons and pictures were exported (else drawing it would show placeholders). */
+  private hasAssets(v: IRNode): boolean {
+    return allNodes(v).every((d) => classify({ ...d, visible: true }, this.o) !== 'vector' || this.assets.nodes.has(d.id) || !d.visible);
   }
 
   // ----- generic node dispatch -----
@@ -392,8 +864,10 @@ export class Converter {
     if (!c) return c;
     const ref = parseDataName(n.name);
     if (ref?.field && bind.size === 0) this.loneData(c, ref);
-    const vis = this.v(n, 'visible');
+    const vis = bind.get(n.id + '#visible') ?? this.v(n, 'visible');
     if (vis) c.props.Visible = vis;
+    this.applySelection(n, c);
+    this.applyStates(n, c);
     const action = this.onSelect(n);
     if (!action) return c;
     const SELECTABLE = [CONTROL.button, CONTROL.label, CONTROL.image, CONTROL.rect];
@@ -410,9 +884,12 @@ export class Converter {
       // Containers, HTML text and form controls get a transparent clickable layer.
       const overlay = this.overlayButton(n, c);
       overlay.props.OnSelect = action;
+      this.applyStates(n, overlay);
       const vis2 = c.props.Visible;
+      const switchedHeight = c.props.Height?.startsWith('Switch(') ? c.props.Height : null;
       const w = this.wrap(n, place, [this.reposition(c), overlay]);
       if (vis2) w.props.Visible = vis2;
+      if (switchedHeight) w.props.Height = switchedHeight;
       return w;
     }
     this.warn(`"${n.name}": a click action on this kind of control was not added.`, n, 'Put the interaction on the frame around this layer instead.');
@@ -423,6 +900,8 @@ export class Converter {
     const role: Role = classify(n, this.o);
     if (role !== 'skip') this.effectWarnings(n, role);
     const eff = op * n.opacity;
+    const switches = (n.reactions ?? []).some((r) => r.kind === 'changeTo');
+    if ((role === 'container' || (role === 'button' && switches)) && bind.size === 0 && this.qualifies(n)) return this.componentInstance(n, place);
     switch (role) {
       case 'skip':
         return null;
@@ -442,6 +921,11 @@ export class Converter {
         return this.button(n, place, eff, bind);
       case 'input':
         return this.input(n, place, eff, bind);
+      case 'combobox':
+      case 'radio':
+      case 'slider':
+      case 'rating':
+        return this.choiceControl(role, n, place, eff);
       case 'dropdown':
       case 'toggle':
       case 'checkbox':
@@ -453,7 +937,15 @@ export class Converter {
   }
 
   private children(n: IRNode, layout: AutoLayout | null, op: number, bind: Bindings): Control[] {
-    const kids = n.children.filter((c) => this.o.includeHidden || c.visible);
+    // Hidden layers a component property can show are drawn, with Visible bound to that property.
+    const kids = n.children
+      .filter((c) => this.o.includeHidden || c.visible || bind.has(c.id + '#visible'))
+      .map((c) => (c.visible ? c : { ...c, visible: true }));
+    if (!this.inDef && bind.size === 0)
+      for (const [id, g] of findSelectionGroups(kids, () => this.makeName('locSel', n, 'Group'))) {
+        this.selection.set(id, g);
+        this.extraActions.set(id, [`UpdateContext({${g.variable}: ${fxString(g.key)}})`]);
+      }
     const out: Control[] = [];
     const listRef = parseDataName(n.name);
     const named = !!listRef && !listRef.field && bind.size === 0;
@@ -633,6 +1125,8 @@ export class Converter {
     this.place(p, n, place);
     p.Text = bind.get(n.id) ?? this.v(n, 'characters') ?? fxString(applyCase(t.characters, t.style.textCase));
     this.textProps(p, t.style, op, n);
+    const boundColor = bind.get(n.id + '#color');
+    if (boundColor) p.Color = boundColor;
     p.Align = { LEFT: 'Align.Left', CENTER: 'Align.Center', RIGHT: 'Align.Right', JUSTIFIED: 'Align.Justify' }[t.alignH];
     p.VerticalAlign = { TOP: 'VerticalAlign.Top', CENTER: 'VerticalAlign.Middle', BOTTOM: 'VerticalAlign.Bottom' }[t.alignV];
     if (t.style.lineHeightPx) p.LineHeight = num(t.style.lineHeightPx / t.style.fontSize);
@@ -1000,6 +1494,84 @@ export class Converter {
     return { name: this.makeName('tgl', n, 'Toggle'), control: CONTROL.toggle, props: p, children: [] };
   }
 
+  // ----- more input controls -----
+
+  /** Combo box, radio group, slider and rating, read from how the Figma layer is drawn. */
+  private choiceControl(role: Role, n: IRNode, place: Placement, op: number): Control {
+    this.count(role);
+    const p: Record<string, string> = {};
+    this.place(p, n, place);
+    const texts = textDescendants(n);
+    const all = descendants(n);
+    const round = (d: IRNode) => d.type === 'ELLIPSE' || (d.radii.some((r) => r >= Math.min(d.width, d.height) / 2 - 1) && Math.abs(d.width - d.height) <= 2);
+    const solid = (d: IRNode) => (d.fills.find((f) => f.kind === 'solid') as Extract<Paint, { kind: 'solid' }> | undefined)?.color ?? null;
+    if (texts[0]) this.textProps(p, texts[0].text!.style, op, texts[0]);
+    if (role === 'combobox') {
+      const hint = texts[0]?.text?.characters ?? '';
+      const items = `[${fxString(hint || 'Option 1')}]`;
+      p.Items = items;
+      // Studio fills these from its ComboBoxSample data unless they are set: point them at Items.
+      p.DisplayFields = '["Value"]';
+      p.SearchFields = '["Value"]';
+      p.SearchItems = `Search(${items}, Self.SearchText, Value)`;
+      if (hint) p.InputTextPlaceholder = fxString(hint);
+      p.SelectMultiple = /multi/i.test(`${n.name} ${n.componentName ?? ''}`) ? 'true' : 'false';
+      const fill = this.solidFill(n, op);
+      if (fill) p.Fill = fill;
+      this.border(p, n, op);
+      return { name: this.makeName('cmb', n, 'ComboBox'), control: CONTROL.combobox, props: p, children: [] };
+    }
+    if (role === 'radio') {
+      const items = texts.map((t) => t.text!.characters.trim()).filter(Boolean);
+      p.Items = `[${items.map(fxString).join(', ')}]`;
+      // The chosen option has a dot: a round layer with a smaller round layer inside.
+      const pos = (d: IRNode) => this.offsetIn(n, d);
+      const circles = all.filter((d) => round(d) && d.width <= 32);
+      const dots = circles.filter((c) => circles.some((o) => o !== c && o.width > c.width + 2 && Math.abs(pos(o).x + o.width / 2 - (pos(c).x + c.width / 2)) < 3 && Math.abs(pos(o).y + o.height / 2 - (pos(c).y + c.height / 2)) < 3));
+      if (dots[0]) {
+        const d = pos(dots[0]);
+        const near = texts.slice().sort((a, b) => Math.hypot(pos(a).x - d.x, pos(a).y - d.y) - Math.hypot(pos(b).x - d.x, pos(b).y - d.y))[0];
+        if (near) p.Default = fxString(near.text!.characters.trim());
+        const c = solid(dots[0]);
+        if (c) p.RadioSelectionFill = rgba(c, op);
+      }
+      const xs = texts.map((t) => pos(t).x), ys = texts.map((t) => pos(t).y);
+      const horizontal = texts.length > 1 && Math.max(...xs) - Math.min(...xs) > Math.max(...ys) - Math.min(...ys);
+      p.Layout = horizontal ? 'Layout.Horizontal' : 'Layout.Vertical';
+      if (circles[0]) p.RadioSize = num(Math.max(...circles.map((c) => c.width)));
+      this.zeroPadding(p);
+      return { name: this.makeName('rad', n, 'Radio'), control: CONTROL.radio, props: p, children: [] };
+    }
+    if (role === 'slider') {
+      const vertical = n.height > n.width;
+      const len = vertical ? n.height : n.width;
+      const knob = all.filter(round).sort((a, b) => b.width - a.width)[0];
+      const bars = all.filter((d) => d !== knob && solid(d) && !round(d)).sort((a, b) => (vertical ? b.height - a.height : b.width - a.width));
+      const value = knob ? (vertical ? 1 - (this.offsetIn(n, knob).y + knob.height / 2) / len : (this.offsetIn(n, knob).x + knob.width / 2) / len) : 0.5;
+      p.Min = '0';
+      p.Max = '100';
+      p.Default = num(Math.round(Math.max(0, Math.min(1, value)) * 100));
+      p.Layout = vertical ? 'Layout.Vertical' : 'Layout.Horizontal';
+      p.ShowValue = 'false';
+      if (bars[0]) p.RailFill = rgba(solid(bars[0]), op);
+      if (bars[1]) p.ValueFill = rgba(solid(bars[1]), op);
+      if (knob && solid(knob)) p.HandleFill = rgba(solid(knob), op);
+      return { name: this.makeName('sld', n, 'Slider'), control: CONTROL.slider, props: p, children: [] };
+    }
+    // rating: stars filled with the first star's color count as the value
+    const stars = n.children.filter((c) => c.visible);
+    const colorOf = (d: IRNode) => JSON.stringify(solid(d) ?? solid(descendants(d).find((x) => solid(x)) ?? d));
+    const first = colorOf(stars[0]);
+    let value = 0;
+    while (value < stars.length && colorOf(stars[value]) === first) value++;
+    p.Max = String(stars.length);
+    p.Default = String(value === stars.length && new Set(stars.map(colorOf)).size === 1 ? stars.length : value);
+    p.ShowValue = 'false';
+    const fc = solid(stars[0]) ?? solid(descendants(stars[0]).find((x) => solid(x)) ?? stars[0]);
+    if (fc) p.RatingFill = rgba(fc, op);
+    return { name: this.makeName('rtg', n, 'Rating'), control: CONTROL.rating, props: p, children: [] };
+  }
+
   // ----- galleries -----
 
   /** Per-row colors: point the control drawn for each varying layer (or, when the layer was
@@ -1092,10 +1664,47 @@ export class Converter {
 
     const bind: Bindings = new Map();
     for (const f of fields) if (f.kind !== 'color') bind.set(tFlat[f.idx].id + (f.kind === 'fill' ? '#fill' : ''), `ThisItem.${fxIdent(f.name)}`);
+
+    // Tabs and nav items: one row looks selected. Its look follows a variable each row's click sets.
+    const selIdx = selectedRow(items, parent.name);
+    for (const it of items) {
+      this.selection.delete(it.id);
+      this.extraActions.delete(it.id);
+    }
+    if (selIdx >= 0) {
+      this.count('selectable');
+      const other = selIdx === 0 ? 1 : 0;
+      const variable = this.makeName('locSel', parent, 'List');
+      let keyField = fields.find((f) => f.kind === 'text' && new Set(per.map((r) => r[f.idx]?.text?.characters)).size === items.length);
+      if (!keyField) {
+        keyField = { name: 'Key', kind: 'text', idx: -1 };
+        fields.push(keyField);
+      }
+      const keyOf = (row: number) => (keyField!.idx < 0 ? String(row + 1) : applyCase(per[row][keyField!.idx].text!.characters, per[row][keyField!.idx].text!.style.textCase));
+      const cond = `Coalesce(${variable}, ${fxString(keyOf(selIdx))}) = ThisItem.${fxIdent(keyField.name)}`;
+      tFlat.forEach((node, idx) => {
+        const a = per[selIdx][idx];
+        const b = per[other][idx];
+        if (!a || !b) return;
+        if (node.type === 'TEXT') {
+          const ca = rgba(a.text!.style.color, op), cb = rgba(b.text!.style.color, op);
+          if (ca !== cb) bind.set(node.id + '#color', `If(${cond}, ${ca}, ${cb})`);
+        } else if (classify(node, this.o) !== 'vector') {
+          const fa = this.solidFill(a, op) ?? 'RGBA(0, 0, 0, 0)', fb = this.solidFill(b, op) ?? 'RGBA(0, 0, 0, 0)';
+          if (fa !== fb) {
+            bind.set(node.id + '#fill', `If(${cond}, ${fa}, ${fb})`);
+            const i = fields.findIndex((f) => f.kind === 'fill' && f.idx === idx);
+            if (i >= 0) fields.splice(i, 1);
+          }
+        }
+      });
+      this.extraActions.set(template.id, [`UpdateContext({${variable}: ThisItem.${fxIdent(keyField.name)}})`]);
+    }
     if (bind.size === 0) bind.set('__gallery__', 'true'); // prevents nested gallery detection
 
-    const rows = per.map((f) => {
+    const rows = per.map((f, row) => {
       const cols = fields.map((fd) => {
+        if (fd.idx < 0) return `${fd.name}: ${fxString(String(row + 1))}`;
         const node = f[fd.idx];
         const imgRef = (node?.fills.find((x) => x.kind === 'image') as Extract<Paint, { kind: 'image' }> | undefined)?.ref;
         const v = !node

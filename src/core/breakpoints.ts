@@ -2,6 +2,7 @@
 // the right layout for the device width.
 
 import type { Assets, IRNode } from './ir';
+import { buildContext } from './context';
 import { Converter, screenNameFor, planScreenNames, type ConvertOptions, type Control, type MediaFile, type ScreenResult } from './convert';
 
 const DEVICE_WORDS = /\b(mobile|phone|iphone|android|tablet|ipad|desktop|web|laptop|pc|sm|md|lg|xl|xs|small|medium|large|portrait|landscape|breakpoint|bp)\b/gi;
@@ -109,15 +110,18 @@ export function convertBreakpointScreen(
   const data: NonNullable<ScreenResult['data']> = [];
   let screenProps: Record<string, string> = {};
   const labels = new Set<string>();
+  const context = o.context ?? buildContext(roots);
+  const components = new Map<string, NonNullable<ScreenResult['components']>[number]>();
 
   sorted.forEach((root, i) => {
-    const r = new Converter(assets, { ...o, output: 'screen', name: undefined, screenNames, responsive: o.responsive === 'off' ? 'smart' : o.responsive }, usedNames, mediaPool).convertFrame(root);
+    const r = new Converter(assets, { ...o, context, output: 'screen', name: undefined, screenNames, responsive: o.responsive === 'off' ? 'smart' : o.responsive }, usedNames, mediaPool).convertFrame(root);
     if (i === sorted.length - 1 || !Object.keys(screenProps).length) screenProps = r.screenProps;
     r.warnings.forEach((w) => warnings.add(w));
     issues.push(...r.issues);
     for (const [k, v] of Object.entries(r.stats)) stats[k] = (stats[k] ?? 0) + v;
     media = r.media;
     data.push(...(r.data ?? []));
+    for (const d of r.components ?? []) components.set(d.name, d);
 
     let label = deviceLabel(root.name, root.width);
     if (labels.has(label)) label += Math.round(root.width);
@@ -165,6 +169,7 @@ export function convertBreakpointScreen(
     stats,
     media,
     data,
+    components: [...components.values()],
   };
 }
 

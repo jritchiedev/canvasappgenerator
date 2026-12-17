@@ -1,0 +1,834 @@
+ComponentDefinitions:
+  cmpTab:
+    DefinitionType: CanvasComponent
+    Description: "From the Figma component \"Tab\"."
+    AccessAppScope: true
+    CustomProperties:
+      Variant:
+        PropertyKind: Input
+        Description: "Which variant shows: Selected | Default"
+        DataType: Text
+        Default: ="Selected"
+      Label:
+        PropertyKind: Input
+        DataType: Text
+        Default: ="Overview"
+    Properties:
+      Fill: =RGBA(0, 0, 0, 0)
+      Height: =40
+      Width: =120
+    Children:
+      - conTab:
+          Control: GroupContainer@1.5.0
+          Variant: ManualLayout
+          Properties:
+            BorderStyle: =BorderStyle.None
+            BorderThickness: =0
+            DropShadow: =DropShadow.None
+            Fill: =RGBA(239, 246, 255, 1)
+            Height: =Parent.Height
+            RadiusBottomLeft: =0
+            RadiusBottomRight: =0
+            RadiusTopLeft: =0
+            RadiusTopRight: =0
+            Visible: =cmpTab.Variant = "Selected"
+            Width: =Parent.Width
+            X: =0
+            Y: =0
+          Children:
+            - lblOverview:
+                Control: Label@2.5.1
+                Properties:
+                  Align: =Align.Left
+                  Color: =RGBA(37, 99, 235, 1)
+                  Font: =Font.'Segoe UI'
+                  FontWeight: =FontWeight.Normal
+                  Height: =20
+                  LineHeight: =1.43
+                  PaddingBottom: =0
+                  PaddingLeft: =0
+                  PaddingRight: =0
+                  PaddingTop: =0
+                  Size: =10.5
+                  Text: =cmpTab.Label
+                  VerticalAlign: =VerticalAlign.Middle
+                  Width: =Parent.Width - 32
+                  Wrap: =false
+                  X: =16
+                  Y: =10
+            - recIndicator:
+                Control: Rectangle@2.3.0
+                Properties:
+                  BorderStyle: =BorderStyle.None
+                  BorderThickness: =0
+                  Fill: =RGBA(37, 99, 235, 1)
+                  Height: =2
+                  Width: =Parent.Width
+                  X: =0
+                  Y: =Parent.Height - 2
+      - conTab2:
+          Control: GroupContainer@1.5.0
+          Variant: ManualLayout
+          Properties:
+            BorderStyle: =BorderStyle.None
+            BorderThickness: =0
+            DropShadow: =DropShadow.None
+            Fill: =RGBA(255, 255, 255, 1)
+            Height: =Parent.Height
+            RadiusBottomLeft: =0
+            RadiusBottomRight: =0
+            RadiusTopLeft: =0
+            RadiusTopRight: =0
+            Visible: =cmpTab.Variant = "Default"
+            Width: =Parent.Width
+            X: =0
+            Y: =0
+          Children:
+            - lblDetails:
+                Control: Label@2.5.1
+                Properties:
+                  Align: =Align.Left
+                  Color: =RGBA(55, 65, 81, 1)
+                  Font: =Font.'Segoe UI'
+                  FontWeight: =FontWeight.Normal
+                  Height: =20
+                  LineHeight: =1.43
+                  PaddingBottom: =0
+                  PaddingLeft: =0
+                  PaddingRight: =0
+                  PaddingTop: =0
+                  Size: =10.5
+                  Text: =cmpTab.Label
+                  VerticalAlign: =VerticalAlign.Middle
+                  Width: =Parent.Width - 32
+                  Wrap: =false
+                  X: =16
+                  Y: =10
+  cmpOrderCard:
+    DefinitionType: CanvasComponent
+    Description: "From the Figma component \"Order card\"."
+    AccessAppScope: true
+    CustomProperties:
+      Title:
+        PropertyKind: Input
+        DataType: Text
+        Default: ="Order 1001"
+      Status:
+        PropertyKind: Input
+        DataType: Text
+        Default: ="Shipped"
+      StatusColor:
+        PropertyKind: Input
+        DataType: Color
+        Default: =RGBA(5, 150, 105, 1)
+      StatusIconImage:
+        PropertyKind: Input
+        DataType: Image
+        Default: |-
+          ="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiMwNTk2NjkiLz48L3N2Zz4="
+    Properties:
+      Fill: =RGBA(0, 0, 0, 0)
+      Height: =120
+      Width: =280
+    Children:
+      - conOrderCard:
+          Control: GroupContainer@1.5.0
+          Variant: ManualLayout
+          Properties:
+            BorderColor: =RGBA(229, 231, 235, 1)
+            BorderStyle: =BorderStyle.Solid
+            BorderThickness: =1
+            DropShadow: =DropShadow.None
+            Fill: =RGBA(255, 255, 255, 1)
+            Height: =Parent.Height
+            RadiusBottomLeft: =8
+            RadiusBottomRight: =8
+            RadiusTopLeft: =8
+            RadiusTopRight: =8
+            Width: =Parent.Width
+            X: =0
+            Y: =0
+          Children:
+            - lblTitle:
+                Control: Label@2.5.1
+                Properties:
+                  Align: =Align.Left
+                  Color: =RGBA(17, 24, 39, 1)
+                  Font: =Font.'Segoe UI'
+                  FontWeight: =FontWeight.Normal
+                  Height: =24
+                  LineHeight: =1.43
+                  PaddingBottom: =0
+                  PaddingLeft: =0
+                  PaddingRight: =0
+                  PaddingTop: =0
+                  Size: =10.5
+                  Text: =cmpOrderCard.Title
+                  VerticalAlign: =VerticalAlign.Middle
+                  Width: =200
+                  Wrap: =false
+                  X: =16
+                  Y: =16
+            - lblStatus:
+                Control: Label@2.5.1
+                Properties:
+                  Align: =Align.Left
+                  Color: =cmpOrderCard.StatusColor
+                  Font: =Font.'Segoe UI'
+                  FontWeight: =FontWeight.Normal
+                  Height: =20
+                  LineHeight: =1.43
+                  PaddingBottom: =0
+                  PaddingLeft: =0
+                  PaddingRight: =0
+                  PaddingTop: =0
+                  Size: =10.5
+                  Text: =cmpOrderCard.Status
+                  VerticalAlign: =VerticalAlign.Middle
+                  Width: =200
+                  Wrap: =false
+                  X: =16
+                  Y: =48
+            - icoStatus:
+                Control: Image@2.2.3
+                Properties:
+                  BorderThickness: =0
+                  Fill: =RGBA(0, 0, 0, 0)
+                  Height: =24
+                  Image: =cmpOrderCard.StatusIconImage
+                  ImagePosition: =ImagePosition.Fit
+                  PaddingBottom: =0
+                  PaddingLeft: =0
+                  PaddingRight: =0
+                  PaddingTop: =0
+                  Width: =24
+                  X: =Parent.Width - 40
+                  Y: =16
+  cmpAccordion:
+    DefinitionType: CanvasComponent
+    Description: "From the Figma component \"Accordion\"."
+    AccessAppScope: true
+    CustomProperties:
+      Variant:
+        PropertyKind: Input
+        Description: "Which variant shows: Collapsed | Expanded"
+        DataType: Text
+        Default: ="Collapsed"
+    Properties:
+      Fill: =RGBA(0, 0, 0, 0)
+      Height: =48
+      Width: =400
+    Children:
+      - conFaq:
+          Control: GroupContainer@1.5.0
+          Variant: ManualLayout
+          Properties:
+            BorderStyle: =BorderStyle.None
+            BorderThickness: =0
+            DropShadow: =DropShadow.None
+            Fill: =RGBA(249, 250, 251, 1)
+            Height: =Parent.Height
+            RadiusBottomLeft: =0
+            RadiusBottomRight: =0
+            RadiusTopLeft: =0
+            RadiusTopRight: =0
+            Visible: =cmpAccordion.Variant = "Collapsed"
+            Width: =Parent.Width
+            X: =0
+            Y: =0
+          Children:
+            - lblQuestion:
+                Control: Label@2.5.1
+                Properties:
+                  Align: =Align.Left
+                  Color: =RGBA(17, 24, 39, 1)
+                  Font: =Font.'Segoe UI'
+                  FontWeight: =FontWeight.Normal
+                  Height: =20
+                  LineHeight: =1.43
+                  PaddingBottom: =0
+                  PaddingLeft: =0
+                  PaddingRight: =0
+                  PaddingTop: =0
+                  Size: =10.5
+                  Text: ="How do refunds work?"
+                  VerticalAlign: =VerticalAlign.Middle
+                  Width: =300
+                  Wrap: =false
+                  X: =16
+                  Y: =14
+      - conExpanded:
+          Control: GroupContainer@1.5.0
+          Variant: ManualLayout
+          Properties:
+            BorderStyle: =BorderStyle.None
+            BorderThickness: =0
+            DropShadow: =DropShadow.None
+            Fill: =RGBA(249, 250, 251, 1)
+            Height: =Parent.Height
+            RadiusBottomLeft: =0
+            RadiusBottomRight: =0
+            RadiusTopLeft: =0
+            RadiusTopRight: =0
+            Visible: =cmpAccordion.Variant = "Expanded"
+            Width: =Parent.Width
+            X: =0
+            Y: =0
+          Children:
+            - lblQuestion2:
+                Control: Label@2.5.1
+                Properties:
+                  Align: =Align.Left
+                  Color: =RGBA(17, 24, 39, 1)
+                  Font: =Font.'Segoe UI'
+                  FontWeight: =FontWeight.Normal
+                  Height: =20
+                  LineHeight: =1.43
+                  PaddingBottom: =0
+                  PaddingLeft: =0
+                  PaddingRight: =0
+                  PaddingTop: =0
+                  Size: =10.5
+                  Text: ="How do refunds work?"
+                  VerticalAlign: =VerticalAlign.Middle
+                  Width: =300
+                  Wrap: =false
+                  X: =16
+                  Y: =14
+            - lblAnswer:
+                Control: Label@2.5.1
+                Properties:
+                  Align: =Align.Left
+                  Color: =RGBA(75, 85, 99, 1)
+                  Font: =Font.'Segoe UI'
+                  FontWeight: =FontWeight.Normal
+                  Height: =80
+                  LineHeight: =1.43
+                  PaddingBottom: =0
+                  PaddingLeft: =0
+                  PaddingRight: =0
+                  PaddingTop: =0
+                  Size: =10.5
+                  Text: ="Refunds go back to the card used, within 5 days."
+                  VerticalAlign: =VerticalAlign.Middle
+                  Width: =Parent.Width - 40
+                  X: =16
+                  Y: =56
+Screens:
+  OrdersScreen:
+    Properties:
+      Fill: =RGBA(243, 244, 246, 1)
+      OnVisible: |-
+        =UpdateContext({locOverlay: ""})
+    Children:
+      - conTabs:
+          Control: GroupContainer@1.5.0
+          Variant: AutoLayout
+          Properties:
+            BorderStyle: =BorderStyle.None
+            BorderThickness: =0
+            DropShadow: =DropShadow.None
+            Fill: =RGBA(0, 0, 0, 0)
+            Height: =40
+            LayoutAlignItems: =LayoutAlignItems.Start
+            LayoutDirection: =LayoutDirection.Horizontal
+            LayoutGap: =0
+            LayoutJustifyContent: =LayoutJustifyContent.Start
+            PaddingBottom: =0
+            PaddingLeft: =0
+            PaddingRight: =0
+            PaddingTop: =0
+            RadiusBottomLeft: =0
+            RadiusBottomRight: =0
+            RadiusTopLeft: =0
+            RadiusTopRight: =0
+            Width: =360
+            X: =40
+            Y: =200
+          Children:
+            - grpTab:
+                Control: GroupContainer@1.5.0
+                Variant: ManualLayout
+                Properties:
+                  AlignInContainer: =AlignInContainer.SetByContainer
+                  BorderStyle: =BorderStyle.None
+                  BorderThickness: =0
+                  DropShadow: =DropShadow.None
+                  Fill: =RGBA(0, 0, 0, 0)
+                  FillPortions: =1
+                  Height: =40
+                  LayoutMinHeight: =0
+                  LayoutMinWidth: =0
+                  RadiusBottomLeft: =0
+                  RadiusBottomRight: =0
+                  RadiusTopLeft: =0
+                  RadiusTopRight: =0
+                  Width: =120
+                Children:
+                  - Tab_1:
+                      Control: CanvasComponent
+                      ComponentName: cmpTab
+                      Properties:
+                        Height: =Parent.Height
+                        Label: ="Overview"
+                        Variant: =If(Coalesce(locSelTabs, "Overview") = "Overview", "Selected", "Default")
+                        Width: =Parent.Width
+                        X: =0
+                        Y: =0
+                  - btnTab:
+                      Control: Classic/Button@2.2.0
+                      Properties:
+                        BorderStyle: =BorderStyle.None
+                        BorderThickness: =0
+                        Fill: =RGBA(0, 0, 0, 0)
+                        FocusedBorderThickness: =0
+                        Height: =Parent.Height
+                        HoverFill: =RGBA(0, 0, 0, 0.04)
+                        OnSelect: |-
+                          =UpdateContext({locSelTabs: "Overview"})
+                        PressedFill: =RGBA(0, 0, 0, 0.08)
+                        Text: =""
+                        Width: =Parent.Width
+                        X: =0
+                        Y: =0
+            - grpTab2:
+                Control: GroupContainer@1.5.0
+                Variant: ManualLayout
+                Properties:
+                  AlignInContainer: =AlignInContainer.SetByContainer
+                  BorderStyle: =BorderStyle.None
+                  BorderThickness: =0
+                  DropShadow: =DropShadow.None
+                  Fill: =RGBA(0, 0, 0, 0)
+                  FillPortions: =1
+                  Height: =40
+                  LayoutMinHeight: =0
+                  LayoutMinWidth: =0
+                  RadiusBottomLeft: =0
+                  RadiusBottomRight: =0
+                  RadiusTopLeft: =0
+                  RadiusTopRight: =0
+                  Width: =120
+                Children:
+                  - Tab_2:
+                      Control: CanvasComponent
+                      ComponentName: cmpTab
+                      Properties:
+                        Height: =Parent.Height
+                        Label: ="Details"
+                        Variant: =If(Coalesce(locSelTabs, "Overview") = "Details", "Selected", "Default")
+                        Width: =Parent.Width
+                        X: =0
+                        Y: =0
+                  - btnTab2:
+                      Control: Classic/Button@2.2.0
+                      Properties:
+                        BorderStyle: =BorderStyle.None
+                        BorderThickness: =0
+                        Fill: =RGBA(0, 0, 0, 0)
+                        FocusedBorderThickness: =0
+                        Height: =Parent.Height
+                        HoverFill: =RGBA(0, 0, 0, 0.04)
+                        OnSelect: |-
+                          =UpdateContext({locSelTabs: "Details"})
+                        PressedFill: =RGBA(0, 0, 0, 0.08)
+                        Text: =""
+                        Width: =Parent.Width
+                        X: =0
+                        Y: =0
+            - grpTab3:
+                Control: GroupContainer@1.5.0
+                Variant: ManualLayout
+                Properties:
+                  AlignInContainer: =AlignInContainer.SetByContainer
+                  BorderStyle: =BorderStyle.None
+                  BorderThickness: =0
+                  DropShadow: =DropShadow.None
+                  Fill: =RGBA(0, 0, 0, 0)
+                  FillPortions: =1
+                  Height: =40
+                  LayoutMinHeight: =0
+                  LayoutMinWidth: =0
+                  RadiusBottomLeft: =0
+                  RadiusBottomRight: =0
+                  RadiusTopLeft: =0
+                  RadiusTopRight: =0
+                  Width: =120
+                Children:
+                  - Tab_3:
+                      Control: CanvasComponent
+                      ComponentName: cmpTab
+                      Properties:
+                        Height: =Parent.Height
+                        Label: ="History"
+                        Variant: =If(Coalesce(locSelTabs, "Overview") = "History", "Selected", "Default")
+                        Width: =Parent.Width
+                        X: =0
+                        Y: =0
+                  - btnTab3:
+                      Control: Classic/Button@2.2.0
+                      Properties:
+                        BorderStyle: =BorderStyle.None
+                        BorderThickness: =0
+                        Fill: =RGBA(0, 0, 0, 0)
+                        FocusedBorderThickness: =0
+                        Height: =Parent.Height
+                        HoverFill: =RGBA(0, 0, 0, 0.04)
+                        OnSelect: |-
+                          =UpdateContext({locSelTabs: "History"})
+                        PressedFill: =RGBA(0, 0, 0, 0.08)
+                        Text: =""
+                        Width: =Parent.Width
+                        X: =0
+                        Y: =0
+      - OrderCard_1:
+          Control: CanvasComponent
+          ComponentName: cmpOrderCard
+          Properties:
+            Height: =120
+            Status: ="Shipped"
+            StatusColor: =RGBA(5, 150, 105, 1)
+            StatusIconImage: |-
+              ="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiMwNTk2NjkiLz48L3N2Zz4="
+            Title: ="Order 1001"
+            Width: =280
+            X: =40
+            Y: =300
+      - OrderCard_2:
+          Control: CanvasComponent
+          ComponentName: cmpOrderCard
+          Properties:
+            Height: =120
+            Status: ="Late"
+            StatusColor: =RGBA(220, 38, 38, 1)
+            StatusIconImage: |-
+              ="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiNEQzI2MjYiLz48L3N2Zz4="
+            Title: ="Order 1002"
+            Width: =280
+            X: =340
+            Y: =300
+      - OrderCard_3:
+          Control: CanvasComponent
+          ComponentName: cmpOrderCard
+          Properties:
+            Height: =120
+            Status: ="Shipped"
+            StatusColor: =RGBA(5, 150, 105, 1)
+            StatusIconImage: |-
+              ="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiMwNTk2NjkiLz48L3N2Zz4="
+            Title: ="Order 1003"
+            Width: =280
+            X: =640
+            Y: =300
+      - btnDelete:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Align: =Align.Center
+            BorderStyle: =BorderStyle.None
+            BorderThickness: =0
+            Color: =RGBA(255, 255, 255, 1)
+            DisabledColor: =RGBA(156, 163, 175, 1)
+            DisabledFill: =RGBA(229, 231, 235, 1)
+            Fill: =RGBA(37, 99, 235, 1)
+            FocusedBorderThickness: =0
+            Font: =Font.'Segoe UI'
+            FontWeight: =FontWeight.Semibold
+            Height: =40
+            HoverBorderColor: =Self.BorderColor
+            HoverColor: =RGBA(255, 255, 255, 1)
+            HoverFill: =RGBA(29, 78, 216, 1)
+            OnSelect: |-
+              =UpdateContext({locOverlay: "ovlConfirmDialog"})
+            PaddingBottom: =0
+            PaddingLeft: =0
+            PaddingRight: =0
+            PaddingTop: =0
+            PressedBorderColor: =Self.BorderColor
+            PressedColor: =RGBA(224, 231, 255, 1)
+            PressedFill: =RGBA(30, 64, 175, 1)
+            RadiusBottomLeft: =6
+            RadiusBottomRight: =6
+            RadiusTopLeft: =6
+            RadiusTopRight: =6
+            Size: =10.5
+            Text: ="Delete"
+            VerticalAlign: =VerticalAlign.Middle
+            Width: =160
+            X: =40
+            Y: =460
+      - btnArchive:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Align: =Align.Center
+            BorderStyle: =BorderStyle.None
+            BorderThickness: =0
+            Color: =RGBA(255, 255, 255, 1)
+            DisabledColor: =RGBA(156, 163, 175, 1)
+            DisabledFill: =RGBA(229, 231, 235, 1)
+            DisplayMode: =DisplayMode.Disabled
+            Fill: =RGBA(37, 99, 235, 1)
+            FocusedBorderThickness: =0
+            Font: =Font.'Segoe UI'
+            FontWeight: =FontWeight.Semibold
+            Height: =40
+            HoverBorderColor: =Self.BorderColor
+            HoverColor: =RGBA(255, 255, 255, 1)
+            HoverFill: =RGBA(29, 78, 216, 1)
+            PaddingBottom: =0
+            PaddingLeft: =0
+            PaddingRight: =0
+            PaddingTop: =0
+            PressedBorderColor: =Self.BorderColor
+            PressedColor: =RGBA(224, 231, 255, 1)
+            PressedFill: =RGBA(30, 64, 175, 1)
+            RadiusBottomLeft: =6
+            RadiusBottomRight: =6
+            RadiusTopLeft: =6
+            RadiusTopRight: =6
+            Size: =10.5
+            Text: ="Archive"
+            VerticalAlign: =VerticalAlign.Middle
+            Width: =160
+            X: =220
+            Y: =460
+      - grpFaq:
+          Control: GroupContainer@1.5.0
+          Variant: ManualLayout
+          Properties:
+            BorderStyle: =BorderStyle.None
+            BorderThickness: =0
+            DropShadow: =DropShadow.None
+            Fill: =RGBA(0, 0, 0, 0)
+            Height: =Switch(Coalesce(locFaqVariant, "Collapsed"), "Collapsed", 48, "Expanded", 160, 48)
+            RadiusBottomLeft: =0
+            RadiusBottomRight: =0
+            RadiusTopLeft: =0
+            RadiusTopRight: =0
+            Width: =400
+            X: =40
+            Y: =540
+          Children:
+            - Accordion_1:
+                Control: CanvasComponent
+                ComponentName: cmpAccordion
+                Properties:
+                  Height: =Parent.Height
+                  Variant: =Coalesce(locFaqVariant, "Collapsed")
+                  Width: =Parent.Width
+                  X: =0
+                  Y: =0
+            - btnFaq:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  BorderStyle: =BorderStyle.None
+                  BorderThickness: =0
+                  Fill: =RGBA(0, 0, 0, 0)
+                  FocusedBorderThickness: =0
+                  Height: =Parent.Height
+                  HoverFill: =RGBA(0, 0, 0, 0.04)
+                  OnSelect: |-
+                    =UpdateContext({locFaqVariant: Switch(Coalesce(locFaqVariant, "Collapsed"), "Collapsed", "Expanded", "Expanded", "Collapsed", Coalesce(locFaqVariant, "Collapsed"))})
+                  PressedFill: =RGBA(0, 0, 0, 0.08)
+                  Text: =""
+                  Width: =Parent.Width
+                  X: =0
+                  Y: =0
+      - ovlConfirmDialog:
+          Control: GroupContainer@1.5.0
+          Variant: ManualLayout
+          Properties:
+            BorderStyle: =BorderStyle.None
+            BorderThickness: =0
+            DropShadow: =DropShadow.None
+            Fill: =RGBA(0, 0, 0, 0)
+            Height: =Parent.Height
+            RadiusBottomLeft: =0
+            RadiusBottomRight: =0
+            RadiusTopLeft: =0
+            RadiusTopRight: =0
+            Visible: =locOverlay = "ovlConfirmDialog"
+            Width: =Parent.Width
+            X: =0
+            Y: =0
+          Children:
+            - btnConfirmDialogBackdrop:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  BorderStyle: =BorderStyle.None
+                  BorderThickness: =0
+                  Fill: =RGBA(0, 0, 0, 0.4)
+                  FocusedBorderThickness: =0
+                  Height: =Parent.Height
+                  HoverFill: =Self.Fill
+                  OnSelect: |-
+                    =UpdateContext({locOverlay: ""})
+                  PressedFill: =Self.Fill
+                  RadiusBottomLeft: =0
+                  RadiusBottomRight: =0
+                  RadiusTopLeft: =0
+                  RadiusTopRight: =0
+                  Text: =""
+                  Width: =Parent.Width
+                  X: =0
+                  Y: =0
+            - conConfirmDialog:
+                Control: GroupContainer@1.5.0
+                Variant: ManualLayout
+                Properties:
+                  BorderStyle: =BorderStyle.None
+                  BorderThickness: =0
+                  DropShadow: =DropShadow.None
+                  Fill: =RGBA(255, 255, 255, 1)
+                  Height: =200
+                  RadiusBottomLeft: =12
+                  RadiusBottomRight: =12
+                  RadiusTopLeft: =12
+                  RadiusTopRight: =12
+                  Width: =400
+                  X: =(Parent.Width - 400) / 2
+                  Y: =(Parent.Height - 200) / 2
+                Children:
+                  - lblTitle2:
+                      Control: Label@2.5.1
+                      Properties:
+                        Align: =Align.Left
+                        Color: =RGBA(17, 24, 39, 1)
+                        Font: =Font.'Segoe UI'
+                        FontWeight: =FontWeight.Normal
+                        Height: =28
+                        LineHeight: =1.43
+                        PaddingBottom: =0
+                        PaddingLeft: =0
+                        PaddingRight: =0
+                        PaddingTop: =0
+                        Size: =10.5
+                        Text: ="Delete this order?"
+                        VerticalAlign: =VerticalAlign.Middle
+                        Width: =Parent.Width - 48
+                        Wrap: =false
+                        X: =24
+                        Y: =24
+                  - btnCancel:
+                      Control: Classic/Button@2.2.0
+                      Properties:
+                        Align: =Align.Center
+                        BorderColor: =RGBA(209, 213, 219, 1)
+                        BorderStyle: =BorderStyle.Solid
+                        BorderThickness: =1
+                        Color: =RGBA(17, 24, 39, 1)
+                        Fill: =RGBA(255, 255, 255, 1)
+                        FocusedBorderThickness: =1
+                        Font: =Font.'Segoe UI'
+                        FontWeight: =FontWeight.Normal
+                        Height: =40
+                        HoverBorderColor: =Self.BorderColor
+                        HoverColor: =Self.Color
+                        HoverFill: =ColorFade(Self.Fill, -10%)
+                        OnSelect: |-
+                          =UpdateContext({locOverlay: ""})
+                        PaddingBottom: =0
+                        PaddingLeft: =0
+                        PaddingRight: =0
+                        PaddingTop: =0
+                        PressedBorderColor: =Self.BorderColor
+                        PressedColor: =Self.Color
+                        PressedFill: =ColorFade(Self.Fill, -20%)
+                        RadiusBottomLeft: =6
+                        RadiusBottomRight: =6
+                        RadiusTopLeft: =6
+                        RadiusTopRight: =6
+                        Size: =10.5
+                        Text: ="Cancel"
+                        VerticalAlign: =VerticalAlign.Middle
+                        Width: =96
+                        X: =176
+                        Y: =Parent.Height - 64
+  ArchiveScreen:
+    Properties:
+      Fill: =RGBA(255, 255, 255, 1)
+    Children:
+      - OrderCard_4:
+          Control: CanvasComponent
+          ComponentName: cmpOrderCard
+          Properties:
+            Height: =120
+            Status: ="Delivered"
+            StatusColor: =RGBA(5, 150, 105, 1)
+            StatusIconImage: |-
+              ="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiMwNTk2NjkiLz48L3N2Zz4="
+            Title: ="Order 0999"
+            Width: =280
+            X: =40
+            Y: =40
+      - radRadioGroup:
+          Control: Classic/Radio@2.3.0
+          Properties:
+            Color: =RGBA(17, 24, 39, 1)
+            Default: ="Express delivery"
+            Font: =Font.'Segoe UI'
+            FontWeight: =FontWeight.Normal
+            Height: =72
+            Items: |-
+              =["Standard delivery", "Express delivery"]
+            Layout: =Layout.Vertical
+            PaddingBottom: =0
+            PaddingLeft: =0
+            PaddingRight: =0
+            PaddingTop: =0
+            RadioSelectionFill: =RGBA(37, 99, 235, 1)
+            RadioSize: =20
+            Size: =10.5
+            Width: =300
+            X: =40
+            Y: =200
+      - sldPriceSlider:
+          Control: Classic/Slider@2.1.0
+          Properties:
+            Default: =25
+            HandleFill: =RGBA(255, 255, 255, 1)
+            Height: =20
+            Layout: =Layout.Horizontal
+            Max: =100
+            Min: =0
+            RailFill: =RGBA(229, 231, 235, 1)
+            ShowValue: =false
+            ValueFill: =RGBA(37, 99, 235, 1)
+            Width: =300
+            X: =40
+            Y: =300
+      - rtgRating:
+          Control: Rating@2.1.0
+          Properties:
+            Default: =3
+            Height: =24
+            Max: =5
+            RatingFill: =RGBA(245, 158, 11, 1)
+            ShowValue: =false
+            Width: =136
+            X: =40
+            Y: =360
+      - cmbAssigneeComboBox:
+          Control: Classic/ComboBox@2.4.0
+          Properties:
+            BorderColor: =RGBA(209, 213, 219, 1)
+            BorderStyle: =BorderStyle.Solid
+            BorderThickness: =1
+            Color: =RGBA(156, 163, 175, 1)
+            DisplayFields: |-
+              =["Value"]
+            Fill: =RGBA(255, 255, 255, 1)
+            Font: =Font.'Segoe UI'
+            FontWeight: =FontWeight.Normal
+            Height: =40
+            InputTextPlaceholder: ="Find people"
+            Items: |-
+              =["Find people"]
+            SearchFields: |-
+              =["Value"]
+            SearchItems: |-
+              =Search(["Find people"], Self.SearchText, Value)
+            SelectMultiple: =false
+            Size: =10.5
+            Width: =300
+            X: =40
+            Y: =420

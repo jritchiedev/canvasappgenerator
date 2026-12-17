@@ -18,6 +18,8 @@ export function planAssets(root: IRNode, o: ClassifyOptions): AssetPlan {
       return;
     }
     for (const p of n.fills) if (p.kind === 'image') refs.add(p.ref);
+    // Native input controls draw themselves; nothing inside them is exported.
+    if (role === 'combobox' || role === 'radio' || role === 'slider' || role === 'rating') return;
     n.children.forEach((c) => walk(c, false));
   };
   walk(root, true);
