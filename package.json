@@ -5,7 +5,7 @@
   "main": "dist/core.mjs",
   "scripts": {
     "build": "tsc -p . && node build.mjs",
-    "test": "node build.mjs && node test/run.mjs && node test/designcheck.mjs && node test/phase2.mjs && node test/data-theme-a11y.mjs && node test/app-settings.mjs && node test/sharepoint-data.mjs && node test/logic.mjs && node test/solution.mjs && node test/plugin-smoke.mjs && node test/phase6.mjs && node test/phase6-media.mjs && node test/phase6-charts.mjs && node test/controls.mjs",
+    "test": "node build.mjs && node test/run.mjs && node test/designcheck.mjs && node test/phase2.mjs && node test/data-theme-a11y.mjs && node test/app-settings.mjs && node test/sharepoint-data.mjs && node test/logic.mjs && node test/forms.mjs && node test/solution.mjs && node test/plugin-smoke.mjs && node test/phase6.mjs && node test/phase6-media.mjs && node test/phase6-charts.mjs && node test/controls.mjs",
     "preview": "node test/preview.mjs",
     "fidelity": "node build.mjs && node test/fidelity.mjs --check",
     "site": "node build.mjs && node build-web.mjs",
