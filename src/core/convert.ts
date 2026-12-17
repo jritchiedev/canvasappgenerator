@@ -161,7 +161,7 @@ export const CONTROL = {
   combobox: 'Classic/ComboBox@2.4.0',
   radio: 'Classic/Radio@2.3.0',
   slider: 'Classic/Slider@2.1.0',
-  rating: 'Classic/Rating@2.1.0',
+  rating: 'Rating@2.1.0',
 };
 
 export const CANVAS_COMPONENT = 'CanvasComponent';
@@ -581,11 +581,10 @@ export class Converter {
     const p: Record<string, string> = {};
     this.place(p, n, place);
     const label = variantLabel(n.component!.variant);
-    if (e.variants.size > 1 && label !== e.defaultLabel) p.Variant = fxString(label);
-    for (const f of e.fields) {
-      const v = f.values.get(n.id);
-      if (v != null && v !== f.default) p[f.name] = v;
-    }
+    // Every input is written on every instance: Studio does not apply a component's
+    // input defaults to instances that it loads from YAML (they come up blank).
+    if (e.variants.size > 1) p.Variant = fxString(label);
+    for (const f of e.fields) p[f.name] = f.values.get(n.id) ?? f.default;
     const name = this.uniqueName(e.def.name.replace(/^cmp/, '') + '_1', (b, i) => `${b.replace(/_1$/, '')}_${i}`);
     if (e.transitions.size && e.transitions.has(label) && (n.reactions ?? []).some((r) => r.kind === 'changeTo')) {
       // Interactive component: a click switches the variant (accordion, checkbox, expand/collapse).
@@ -1423,7 +1422,12 @@ export class Converter {
     if (texts[0]) this.textProps(p, texts[0].text!.style, op, texts[0]);
     if (role === 'combobox') {
       const hint = texts[0]?.text?.characters ?? '';
-      p.Items = `[${fxString(hint || 'Option 1')}]`;
+      const items = `[${fxString(hint || 'Option 1')}]`;
+      p.Items = items;
+      // Studio fills these from its ComboBoxSample data unless they are set: point them at Items.
+      p.DisplayFields = '["Value"]';
+      p.SearchFields = '["Value"]';
+      p.SearchItems = `Search(${items}, Self.SearchText, Value)`;
       if (hint) p.InputTextPlaceholder = fxString(hint);
       p.SelectMultiple = /multi/i.test(`${n.name} ${n.componentName ?? ''}`) ? 'true' : 'false';
       const fill = this.solidFill(n, op);

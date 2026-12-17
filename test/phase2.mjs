@@ -79,6 +79,12 @@ test('a component used on two screens becomes one definition with input properti
   assert.equal(instances.length, 4);
   assert.match(yaml, /Title: ="Order 1002"/);
   assert.match(yaml, /Status: ="Late"/);
+  // Studio leaves instances blank when an input is missing, so every instance sets every input.
+  for (const name of ['OrderCard_1', 'OrderCard_3']) {
+    const block = yaml.slice(yaml.indexOf(`- ${name}:`)).split(/\n      - /)[0];
+    for (const prop of ['Title', 'Status', 'StatusColor', 'StatusIconImage']) assert.match(block, new RegExp(`\\b${prop}: `), `${name} ${prop}`);
+  }
+  assert.match(yaml, /Title: ="Order 1001"/);
   assert.equal(results[1].components.map((d) => d.name).join(), 'cmpOrderCard');
 });
 
@@ -89,6 +95,7 @@ test('tabs: one selected variant becomes a variable that each tab click sets', (
   assert.match(yaml, /UpdateContext\(\{locSelTabs: "History"\}\)/);
   assert.match(yaml, /Visible: =cmpTab\.Variant = "Selected"/);
   assert.match(yaml, /Label: ="History"/);
+  assert.match(yaml, /Label: ="Overview"/);
 });
 
 test('button states: hover, pressed and disabled colors from the State variants', () => {
@@ -132,10 +139,12 @@ test('radio group, slider, rating and combo box become native controls', () => {
   assert.match(yaml, /Control: Classic\/Slider@/);
   assert.match(yaml, /Default: =25\n/);
   assert.match(yaml, /ValueFill: =RGBA\(37, 99, 235, 1\)/);
-  assert.match(yaml, /Control: Classic\/Rating@/);
+  assert.match(yaml, /Control: Rating@/);
   assert.match(yaml, /Max: =5\n/);
   assert.match(yaml, /Default: =3\n/);
   assert.match(yaml, /Control: Classic\/ComboBox@2\.4\.0/);
+  assert.match(yaml, /SearchItems: \|-\n\s+=Search\(\["Find people"\], Self\.SearchText, Value\)/);
+  assert.match(yaml, /DisplayFields: \|-\n\s+=\["Value"\]/);
   assert.match(yaml, /InputTextPlaceholder: ="Find people"/);
 });
 

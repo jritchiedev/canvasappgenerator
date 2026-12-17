@@ -744,7 +744,7 @@
     combobox: "Classic/ComboBox@2.4.0",
     radio: "Classic/Radio@2.3.0",
     slider: "Classic/Slider@2.1.0",
-    rating: "Classic/Rating@2.1.0"
+    rating: "Rating@2.1.0"
   };
   var CANVAS_COMPONENT = "CanvasComponent";
   var allNodes = (n) => n.children.flatMap((c) => [c, ...allNodes(c)]);
@@ -1116,25 +1116,22 @@
       return uses >= 2 || this.selection.has(n.id) || ((_d = n.reactions) != null ? _d : []).some((r) => r.kind === "changeTo");
     }
     componentInstance(n, place) {
-      var _a, _b;
+      var _a, _b, _c;
       const e = this.definitionFor(n);
       this.usedDefs.add(n.component.key);
       this.count("component");
       const p = {};
       this.place(p, n, place);
       const label2 = variantLabel(n.component.variant);
-      if (e.variants.size > 1 && label2 !== e.defaultLabel) p.Variant = fxString2(label2);
-      for (const f of e.fields) {
-        const v = f.values.get(n.id);
-        if (v != null && v !== f.default) p[f.name] = v;
-      }
+      if (e.variants.size > 1) p.Variant = fxString2(label2);
+      for (const f of e.fields) p[f.name] = (_a = f.values.get(n.id)) != null ? _a : f.default;
       const name = this.uniqueName(e.def.name.replace(/^cmp/, "") + "_1", (b, i) => `${b.replace(/_1$/, "")}_${i}`);
-      if (e.transitions.size && e.transitions.has(label2) && ((_a = n.reactions) != null ? _a : []).some((r) => r.kind === "changeTo")) {
+      if (e.transitions.size && e.transitions.has(label2) && ((_b = n.reactions) != null ? _b : []).some((r) => r.kind === "changeTo")) {
         const v = this.makeName("loc", n, "Variant") + "Variant";
         const cur = `Coalesce(${v}, ${fxString2(label2)})`;
         p.Variant = cur;
         const sw = [...e.transitions].map(([a, b]) => `${fxString2(a)}, ${fxString2(b)}`).join(", ");
-        this.extraActions.set(n.id, [...(_b = this.extraActions.get(n.id)) != null ? _b : [], `UpdateContext({${v}: Switch(${cur}, ${sw}, ${cur})})`]);
+        this.extraActions.set(n.id, [...(_c = this.extraActions.get(n.id)) != null ? _c : [], `UpdateContext({${v}: Switch(${cur}, ${sw}, ${cur})})`]);
         this.changeHandled.add(n.id);
         const sizes = [...e.variants].filter(([l]) => l === label2 || [...e.transitions.values()].includes(l));
         if (new Set(sizes.map(([, s]) => s.height)).size > 1 && place.kind !== "root")
@@ -1921,7 +1918,11 @@
       if (texts[0]) this.textProps(p, texts[0].text.style, op, texts[0]);
       if (role === "combobox") {
         const hint = (_c = (_b = (_a = texts[0]) == null ? void 0 : _a.text) == null ? void 0 : _b.characters) != null ? _c : "";
-        p.Items = `[${fxString2(hint || "Option 1")}]`;
+        const items = `[${fxString2(hint || "Option 1")}]`;
+        p.Items = items;
+        p.DisplayFields = '["Value"]';
+        p.SearchFields = '["Value"]';
+        p.SearchItems = `Search(${items}, Self.SearchText, Value)`;
         if (hint) p.InputTextPlaceholder = fxString2(hint);
         p.SelectMultiple = /multi/i.test(`${n.name} ${(_d = n.componentName) != null ? _d : ""}`) ? "true" : "false";
         const fill = this.solidFill(n, op);

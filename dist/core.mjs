@@ -720,7 +720,7 @@ var CONTROL = {
   combobox: "Classic/ComboBox@2.4.0",
   radio: "Classic/Radio@2.3.0",
   slider: "Classic/Slider@2.1.0",
-  rating: "Classic/Rating@2.1.0"
+  rating: "Rating@2.1.0"
 };
 var CANVAS_COMPONENT = "CanvasComponent";
 var allNodes = (n) => n.children.flatMap((c) => [c, ...allNodes(c)]);
@@ -1082,11 +1082,8 @@ var Converter = class {
     const p = {};
     this.place(p, n, place);
     const label2 = variantLabel(n.component.variant);
-    if (e.variants.size > 1 && label2 !== e.defaultLabel) p.Variant = fxString2(label2);
-    for (const f of e.fields) {
-      const v = f.values.get(n.id);
-      if (v != null && v !== f.default) p[f.name] = v;
-    }
+    if (e.variants.size > 1) p.Variant = fxString2(label2);
+    for (const f of e.fields) p[f.name] = f.values.get(n.id) ?? f.default;
     const name = this.uniqueName(e.def.name.replace(/^cmp/, "") + "_1", (b, i) => `${b.replace(/_1$/, "")}_${i}`);
     if (e.transitions.size && e.transitions.has(label2) && (n.reactions ?? []).some((r) => r.kind === "changeTo")) {
       const v = this.makeName("loc", n, "Variant") + "Variant";
@@ -1853,7 +1850,11 @@ var Converter = class {
     if (texts[0]) this.textProps(p, texts[0].text.style, op, texts[0]);
     if (role === "combobox") {
       const hint = texts[0]?.text?.characters ?? "";
-      p.Items = `[${fxString2(hint || "Option 1")}]`;
+      const items = `[${fxString2(hint || "Option 1")}]`;
+      p.Items = items;
+      p.DisplayFields = '["Value"]';
+      p.SearchFields = '["Value"]';
+      p.SearchItems = `Search(${items}, Self.SearchText, Value)`;
       if (hint) p.InputTextPlaceholder = fxString2(hint);
       p.SelectMultiple = /multi/i.test(`${n.name} ${n.componentName ?? ""}`) ? "true" : "false";
       const fill = this.solidFill(n, op);
