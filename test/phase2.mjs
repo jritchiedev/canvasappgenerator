@@ -172,6 +172,10 @@ test('modern controls option: Fluent controls, classic click layers stay', () =>
   // Property names and enums as Studio lists them for the modern controls.
   assert.match(m.yaml, /ItemDisplayText: =ThisItem\.Value\n/);
   assert.doesNotMatch(m.yaml, /Layout: =Layout\./);
+  // Fluent radio items need about 40 px each; classic point sizes become pixels.
+  const radio = m.yaml.slice(m.yaml.indexOf('Control: ModernRadio')).split(/\n\s+- /)[0];
+  assert.match(radio, /Height: =80\n/);
+  assert.match(radio, /\n\s+Size: =14\n/);
   // Component definitions are modernized too.
   assert.ok(m.results.some((r) => (r.components ?? []).length));
 
@@ -186,6 +190,9 @@ test('modern controls option: Fluent controls, classic click layers stay', () =>
   // Classic click layers keep their focus ring; the modern inputs drop classic-only props.
   assert.doesNotMatch(y1, /HintText|TrueFill|ShowLabel|TabIndex: =0\n\s+Type:/);
   assert.doesNotMatch(y1, /Checked:/);
+  // A Figma font that isn't a Power Apps font is left to the Fluent theme on modern controls.
+  const ti = y1.slice(y1.indexOf('Control: ModernTextInput')).split(/\n\s+- /)[0];
+  assert.doesNotMatch(ti, /Font: ="/);
 });
 
 test('container output: no component definitions, popups travel inside the container', () => {

@@ -238,17 +238,20 @@
     return c;
   }
   function button(c) {
-    var _a, _b;
+    var _a, _b, _c, _d, _e;
     const p = c.props;
     if (!p.Text || p.Text === '""' || /^RGBA\(\d+,\s*\d+,\s*\d+,\s*0\)$/.test((_a = p.Color) != null ? _a : "")) return null;
     const out = keep(p, [...PLACE, ...TEXT, "Tooltip", "Text", "OnSelect", "BorderColor", "BorderStyle", "BorderThickness", "RadiusTopLeft", "RadiusTopRight", "RadiusBottomLeft", "RadiusBottomRight", "Align", "VerticalAlign", "PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight"]);
     const fill = brand(p.Fill);
+    const alpha = Number((_d = (_c = (_b = p.Fill) == null ? void 0 : _b.match(RGBA)) == null ? void 0 : _c[4]) != null ? _d : 0);
     if (fill) {
       out.Appearance = "ButtonAppearance.Primary";
       out.BasePaletteColor = fill;
+    } else if (alpha >= 0.5) {
+      out.Appearance = "ButtonAppearance.Secondary";
     } else {
-      const edge = (_b = brand(p.BorderColor)) != null ? _b : brand(p.Color);
       out.Appearance = p.BorderStyle && p.BorderStyle !== "BorderStyle.None" ? "ButtonAppearance.Outline" : "ButtonAppearance.Subtle";
+      const edge = (_e = brand(p.BorderColor)) != null ? _e : brand(p.Color);
       if (edge) out.BasePaletteColor = edge;
     }
     return __spreadProps(__spreadValues({}, c), { control: MODERN.button, props: out });
@@ -302,10 +305,14 @@
     return __spreadProps(__spreadValues({}, c), { control: MODERN.combobox, props: out });
   }
   function radio(c) {
+    var _a, _b, _c, _d;
     const p = c.props;
     const out = keep(p, [...PLACE, ...TEXT, "Fill", "Items", "Default", "RadioSize", "RadioSelectionFill", "OnChange", "PaddingTop", "PaddingBottom", "PaddingLeft", "PaddingRight"]);
     if (p.Layout) out.Layout = p.Layout.replace(/^Layout\./, "OptionLayout.");
     out.ItemDisplayText = "ThisItem.Value";
+    const items = ((_c = (_b = (_a = p.Items) == null ? void 0 : _a.match(new RegExp("^\\[(.*)\\]$", "s"))) == null ? void 0 : _b[1].match(/"(?:[^"]|"")*"/g)) != null ? _c : []).length;
+    const h = Number(p.Height);
+    if (items && !((_d = p.Layout) != null ? _d : "").endsWith("Horizontal") && Number.isFinite(h)) out.Height = String(Math.max(h, items * 40));
     if (brand(p.RadioSelectionFill)) out.BasePaletteColor = p.RadioSelectionFill;
     return __spreadProps(__spreadValues({}, c), { control: MODERN.radio, props: out });
   }
@@ -336,13 +343,20 @@
     "Classic/Slider": slider,
     Rating: rating
   };
+  function fluentText(c) {
+    const p = c.props;
+    const pt = Number(p.Size);
+    if (p.Size != null && Number.isFinite(pt)) p.Size = String(Math.round(pt * 4 / 3));
+    if (p.Font != null && !p.Font.startsWith("Font.")) delete p.Font;
+    return c;
+  }
   function modernize(controls) {
     for (let i = 0; i < controls.length; i++) {
       const c = controls[i];
       if (c.children.length) modernize(c.children);
       const f = BY_TYPE[c.control.split("@")[0]];
       const m = f == null ? void 0 : f(c);
-      if (m) controls[i] = m;
+      if (m) controls[i] = fluentText(m);
     }
     return controls;
   }
