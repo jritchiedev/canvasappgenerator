@@ -479,6 +479,7 @@ async function convertSelection(options: Partial<ConvertOptions>, snapshot = fal
       }
     }
     for (const ref of plan.imageRefs) {
+      if (assets.imageFills.has(ref)) continue; // already exported for an earlier frame
       const img = figma.getImageByHash(ref);
       if (!img) continue;
       try {

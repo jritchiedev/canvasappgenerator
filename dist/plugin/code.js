@@ -9065,6 +9065,7 @@ ${body}
         }
       }
       for (const ref of plan.imageRefs) {
+        if (assets.imageFills.has(ref)) continue;
         const img = figma.getImageByHash(ref);
         if (!img) continue;
         try {
