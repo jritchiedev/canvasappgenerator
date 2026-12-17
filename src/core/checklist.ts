@@ -144,7 +144,7 @@ export function dataChecklist(results: ScreenResult[], appName = 'the app', link
       : 'Nothing left to wire up: no galleries, inputs or buttons need a data formula.',
   ];
   const used = links.filter((l) => results.some((r) => r.data?.some((d) => d.linked && d.source?.toLowerCase() === l.source.toLowerCase())));
-  if (used.length) lines.push('', '## First: add your SharePoint lists', '', ...addListSteps(used).map((t) => `- [ ] ${t}`));
+  if (used.length) lines.push('', used.some((l) => l.kind === 'dataverse') ? '## First: add your data sources' : '## First: add your SharePoint lists', '', ...addListSteps(used).map((t) => `- [ ] ${t}`));
   const logic = logicSteps(results);
   if (logic.length) lines.push('', '## Connectors and flows the app logic uses', '', ...logic.map((t) => `- [ ] ${t}`));
   for (const r of results) {

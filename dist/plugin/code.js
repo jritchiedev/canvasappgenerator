@@ -1157,6 +1157,26 @@ ${MY_GROUPS} = Office365Groups.ListOwnedGroupsV3().value;
     lookup: "Lookup",
     hyperlink: "Hyperlink"
   };
+  var SORTABLE = ["text", "number", "currency", "date", "datetime", "boolean"];
+  var canSort = (type, kind = "sharepoint") => SORTABLE.includes(type) || kind === "dataverse" && type === "choice";
+  function parseSort(text) {
+    var _a;
+    const m = text.trim().match(/^(.+?)[\s,]*(?:\b(desc|descending|newest first|newest|latest first|z-a|z to a|highest first|asc|ascending|oldest first|oldest|a-z|a to z|lowest first))?$/i);
+    if (!m || !m[1].trim()) return null;
+    const word = ((_a = m[2]) != null ? _a : "").toLowerCase();
+    const descending = /desc|newest|latest|z-a|z to a|highest/.test(word);
+    return __spreadValues({ column: m[1].trim() }, descending ? { descending } : {});
+  }
+  function pickFilterFx(l, field, dropdown2) {
+    const { column, type } = fieldColumn(l, field);
+    const pick = `${dropdown2}.Selected.Value`;
+    if (l.kind === "dataverse") {
+      if (type === "choice") return `IsBlank(${pick}) || ${ident(column)} = ${pick}`;
+      if (type === "lookup" || type === "person") return null;
+    } else if (type === "choice" || type === "lookup") return `IsBlank(${pick}) || ${ident(column)}.Value = ${pick}`;
+    if (["text", "number", "currency", "boolean", "date", "datetime"].includes(type)) return `IsBlank(${pick}) || ${ident(column)} = ${pick}`;
+    return null;
+  }
   function findLink(links, source) {
     var _a;
     if (!links || !source) return null;
@@ -1173,10 +1193,21 @@ ${MY_GROUPS} = Office365Groups.ListOwnedGroupsV3().value;
     const f = key2 ? l.fields[key2] : void 0;
     return { column: ((_b = f == null ? void 0 : f.column) == null ? void 0 : _b.trim()) || field, type: (_c = f == null ? void 0 : f.type) != null ? _c : "text" };
   }
+  function splitLookup(column, fallback) {
+    const i = column.lastIndexOf(".");
+    return i > 0 ? [column.slice(0, i).trim(), column.slice(i + 1).trim()] : [column, fallback];
+  }
   var ident = (s) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(s) ? s : `'${s.replace(/'/g, "''")}'`;
   var listIdent = (l) => ident(listName(l));
-  function displayFx(record, column, type) {
+  function displayFx(record, column, type, kind = "sharepoint") {
     const v = `${record}.${ident(column)}`;
+    if (kind === "dataverse") {
+      if (type === "choice") return `Text(${v})`;
+      if (type === "lookup" || type === "person") {
+        const [base, show] = splitLookup(column, type === "person" ? "Full Name" : "Name");
+        return `${record}.${ident(base)}.${ident(show)}`;
+      }
+    }
     switch (type) {
       case "number":
         return `Text(${v})`;
@@ -1198,13 +1229,19 @@ ${MY_GROUPS} = Office365Groups.ListOwnedGroupsV3().value;
     }
   }
   function propertyFx(l, record, field, property) {
+    var _a;
     const { column, type } = fieldColumn(l, field);
+    const kind = (_a = l.kind) != null ? _a : "sharepoint";
     const raw = `${record}.${ident(column)}`;
-    if (property === "Items") return type === "choice" || type === "lookup" ? `Choices(${listIdent(l)}.${ident(column)})` : `Distinct(${listIdent(l)}, ${ident(column)})`;
-    if (property === "DefaultDate") return type === "date" || type === "datetime" ? raw : `DateValue(${displayFx(record, column, type)})`;
+    if (property === "Items") {
+      if (type === "choice" || type === "lookup" || kind === "dataverse" && type === "person")
+        return `Choices(${listIdent(l)}.${ident(kind === "dataverse" ? splitLookup(column, "")[0] : column)})`;
+      return `Distinct(${listIdent(l)}, ${ident(column)})`;
+    }
+    if (property === "DefaultDate") return type === "date" || type === "datetime" ? raw : `DateValue(${displayFx(record, column, type, kind)})`;
     if (property === "Default" && type === "boolean") return raw;
-    if (property === "Image") return type === "hyperlink" ? raw : displayFx(record, column, type);
-    return displayFx(record, column, type);
+    if (property === "Image") return type === "hyperlink" ? raw : displayFx(record, column, type, kind);
+    return displayFx(record, column, type, kind);
   }
   function searchColumn(l, fields) {
     var _a, _b, _c;
@@ -1213,6 +1250,8 @@ ${MY_GROUPS} = Office365Groups.ListOwnedGroupsV3().value;
   }
   function addListSteps(links) {
     return links.map((l) => {
+      if (l.kind === "dataverse")
+        return `Add the Dataverse table "${listName(l)}": in Studio open Data > Add data, find it under Tables and select it. The screens that use it show live data as soon as it is added.`;
       const where = l.site ? ` (${l.site})` : "";
       return `Add the SharePoint list "${listName(l)}": in Studio open Data > Add data > SharePoint, choose its site${where} and tick the list. The screens that use it show live data as soon as it is added.`;
     });
@@ -1256,8 +1295,14 @@ ${MY_GROUPS} = Office365Groups.ListOwnedGroupsV3().value;
     const links = [];
     const errors = [];
     for (const line of text.split("\n").map((s) => s.trim()).filter(Boolean)) {
-      const [head, types = ""] = line.split("|");
-      const [src, list = ""] = head.split("=");
+      const parts = line.split("|");
+      const head = parts[0];
+      const sortPart = parts.slice(1).find((x) => /^\s*sort(ed)?( by)?\s*:/i.test(x));
+      const types = parts.slice(1).filter((x) => x !== sortPart).join(",");
+      const sort = sortPart ? parseSort(sortPart.replace(/^\s*sort(ed)?( by)?\s*:/i, "")) : null;
+      const [src, rawList = ""] = head.split("=");
+      const dv = /^\s*dataverse\b\s*:?\s*/i.exec(rawList);
+      const list = dv ? rawList.slice(dv[0].length) : rawList.replace(/^\s*sharepoint\b\s*:?\s*/i, "");
       const source = src.trim().replace(/^\{|\}$/g, "").trim();
       if (!source) {
         errors.push(`"${line}": start with the {Source} name from Figma, for example Orders = Order Requests.`);
@@ -1265,7 +1310,8 @@ ${MY_GROUPS} = Office365Groups.ListOwnedGroupsV3().value;
       }
       const f = parseFieldList(types);
       errors.push(...f.errors.map((e) => `${source}: ${e}`));
-      links.push(__spreadValues(__spreadValues({ source }, list.trim() ? { list: list.trim() } : {}), Object.keys(f.fields).length ? { fields: f.fields } : {}));
+      if (sortPart && !sort) errors.push(`${source}: write the sort as "sort: Modified desc".`);
+      links.push(__spreadValues(__spreadValues(__spreadValues(__spreadValues({ source }, dv ? { kind: "dataverse" } : {}), list.trim() ? { list: list.trim() } : {}), Object.keys(f.fields).length ? { fields: f.fields } : {}), sort ? { sort } : {}));
     }
     return { links, errors };
   }
@@ -1958,25 +2004,65 @@ ${MY_GROUPS} = Office365Groups.ListOwnedGroupsV3().value;
      *  a text column, which SharePoint runs on the server for any number of items), and a message
      *  shows when nothing matches. */
     wireLinkedGalleries(controls) {
+      var _a, _b;
       if (!this.linkedGalleries.length) return;
       const all = [];
       const walk2 = (cs) => cs.forEach((c) => (all.push(c), walk2(c.children)));
       walk2(controls);
       const search = all.filter((c) => {
-        var _a;
-        return c.control === CONTROL.input && (/search|find|filter/i.test(c.name) || /search|find/i.test((_a = c.props.HintText) != null ? _a : ""));
+        var _a2;
+        return c.control === CONTROL.input && (/search|find|filter/i.test(c.name) || /search|find/i.test((_a2 = c.props.HintText) != null ? _a2 : ""));
       });
       for (const g of this.linkedGalleries) {
         const gal = all.find((c) => c.name === g.gallery);
         if (!gal) continue;
+        const list = listIdent(g.link);
+        const conds = [];
+        const notes = [];
         const col2 = searchColumn(g.link, g.fields);
         if (search.length === 1 && col2) {
-          gal.props.Items = `Filter(${listIdent(g.link)}, StartsWith(${fxIdent(col2)}, ${search[0].name}.Text))`;
-          const d = this.data.find((x) => x.control === gal.name);
-          if (d) d.todo += ` ${search[0].name} filters it by ${col2}.`;
+          conds.push(`StartsWith(${fxIdent(col2)}, ${search[0].name}.Text)`);
+          notes.push(`${search[0].name} filters it by ${col2}.`);
           if (!this.data.some((x) => x.control === search[0].name))
             this.data.push({ control: search[0].name, property: "Default", source: g.link.source, field: null, todo: `Search box: filters ${gal.name} as the user types; starts empty.`, linked: true, done: true });
-        } else if (search.length > 1) this.warn(`${gal.name} reads ${listName(g.link)}; the screen has several search boxes, so none was wired to it.`, void 0, `Set its Items to Filter(${listIdent(g.link)}, StartsWith(Title, YourSearchBox.Text)).`, "info");
+        } else if (search.length > 1) this.warn(`${gal.name} reads ${listName(g.link)}; the screen has several search boxes, so none was wired to it.`, void 0, `Set its Items to Filter(${list}, StartsWith(Title, YourSearchBox.Text)).`, "info");
+        for (const d of this.data.filter((x) => {
+          var _a2;
+          return x.linked && x.property === "Items" && x.field && ((_a2 = x.source) != null ? _a2 : "").toLowerCase() === g.link.source.toLowerCase();
+        })) {
+          const dd = all.find((c) => c.name === d.control);
+          if (!dd || dd.control !== CONTROL.dropdown) continue;
+          const cond = pickFilterFx(g.link, d.field, dd.name);
+          if (!cond) continue;
+          conds.push(cond);
+          dd.props.AllowEmptySelection = "true";
+          delete dd.props.Default;
+          notes.push(`${dd.name} filters it by ${fieldColumn(g.link, d.field).column}; left empty it shows every row.`);
+          d.todo += ` It filters ${gal.name}; left empty, ${gal.name} shows every row.`;
+        }
+        let items = conds.length ? `Filter(${list}, ${conds.join(", ")})` : list;
+        const sortBtn = all.find((c) => /sort/i.test(c.name) && [CONTROL.button, CONTROL.image, CONTROL.label].includes(c.control) && !c.props.OnSelect);
+        const sortCol = g.link.sort ? fieldColumn(g.link, g.link.sort.column) : sortBtn && col2 ? { column: col2, type: "text" } : null;
+        if (sortCol && !canSort(sortCol.type, g.link.kind)) {
+          this.warn(`${gal.name}: ${g.link.kind === "dataverse" ? "Dataverse" : "SharePoint"} cannot sort ${listName(g.link)} by ${sortCol.column} (a ${sortCol.type} column) on the server, so it was left unsorted.`, void 0, "Sort by a text, number or date column instead.", "info");
+        } else if (sortCol) {
+          const first = ((_a = g.link.sort) == null ? void 0 : _a.descending) ? "SortOrder.Descending" : "SortOrder.Ascending";
+          const other = ((_b = g.link.sort) == null ? void 0 : _b.descending) ? "SortOrder.Ascending" : "SortOrder.Descending";
+          let order = first;
+          if (sortBtn) {
+            const v = this.makeName("loc", null, `${gal.name.replace(/^gal/, "")}SortFlipped`);
+            sortBtn.props.OnSelect = `UpdateContext({${v}: !${v}})`;
+            order = `If(${v}, ${other}, ${first})`;
+            notes.push(`${sortBtn.name} flips the order.`);
+            this.data.push({ control: sortBtn.name, property: "OnSelect", source: g.link.source, field: null, todo: `Sort button: flips the order of ${gal.name}.`, linked: true, done: true });
+          }
+          items = `Sort(${items}, ${fxIdent(sortCol.column)}, ${order})`;
+          notes.push(`It is sorted by ${sortCol.column}.`);
+        }
+        gal.props.Items = items;
+        gal.props.LoadingSpinner = "LoadingSpinner.Data";
+        const gd = this.data.find((x) => x.control === gal.name);
+        if (gd && notes.length) gd.todo += " " + notes.join(" ");
         const parent = all.find((c) => c.children.includes(gal));
         const siblings = parent ? parent.children : controls;
         const emptyName = this.makeName("lbl", null, `${gal.name.replace(/^gal/, "")}Empty`);
@@ -3503,7 +3589,7 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
       const bind = /* @__PURE__ */ new Map();
       for (const f of fields) if (f.kind !== "color") {
         const col2 = link ? fieldColumn(link, f.name) : null;
-        bind.set(tFlat[f.idx].id + (f.kind === "fill" ? "#fill" : ""), col2 ? f.kind === "text" ? displayFx("ThisItem", col2.column, col2.type) : `ThisItem.${fxIdent(col2.column)}` : `ThisItem.${fxIdent(f.name)}`);
+        bind.set(tFlat[f.idx].id + (f.kind === "fill" ? "#fill" : ""), col2 ? f.kind === "text" ? displayFx("ThisItem", col2.column, col2.type, link == null ? void 0 : link.kind) : `ThisItem.${fxIdent(col2.column)}` : `ThisItem.${fxIdent(f.name)}`);
       }
       const selIdx = link ? -1 : selectedRow(items, parent.name);
       for (const it of items) {
@@ -9865,7 +9951,7 @@ ${body}
         return d.linked && ((_a2 = d.source) == null ? void 0 : _a2.toLowerCase()) === l.source.toLowerCase();
       });
     }));
-    if (used.length) lines.push("", "## First: add your SharePoint lists", "", ...addListSteps(used).map((t) => `- [ ] ${t}`));
+    if (used.length) lines.push("", used.some((l) => l.kind === "dataverse") ? "## First: add your data sources" : "## First: add your SharePoint lists", "", ...addListSteps(used).map((t) => `- [ ] ${t}`));
     const logic = logicSteps(results);
     if (logic.length) lines.push("", "## Connectors and flows the app logic uses", "", ...logic.map((t) => `- [ ] ${t}`));
     for (const r of results) {
