@@ -53,6 +53,8 @@ Options
   --lock-orientation auto|on|off
                        auto (default): on for phone and fixed apps
   --modern             Use modern (Fluent) input controls instead of classic ones
+  --builtin-icons      Icons named like a Power Apps icon ("Search", "ic_close") become the built-in
+                       Icon control (recolourable, pressable) instead of a picture of the layer
   --no-breakpoints     Keep Mobile/Tablet/Desktop versions of a screen as separate screens instead
                        of one screen that switches layout by width
   --app-name <name>    Name of the generated app file (default: the Figma file name). With Screen
@@ -225,6 +227,7 @@ async function main() {
     responsive: a.responsive === 'off' || a.responsive === 'constraints' ? a.responsive : 'smart',
     mergeBreakpoints: !a['no-breakpoints'],
     controlSet: a.modern ? 'modern' : 'classic',
+    builtinIcons: !!a['builtin-icons'],
     accessibility: !a['no-accessibility'],
   };
   const refs = frames.map((f, i) => ({ id: f.id, name: f.name, width: f.node.absoluteBoundingBox?.width ?? 0, height: f.node.absoluteBoundingBox?.height ?? 0, context: f.page, i }));

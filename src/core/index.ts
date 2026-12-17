@@ -42,6 +42,7 @@ export * from './a11y';
 export * from './appsettings';
 export * from './sharepoint';
 export * from './forms';
+export * from './icons';
 export * from './logic';
 export * from './flows';
 export * from './solution';

@@ -285,11 +285,19 @@ Turn it off with `--no-accessibility` (option `accessibility: false`).
 | Input / Text field / Search / Password, or an unnamed outlined box with left-aligned text | `Classic/TextInput` with hint text from the placeholder or example value; icons drawn over the field; password mode. A field with its caption above ("Email" over the box) becomes a label plus the input |
 | Toggle / Switch, Checkbox, Dropdown / Select, Date picker | `Classic/Toggle`, `Classic/CheckBox`, `Classic/DropDown`, `Classic/DatePicker` |
 | 3+ identical siblings in an auto layout list | `Gallery` with an `Items` table holding the texts, icons and fills that differ per row |
+| Timer / Countdown with a time text (05:00) | `Timer` counting down from that time (`Duration` in ms, text shown as mm:ss) |
+| Progress bar (wide thin track with a filled part) | A track container with a bar sized by `Parent.Width * share`; `ModernProgressBar` in modern mode |
+| Spinner / Loader | The design as a picture; `ModernSpinner` in modern mode |
+| List box (several rows of text, one highlighted) | `ListBox` with the rows as `Items` and the highlighted row selected |
+| Rich text editor / Text editor / WYSIWYG | `RichTextEditor` starting with the design text |
+| Number / Quantity field / Stepper | `Classic/TextInput` in number format; `ModernNumberInput` in modern mode |
+| Text with an "Open URL" click | Transparent text button running `Launch(url)`; `ModernLink` in modern mode |
+| Icon from a kit (Icon / Search, ic_search_24px, icons/arrow-left), only with "Use Power Apps icons" | `Classic/Icon` with the matching built-in icon and its colour; otherwise exported as SVG |
 | Drop shadow | `DropShadow.Light/Regular/Bold` (closest preset) |
 
 Detection weighs layer names, component and variant names, the layer's shape and contents, and prototype clicks. Naming layers clearly in Figma (for example "Button/Primary", "Email input", "Nav item") gives the best results.
 
-**Force a control with a tag.** Put the control in square brackets anywhere in the layer name and the converter uses it, whatever the layer looks like: `Sign in [button]`, `Status [label]`, `Email [input]`, `Country [dropdown]`, `Agree [checkbox]`, `Dark mode [toggle]`, `Meal [radio]`, `Volume [slider]`, `Score [rating]`, `Due [datepicker]`, `Logo [image]` (exported as a picture), `Card [container]` (no guessing inside it). The tag is left out of control names and screen reader labels.
+**Force a control with a tag.** Put the control in square brackets anywhere in the layer name and the converter uses it, whatever the layer looks like: `Sign in [button]`, `Status [label]`, `Email [input]`, `Country [dropdown]`, `Agree [checkbox]`, `Dark mode [toggle]`, `Meal [radio]`, `Volume [slider]`, `Score [rating]`, `Due [datepicker]`, `Search [icon]` (built-in icon when the name matches one), `Session [timer]`, `Upload [progress]`, `Busy [spinner]`, `Fruit [listbox]`, `Notes [richtext]`, `Qty [number]`, `Logo [image]` (exported as a picture), `Card [container]` (no guessing inside it). The tag is left out of control names and screen reader labels.
 
 ## Known limits
 

@@ -37,6 +37,7 @@ export const defaultSettings: Settings = {
   fontScale: 0.75,
   useVariables: true,
   controlSet: 'classic',
+  builtinIcons: false,
   layout: { ...defaultAppLayout },
 };
 

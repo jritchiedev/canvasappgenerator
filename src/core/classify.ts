@@ -2,6 +2,7 @@
 // name/structure heuristics recognise buttons, inputs, toggles, icons and repeated lists.
 
 import type { IRNode } from './ir';
+import { builtInIcon } from './icons';
 
 export type Role =
   | 'skip'
@@ -21,11 +22,21 @@ export type Role =
   | 'combobox'
   | 'radio'
   | 'slider'
-  | 'rating';
+  | 'rating'
+  | 'icon' // a built-in Power Apps icon (Classic/Icon)
+  | 'timer'
+  | 'progress'
+  | 'spinner'
+  | 'listbox'
+  | 'richeditor'
+  | 'number';
 
 export interface ClassifyOptions {
   detectComponents: boolean;
   includeHidden: boolean;
+  /** Draw icons whose layer name matches a Power Apps icon ("Search", "ic_close") with the built-in
+   *  Icon control instead of a picture of the layer. Off by default: the picture is what was designed. */
+  builtinIcons?: boolean;
 }
 
 const CONTAINER_TYPES = new Set(['FRAME', 'GROUP', 'COMPONENT', 'INSTANCE', 'SECTION']);
@@ -162,7 +173,11 @@ const TAGS: Record<string, Role> = {
   dropdown: 'dropdown', select: 'dropdown',
   combobox: 'combobox', checkbox: 'checkbox', toggle: 'toggle', switch: 'toggle',
   radio: 'radio', slider: 'slider', rating: 'rating', datepicker: 'datepicker', date: 'datepicker',
-  image: 'vector', icon: 'vector', picture: 'vector', svg: 'vector',
+  image: 'vector', picture: 'vector', svg: 'vector',
+  icon: 'icon', timer: 'timer', countdown: 'timer', progress: 'progress', progressbar: 'progress',
+  spinner: 'spinner', loader: 'spinner', listbox: 'listbox', list: 'listbox',
+  richtext: 'richeditor', richtexteditor: 'richeditor', editor: 'richeditor',
+  number: 'number', numberinput: 'number', numeric: 'number',
   container: 'container', group: 'container',
 };
 export const TAG_RE = /\s*\[\s*([a-z ]+?)\s*\]\s*/i;
@@ -172,8 +187,10 @@ export function forcedRole(n: IRNode): Role | null {
   if (!m) return null;
   const role = TAGS[m[1].replace(/\s+/g, '').toLowerCase()];
   if (!role) return null;
+  // "[icon]" asks for the built-in icon named by the layer, and a picture when no icon has that name.
+  if (role === 'icon') return iconName(n) ? 'icon' : 'vector';
   if (n.type === 'TEXT') return role === 'button' || role === 'vector' ? role : null; // text can be a link-button or a picture
-  if (!isContainer(n)) return role === 'vector' ? role : null;
+  if (!isContainer(n)) return role === 'vector' || role === 'spinner' ? 'vector' : null;
   if (role === 'label') return textDescendants(n).length === 1 ? 'label' : null;
   return role;
 }
@@ -206,6 +223,48 @@ function isControlFamily(n: IRNode): boolean {
   return CONTROL_WORDS.filter((re) => re.test(l)).length >= 2;
 }
 
+/** The built-in icon a layer names, ignoring the [tag]. */
+export const iconName = (n: IRNode) => builtInIcon(n.name.replace(TAG_RE, ' '), n.componentName);
+
+/** Every visible leaf painted with one solid colour (or none): a built-in icon can only take one Color. */
+export function iconColor(n: IRNode): { r: number; g: number; b: number; a: number } | null {
+  const leaves = n.children.length ? descendants(n).filter((d) => d.children.length === 0) : [n];
+  const paints = leaves.flatMap((l) => [...l.fills, ...(l.strokeWeight > 0 ? l.strokes : [])]);
+  if (!paints.length || paints.some((p) => p.kind !== 'solid')) return null;
+  const cs = paints.map((p) => (p as Extract<typeof p, { kind: 'solid' }>).color).filter((c) => c.a > 0);
+  if (!cs.length) return null;
+  const same = cs.every((c) => Math.abs(c.r - cs[0].r) + Math.abs(c.g - cs[0].g) + Math.abs(c.b - cs[0].b) < 6);
+  return same ? cs[0] : null;
+}
+
+/** A small one-colour drawing named after a Power Apps icon. */
+function isBuiltinIcon(n: IRNode): boolean {
+  if (n.type === 'TEXT' || Math.max(n.width, n.height) > 96) return false;
+  if (!(isIconLike(n) || n.type === 'VECTOR')) return false;
+  return iconName(n) != null && iconColor(n) != null;
+}
+
+/** "05:00", "1:30:00", "00:45" on a timer: whole seconds, or null. */
+export function clockSeconds(s: string): number | null {
+  const m = s.trim().match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  return (Number(m[1] ?? 0) * 60 + Number(m[2])) * 60 + Number(m[3]);
+}
+
+/** Roles for the less common controls, read from layer names: timers, progress bars, spinners, list
+ *  boxes, rich text editors and number fields. Shapes alone are too ambiguous for these. */
+function namedControl(n: IRNode, texts: IRNode[]): Role | null {
+  const kids = n.children.filter((c) => c.visible);
+  const wide = n.width >= n.height * 3;
+  if (matches(n, /\b(timer|countdown|stopwatch)\b/i) && texts.length >= 1 && texts.length <= 2 && n.height <= 120 && texts.some((t) => clockSeconds(t.text!.characters) != null)) return 'timer';
+  if (matches(n, /progress|percent(age)? ?bar|completion ?bar/i) && texts.length === 0 && wide && n.height <= 32 && kids.length >= 1) return 'progress';
+  if (matches(n, /spinner|loader|loading|busy ?indicator|activity ?indicator/i) && texts.length === 0 && Math.abs(n.width - n.height) <= 4 && n.width <= 120) return 'spinner';
+  if (matches(n, /list ?box|listbox|select ?list|multi ?select ?list/i) && texts.length >= 2 && n.height > 48) return 'listbox';
+  if (matches(n, /rich ?text ?(editor|field|box|input|area)|wysiwyg|text ?editor/i) && n.height >= 60) return 'richeditor';
+  if (matches(n, /number ?(input|field|box|picker)|numeric ?(input|field)|quantity|\bqty\b|stepper|spin ?button|counter ?input/i) && n.height <= 72 && texts.length <= 3 && backgroundOf(n) != null) return 'number';
+  return null;
+}
+
 export function classify(n: IRNode, o: ClassifyOptions): Role {
   if (!o.includeHidden && !n.visible) return 'skip';
   if (n.width <= 0 && n.height <= 0) return 'skip';
@@ -227,6 +286,8 @@ export function classify(n: IRNode, o: ClassifyOptions): Role {
 
   const rotated = Math.abs(n.rotation) > 0.5 && Math.abs(Math.abs(n.rotation) - 180) > 0.5;
 
+  if (o.detectComponents && n.type === 'VECTOR' && namedControl(n, []) === 'spinner') return 'spinner';
+  if (o.builtinIcons && n.type === 'VECTOR' && isBuiltinIcon(n)) return 'icon';
   if (n.type === 'VECTOR' || n.type === 'OTHER') return 'vector';
   if (n.type === 'LINE') return rotated && Math.abs(Math.abs(n.rotation) - 90) > 0.5 ? 'vector' : 'line';
   if (n.type === 'ELLIPSE') {
@@ -243,6 +304,11 @@ export function classify(n: IRNode, o: ClassifyOptions): Role {
 
   // Containers
   if (rotated || n.blurred || n.children.some((c) => c.isMask)) return 'vector';
+  if (o.detectComponents) {
+    const named = namedControl(n, textDescendants(n));
+    if (named) return named;
+  }
+  if (o.builtinIcons && isBuiltinIcon(n)) return 'icon';
   if (isIconLike(n)) return 'vector';
   if (o.detectComponents && !isControlFamily(n)) {
     const texts = textDescendants(n);
