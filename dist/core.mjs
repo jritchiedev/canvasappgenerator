@@ -9,7 +9,7 @@ var label = (n) => `${n.name} ${n.componentName ?? ""}`.toLowerCase();
 var visibleChildren = (n, o) => n.children.filter((c) => o.includeHidden || c.visible);
 function descendants(n) {
   const out = [];
-  const walk2 = (x) => x.children.forEach((c) => {
+  const walk2 = (x2) => x2.children.forEach((c) => {
     if (c.visible) {
       out.push(c);
       walk2(c);
@@ -437,10 +437,10 @@ function modernize(controls) {
 }
 
 // src/core/rest.ts
-var aliasId = (x) => {
-  if (!x) return void 0;
-  if (Array.isArray(x)) return aliasId(x[0]);
-  return typeof x.id === "string" ? x.id : void 0;
+var aliasId = (x2) => {
+  if (!x2) return void 0;
+  if (Array.isArray(x2)) return aliasId(x2[0]);
+  return typeof x2.id === "string" ? x2.id : void 0;
 };
 function boundVars(n) {
   const b = n.boundVariables ?? {};
@@ -829,7 +829,7 @@ var pascal = (s, fallback = "Item") => {
   return p;
 };
 function variantLabel(v) {
-  const vals = Object.values(v ?? {}).map((x) => x.trim()).filter(Boolean);
+  const vals = Object.values(v ?? {}).map((x2) => x2.trim()).filter(Boolean);
   return vals.length ? vals.join(", ") : "Default";
 }
 var solidOf = (ps) => {
@@ -1150,8 +1150,8 @@ function parseLinkLines(text) {
   for (const line of text.split("\n").map((s) => s.trim()).filter(Boolean)) {
     const parts = line.split("|");
     const head = parts[0];
-    const sortPart = parts.slice(1).find((x) => /^\s*sort(ed)?( by)?\s*:/i.test(x));
-    const types = parts.slice(1).filter((x) => x !== sortPart).join(",");
+    const sortPart = parts.slice(1).find((x2) => /^\s*sort(ed)?( by)?\s*:/i.test(x2));
+    const types = parts.slice(1).filter((x2) => x2 !== sortPart).join(",");
     const sort = sortPart ? parseSort(sortPart.replace(/^\s*sort(ed)?( by)?\s*:/i, "")) : null;
     const [src, rawList = ""] = head.split("=");
     const dv = /^\s*dataverse\b\s*:?\s*/i.exec(rawList);
@@ -1199,10 +1199,10 @@ function humanize(name) {
   return s[0].toUpperCase() + s.slice(1).toLowerCase();
 }
 function firstText(n) {
-  const walk2 = (x) => {
-    if (!x.visible) return "";
-    if (x.type === "TEXT") return x.text?.characters.replace(/\s+/g, " ").trim() ?? "";
-    for (const c of x.children) {
+  const walk2 = (x2) => {
+    if (!x2.visible) return "";
+    if (x2.type === "TEXT") return x2.text?.characters.replace(/\s+/g, " ").trim() ?? "";
+    for (const c of x2.children) {
       const t = walk2(c);
       if (t) return t;
     }
@@ -1280,8 +1280,8 @@ var lin = (v) => {
 };
 var luminance = (c) => 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
 function contrastRatio(a, b) {
-  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
-  return (x + 0.05) / (y + 0.05);
+  const [x2, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x2 + 0.05) / (y + 0.05);
 }
 var over = (c, alpha, bg) => ({
   r: c.r * alpha + bg.r * (1 - alpha),
@@ -1560,10 +1560,10 @@ var Converter = class {
       if (search.length === 1 && col2) {
         conds.push(`StartsWith(${fxIdent(col2)}, ${search[0].name}.Text)`);
         notes.push(`${search[0].name} filters it by ${col2}.`);
-        if (!this.data.some((x) => x.control === search[0].name))
+        if (!this.data.some((x2) => x2.control === search[0].name))
           this.data.push({ control: search[0].name, property: "Default", source: g.link.source, field: null, todo: `Search box: filters ${gal.name} as the user types; starts empty.`, linked: true, done: true });
       } else if (search.length > 1) this.warn(`${gal.name} reads ${listName(g.link)}; the screen has several search boxes, so none was wired to it.`, void 0, `Set its Items to Filter(${list}, StartsWith(Title, YourSearchBox.Text)).`, "info");
-      for (const d of this.data.filter((x) => x.linked && x.property === "Items" && x.field && (x.source ?? "").toLowerCase() === g.link.source.toLowerCase())) {
+      for (const d of this.data.filter((x2) => x2.linked && x2.property === "Items" && x2.field && (x2.source ?? "").toLowerCase() === g.link.source.toLowerCase())) {
         const dd = all.find((c) => c.name === d.control);
         if (!dd || dd.control !== CONTROL.dropdown) continue;
         const cond = pickFilterFx(g.link, d.field, dd.name);
@@ -1595,7 +1595,7 @@ var Converter = class {
       }
       gal.props.Items = items;
       gal.props.LoadingSpinner = "LoadingSpinner.Data";
-      const gd = this.data.find((x) => x.control === gal.name);
+      const gd = this.data.find((x2) => x2.control === gal.name);
       if (gd && notes.length) gd.todo += " " + notes.join(" ");
       const parent = all.find((c) => c.children.includes(gal));
       const siblings = parent ? parent.children : controls;
@@ -1864,9 +1864,9 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
       if (col2) target.props.Color = col2;
       target.props.HoverFill = `ColorFade(Self.Fill, -10%)`;
     } else if (g.selectedLook.color && g.otherLook.color && JSON.stringify(g.selectedLook.color) !== JSON.stringify(g.otherLook.color)) {
-      const walk2 = (x) => {
-        if (x.control === CONTROL.label && x.props.Color === rgba(lookOf(n).color)) x.props.Color = pick(g.selectedLook.color, g.otherLook.color);
-        x.children.forEach(walk2);
+      const walk2 = (x2) => {
+        if (x2.control === CONTROL.label && x2.props.Color === rgba(lookOf(n).color)) x2.props.Color = pick(g.selectedLook.color, g.otherLook.color);
+        x2.children.forEach(walk2);
       };
       walk2(target);
     }
@@ -1954,7 +1954,7 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
     const defName = this.uniqueName("cmp" + pascal(comp.name, "Component"), (b, i) => b + i);
     const bases = /* @__PURE__ */ new Map();
     const of = /* @__PURE__ */ new Map();
-    for (const i of [n, ...insts.filter((x) => x !== n)]) {
+    for (const i of [n, ...insts.filter((x2) => x2 !== n)]) {
       const l = variantLabel(i.component.variant);
       if (!bases.has(l)) bases.set(l, i);
       of.set(l, [...of.get(l) ?? [], i]);
@@ -1962,19 +1962,19 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
     const lib = comp.setId ? this.ctx.variantSets.get(comp.setId) ?? [] : [];
     const transitions = /* @__PURE__ */ new Map();
     const labelOfId = (id) => {
-      const v = lib.find((x) => x.id === id) ?? insts.find((x) => x.component?.id === id);
+      const v = lib.find((x2) => x2.id === id) ?? insts.find((x2) => x2.component?.id === id);
       return v ? variantLabel(v.component?.variant) : null;
     };
     for (let round = 0; round < 8; round++) {
       let added = false;
       for (const [l, b] of [...bases]) {
-        const r = (b.reactions ?? []).find((x) => x.kind === "changeTo");
+        const r = (b.reactions ?? []).find((x2) => x2.kind === "changeTo");
         if (!r || transitions.has(l)) continue;
         const to = labelOfId(r.targetId);
         if (!to) continue;
         transitions.set(l, to);
         if (!bases.has(to)) {
-          const v = lib.find((x) => x.id === r.targetId);
+          const v = lib.find((x2) => x2.id === r.targetId);
           if (v && this.hasAssets(v)) {
             bases.set(to, v);
             added = true;
@@ -2014,21 +2014,21 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
           const key2 = d.propRefs?.characters ? "p:" + d.propRefs.characters : "t:" + (label2 || sid(d.id));
           const f = field(key2, "text", d.propRefs?.characters ?? (label2 || "Text"), fxString2(applyCase(d.text.characters, d.text.style.textCase)));
           if (d.propRefs?.characters) differs.add(key2);
-          for (const x of maps) {
-            const t = twin(x);
+          for (const x2 of maps) {
+            const t = twin(x2);
             if (!t?.text) continue;
             const v = fxString2(applyCase(t.text.characters, t.text.style.textCase));
-            f.values.set(x.i.id, v);
+            f.values.set(x2.i.id, v);
             if (v !== f.default) differs.add(key2);
           }
           bind.set(d.id, `${defName}.${f.name}`);
           const ck = vk0 + "c:" + (label2 || sid(d.id));
           const cf = field(ck, "color", (label2 || "Text") + " color", rgba(d.text.style.color));
-          for (const x of maps) {
-            const t = twin(x);
+          for (const x2 of maps) {
+            const t = twin(x2);
             if (!t?.text) continue;
             const v = rgba(t.text.style.color, t.opacity);
-            cf.values.set(x.i.id, v);
+            cf.values.set(x2.i.id, v);
             if (v !== cf.default) differs.add(ck);
           }
           bind.set(d.id + "#color", `${defName}.${cf.name}`);
@@ -2038,11 +2038,11 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
           ]) {
             const k = vk0 + suffix + ":" + (label2 || sid(d.id));
             const sf = field(k, "number", `${label2 || "Text"} ${want}`, read(d));
-            for (const x of maps) {
-              const t = twin(x);
+            for (const x2 of maps) {
+              const t = twin(x2);
               if (!t?.text) continue;
               const v = read(t);
-              sf.values.set(x.i.id, v);
+              sf.values.set(x2.i.id, v);
               if (v !== sf.default) differs.add(k);
             }
             bind.set(d.id + "#" + suffix, `${defName}.${sf.name}`);
@@ -2051,12 +2051,12 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
           const src = this.assets.nodes.get(d.id);
           const key2 = vk0 + "i:" + (label2 || sid(d.id));
           const f = field(key2, "image", (label2 || "Icon") + " image", src ? this.img(src, d.name) : '""');
-          for (const x of maps) {
-            const t = twin(x);
+          for (const x2 of maps) {
+            const t = twin(x2);
             const a = t && this.assets.nodes.get(t.id);
             if (!a) continue;
             const v = this.img(a, t.name);
-            f.values.set(x.i.id, v);
+            f.values.set(x2.i.id, v);
             if (v !== f.default) differs.add(key2);
           }
           bind.set(d.id, `${defName}.${f.name}`);
@@ -2065,11 +2065,11 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
           if (fill !== null) {
             const key2 = vk0 + "f:" + (isRoot ? "@root" : label2 || sid(d.id));
             const f = field(key2, "fill", isRoot ? "Background" : (label2 || "Shape") + " fill", fill);
-            for (const x of maps) {
-              const t = twin(x);
+            for (const x2 of maps) {
+              const t = twin(x2);
               const v = t ? lookFill(t) : null;
               if (v === null) continue;
-              f.values.set(x.i.id, v);
+              f.values.set(x2.i.id, v);
               if (v !== f.default) differs.add(key2);
             }
             bind.set(d.id + "#fill", `${defName}.${f.name}`);
@@ -2079,10 +2079,10 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
           const vk = d.propRefs?.visible ? "b:" + d.propRefs.visible : vk0 + "v:" + (label2 || sid(d.id));
           const f = field(vk, "bool", d.propRefs?.visible ?? "Show " + (label2 || "Layer"), d.visible ? "true" : "false");
           if (d.propRefs?.visible) differs.add(vk);
-          for (const x of maps) {
-            const t = twin(x);
+          for (const x2 of maps) {
+            const t = twin(x2);
             const v = t ? t.visible ? "true" : "false" : "false";
-            f.values.set(x.i.id, v);
+            f.values.set(x2.i.id, v);
             if (v !== f.default) differs.add(vk);
           }
           bind.set(d.id + "#visible", `${defName}.${f.name}`);
@@ -2359,7 +2359,7 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
     return null;
   }
   border(p, n, op) {
-    const s = n.strokes.find((x) => x.kind === "solid");
+    const s = n.strokes.find((x2) => x2.kind === "solid");
     if (s && n.strokeWeight > 0) {
       p.BorderColor = this.colorVar(n, "stroke", op, s) ?? rgba(s.color, op);
       p.BorderThickness = this.v(n, "strokeWeight") ?? num2(n.strokeWeight);
@@ -2509,7 +2509,7 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
   }
   line(n, place, op) {
     this.count("line");
-    const s = n.strokes.find((x) => x.kind === "solid");
+    const s = n.strokes.find((x2) => x2.kind === "solid");
     const w = Math.max(n.strokeWeight, 1);
     const vertical = Math.abs(Math.abs(n.rotation) - 90) < 0.5 || n.width < 0.5 && n.height > 0;
     const ln = vertical ? { ...n, width: w, height: Math.max(n.height, n.width) } : { ...n, width: Math.max(n.width, n.height), height: w };
@@ -2531,7 +2531,7 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
   }
   imageFill(n, place, op, bind) {
     this.count("image");
-    const f = n.fills.find((x) => x.kind === "image");
+    const f = n.fills.find((x2) => x2.kind === "image");
     const p = {};
     this.place(p, n, place);
     const pos = { FILL: "ImagePosition.Fill", CROP: "ImagePosition.Fill", FIT: "ImagePosition.Fit", TILE: "ImagePosition.Tile", STRETCH: "ImagePosition.Stretch" }[f.scaleMode];
@@ -2559,7 +2559,7 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
     return { name: this.makeName(isContainer(n) ? "ico" : "vec", n, "Graphic"), control: CONTROL.image, props: p, children: [] };
   }
   backgroundImage(n, op) {
-    const f = n.fills.find((x) => x.kind === "image");
+    const f = n.fills.find((x2) => x2.kind === "image");
     if (!f) return null;
     return this.imageFill({ ...n, name: n.name + " background", x: 0, y: 0, strokes: [], fills: [f], radii: n.radii }, { kind: "manual", x: 0, y: 0 }, op);
   }
@@ -2668,7 +2668,7 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
       self.props.Fill = "RGBA(0, 0, 0, 0)";
       return this.wrap(n, place, [...layers, this.reposition(self)]);
     }
-    const bgFill = n.fills.find((x) => x.kind === "image");
+    const bgFill = n.fills.find((x2) => x2.kind === "image");
     if (bgFill && !auto) self.children.unshift(this.backgroundImage(n, op));
     if (bgFill && auto) {
       return this.wrap(n, place, [this.backgroundImage(n, op), this.reposition(self)]);
@@ -2946,14 +2946,14 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
       return { name: this.makeName("sld", n, "Slider"), control: CONTROL.slider, props: p, children: [] };
     }
     const stars = n.children.filter((c) => c.visible);
-    const colorOf = (d) => JSON.stringify(solid(d) ?? solid(descendants(d).find((x) => solid(x)) ?? d));
+    const colorOf = (d) => JSON.stringify(solid(d) ?? solid(descendants(d).find((x2) => solid(x2)) ?? d));
     const first = colorOf(stars[0]);
     let value = 0;
     while (value < stars.length && colorOf(stars[value]) === first) value++;
     p.Max = String(stars.length);
     p.Default = String(value === stars.length && new Set(stars.map(colorOf)).size === 1 ? stars.length : value);
     p.ShowValue = "false";
-    const fc = solid(stars[0]) ?? solid(descendants(stars[0]).find((x) => solid(x)) ?? stars[0]);
+    const fc = solid(stars[0]) ?? solid(descendants(stars[0]).find((x2) => solid(x2)) ?? stars[0]);
     if (fc) p.RatingFill = rgba(fc, op);
     return { name: this.makeName("rtg", n, "Rating"), control: CONTROL.rating, props: p, children: [] };
   }
@@ -3095,7 +3095,7 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
       const cols2 = fields.map((fd) => {
         if (fd.idx < 0) return `${fd.name}: ${fxString2(String(row + 1))}`;
         const node = f[fd.idx];
-        const imgRef = node?.fills.find((x) => x.kind === "image")?.ref;
+        const imgRef = node?.fills.find((x2) => x2.kind === "image")?.ref;
         const v = !node ? '""' : fd.kind === "text" ? fxString2(applyCase(node.text.characters, node.text.style.textCase)) : fd.kind === "fill" ? this.solidFill(node, op) ?? "RGBA(0, 0, 0, 0)" : fd.kind === "color" ? rgba(node.text.style.color, op) : fd.kind === "imagefill" ? this.img((imgRef && this.assets.imageFills.get(imgRef)) ?? "", node.name) : this.img(this.assets.nodes.get(node.id) ?? "", node.name);
         return `${fxIdent(fd.name)}: ${v}`;
       });
@@ -3201,13 +3201,13 @@ function toggleIsOn(n) {
   let best = null;
   const walk2 = (k, ox, oy) => {
     for (const c of k.children) {
-      const x = ox + c.x;
+      const x2 = ox + c.x;
       const round = c.type === "ELLIPSE" || c.radii.some((r) => r >= Math.min(c.width, c.height) / 2 - 1);
       if (round && c.width <= n.width * 0.65 && Math.abs(c.width - c.height) <= 2) {
         const area = c.width * c.height;
-        if (!best || area < best.area) best = { cx: x + c.width / 2, area };
+        if (!best || area < best.area) best = { cx: x2 + c.width / 2, area };
       }
-      walk2(c, x, oy + c.y);
+      walk2(c, x2, oy + c.y);
     }
   };
   walk2(n, 0, 0);
@@ -3272,16 +3272,16 @@ function textHint(n) {
 function controlName(prefix, n, fallback = "") {
   if (n && TAG_RE.test(n.name)) n = { ...n, name: n.name.replace(TAG_RE, " ").trim() };
   const drop = new Set(ROLE_WORDS[prefix] ?? []);
-  const strip = (x) => words(x).filter((w) => !drop.has(w.toLowerCase()));
+  const strip = (x2) => words(x2).filter((w) => !drop.has(w.toLowerCase()));
   let ws = [];
   if (n && !isGenericName(n.name)) ws = strip(n.name);
   else if (!n) ws = words(fallback);
   if (!ws.length && n && (n.type === "TEXT" || TEXT_NAMED.has(prefix))) ws = strip(textHint(n));
   if (!ws.length) ws = words(fallback);
   const shouted = ws.join("") === ws.join("").toUpperCase();
-  let pascal3 = ws.map((w) => (shouted || w.length > 3) && w === w.toUpperCase() ? w[0] + w.slice(1).toLowerCase() : w).map((w) => w[0].toUpperCase() + w.slice(1)).join("").slice(0, 32);
-  if (/^[0-9]/.test(pascal3)) pascal3 = "_" + pascal3;
-  return prefix + (pascal3 || "Item");
+  let pascal4 = ws.map((w) => (shouted || w.length > 3) && w === w.toUpperCase() ? w[0] + w.slice(1).toLowerCase() : w).map((w) => w[0].toUpperCase() + w.slice(1)).join("").slice(0, 32);
+  if (/^[0-9]/.test(pascal4)) pascal4 = "_" + pascal4;
+  return prefix + (pascal4 || "Item");
 }
 
 // src/core/yaml.ts
@@ -3536,8 +3536,8 @@ function buildVariables(meta, preferred, opts = {}) {
         lines.push(`${name} = ${dv};${mark}`);
         continue;
       }
-      const others = modes.filter((m) => m.modeId !== def).map((m) => [m.name, valueFx(v, m.modeId)]).filter(([, x]) => x !== dv);
-      lines.push((others.length ? `${name} = Switch(${modeVar}, ${others.map(([m, x]) => `${fxStr2(m)}, ${x}`).join(", ")}, ${dv});` : `${name} = ${dv};`) + mark);
+      const others = modes.filter((m) => m.modeId !== def).map((m) => [m.name, valueFx(v, m.modeId)]).filter(([, x2]) => x2 !== dv);
+      lines.push((others.length ? `${name} = Switch(${modeVar}, ${others.map(([m, x2]) => `${fxStr2(m)}, ${x2}`).join(", ")}, ${dv});` : `${name} = ${dv};`) + mark);
     }
   }
   return { byId, formulas: lines.join("\n") + "\n", count: vars.length, theme };
@@ -8809,7 +8809,7 @@ var DEVICE_LABELS = {
 };
 function presetById(id) {
   for (const list of Object.values(SIZE_PRESETS)) {
-    const p = list.find((x) => x.id === id);
+    const p = list.find((x2) => x2.id === id);
     if (p) return p;
   }
   return void 0;
@@ -8836,7 +8836,7 @@ function resolveLayout(layout, frames) {
   if (l.size === "custom" && l.width && l.height) [w, h] = [l.width, l.height];
   else if (preset) [w, h] = [preset.width, preset.height];
   else {
-    const f = frames.find((x) => frameFitsDevice(l.device, x.name, x.width)) ?? frames[0];
+    const f = frames.find((x2) => frameFitsDevice(l.device, x2.name, x2.width)) ?? frames[0];
     if (f) [w, h] = [f.width, f.height];
     else {
       const p = l.device === "any" ? SIZE_PRESETS.desktop[0] : SIZE_PRESETS[l.device][0];
@@ -9122,8 +9122,8 @@ function zipStore(files, when = /* @__PURE__ */ new Date()) {
 
 // src/core/snapshot.ts
 var SNAPSHOT_FORMAT = "figma2pa-snapshot";
-function isSnapshot(x) {
-  return !!x && x.format === SNAPSHOT_FORMAT && Array.isArray(x.frames);
+function isSnapshot(x2) {
+  return !!x2 && x2.format === SNAPSHOT_FORMAT && Array.isArray(x2.frames);
 }
 function snapshotFromRest(doc, variables = null) {
   return {
@@ -9358,9 +9358,9 @@ function checklistItems(results) {
       switch (c.control) {
         case CONTROL.gallery: {
           const cols = /* @__PURE__ */ new Set();
-          const walk2 = (x) => {
-            for (const v of Object.values(x.props)) for (const m of v.matchAll(/ThisItem\.(\w+)/g)) cols.add(m[1]);
-            x.children.forEach(walk2);
+          const walk2 = (x2) => {
+            for (const v of Object.values(x2.props)) for (const m of v.matchAll(/ThisItem\.(\w+)/g)) cols.add(m[1]);
+            x2.children.forEach(walk2);
           };
           c.children.forEach(walk2);
           const list = [...cols];
@@ -9431,6 +9431,338 @@ function dataChecklist(results, appName = "the app", links = []) {
   return lines.join("\n") + "\n";
 }
 
+// src/core/solution.ts
+var SHAREPOINT_CONNECTOR = "shared_sharepointonline";
+var DEFAULT_PUBLISHER = {
+  uniqueName: "FigmaToPowerApps",
+  displayName: "Figma to Power Apps",
+  prefix: "fig",
+  optionValuePrefix: 57301
+};
+var ENV_TYPE = { text: 1e8, number: 100000001, boolean: 100000002, json: 100000003, datasource: 100000004, secret: 100000005 };
+var CONNECTOR_NAMES = {
+  shared_sharepointonline: "SharePoint",
+  shared_office365users: "Office 365 Users",
+  shared_office365groups: "Office 365 Groups",
+  shared_office365: "Office 365 Outlook",
+  shared_teams: "Microsoft Teams",
+  shared_logicflows: "Logic flows",
+  shared_commondataserviceforapps: "Microsoft Dataverse"
+};
+var pascal3 = (s) => s.replace(/[^A-Za-z0-9]+/g, " ").trim().split(" ").filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("");
+function tag(seed, n = 5) {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(16).padStart(8, "0").slice(0, n);
+}
+function solutionErrors(s) {
+  const e = [];
+  if (!s) return e;
+  if (s.uniqueName != null && !/^[A-Za-z_][A-Za-z0-9_]{0,64}$/.test(s.uniqueName)) e.push("Solution name: use letters, digits and underscores, starting with a letter (no spaces).");
+  if (s.version != null && !/^\d+\.\d+(\.\d+){0,2}$/.test(s.version)) e.push("Version: use numbers like 1.0.0.0.");
+  const p = s.publisher;
+  if (p) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]{0,64}$/.test(p.uniqueName ?? "")) e.push("Publisher name: use letters, digits and underscores, starting with a letter.");
+    if (!/^[A-Za-z][A-Za-z0-9]{1,7}$/.test(p.prefix ?? "") || /^mscrm/i.test(p.prefix)) e.push("Publisher prefix: 2 to 8 letters or digits, starting with a letter (not mscrm).");
+    if (p.optionValuePrefix != null && !(Number.isInteger(p.optionValuePrefix) && p.optionValuePrefix >= 1e4 && p.optionValuePrefix <= 99999)) e.push("Option value prefix: a whole number from 10000 to 99999.");
+  }
+  return e;
+}
+function solutionPlan(o) {
+  const s = o.solution ?? {};
+  const publisher = {
+    ...DEFAULT_PUBLISHER,
+    ...s.publisher ?? {},
+    displayName: s.publisher?.displayName || s.publisher?.uniqueName || DEFAULT_PUBLISHER.displayName
+  };
+  const p = publisher.prefix.toLowerCase();
+  const appPascal = pascal3(o.app.appName) || "App";
+  const uniqueName = s.uniqueName || (/^[A-Za-z]/.test(appPascal) ? appPascal : "App" + appPascal);
+  const version = (s.version || "1.0.0.0").split(".").concat(["0", "0", "0"]).slice(0, 4).join(".");
+  const appLogicalName = `${p}_${appPascal.toLowerCase().slice(0, 40)}_${tag(uniqueName + "/" + o.app.appName)}`;
+  const envVars = [];
+  const connectionRefs = [];
+  const used = /* @__PURE__ */ new Set();
+  const unique = (base) => {
+    let n = base.slice(0, 90);
+    for (let i = 2; used.has(n.toLowerCase()); i++) n = `${base.slice(0, 88)}${i}`;
+    used.add(n.toLowerCase());
+    return n;
+  };
+  const links = (o.sharePoint ?? []).filter((l) => (l.kind ?? "sharepoint") === "sharepoint");
+  if (links.length) {
+    const api = `/providers/microsoft.powerapps/apis/${SHAREPOINT_CONNECTOR}`;
+    const sites = [...new Set(links.map((l) => l.site ?? ""))];
+    const siteNames = /* @__PURE__ */ new Map();
+    const named = sites.filter(Boolean);
+    const keys = named.length ? named : [""];
+    keys.forEach((site, i) => {
+      const schemaName = unique(`${p}_${appPascal}Site${keys.length > 1 ? i + 1 : ""}`);
+      siteNames.set(site, schemaName);
+      envVars.push({
+        schemaName,
+        displayName: `${o.app.appName} - SharePoint site${keys.length > 1 ? " " + (i + 1) : ""}`,
+        kind: "datasource",
+        apiId: api,
+        parameterKey: "dataset",
+        hint: "SharePoint site address, like https://contoso.sharepoint.com/sites/Team",
+        ...site ? { value: site } : {}
+      });
+    });
+    if (!named.length) siteNames.set("", keys.map((k) => siteNames.get(k))[0]);
+    for (const l of links) {
+      const parent = siteNames.get(l.site ?? "") ?? siteNames.get(keys[0]);
+      envVars.push({
+        schemaName: unique(`${p}_${pascal3(listName(l)) || "List"}List`),
+        displayName: `${o.app.appName} - ${listName(l)} list`,
+        kind: "datasource",
+        apiId: api,
+        parameterKey: "table",
+        parent,
+        hint: `Id (a GUID) of the "${listName(l)}" list on that site: List settings, the List= part of the address`
+      });
+    }
+  }
+  const connectors = /* @__PURE__ */ new Set();
+  if (links.length) connectors.add(SHAREPOINT_CONNECTOR);
+  for (const c of o.connectors ?? []) connectors.add(c.replace(/^.*\//, ""));
+  for (const c of connectors) {
+    const nice = CONNECTOR_NAMES[c] ?? c.replace(/^shared_/, "");
+    connectionRefs.push({ logicalName: unique(`${p}_${appPascal}${pascal3(nice)}`), displayName: `${o.app.appName} - ${nice}`, connector: c });
+  }
+  return {
+    uniqueName,
+    displayName: s.displayName || o.app.appName,
+    version,
+    description: s.description ?? o.app.settings?.description ?? "",
+    publisher,
+    appLogicalName,
+    envVars,
+    connectionRefs,
+    flows: o.flows ?? []
+  };
+}
+var x = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+var BOM = "\uFEFF";
+function solutionXml(pl) {
+  const pub = pl.publisher;
+  const nil = (t) => `<${t} xsi:nil="true"></${t}>`;
+  const address = (n) => `        <Address>
+          <AddressNumber>${n}</AddressNumber>
+          <AddressTypeCode>1</AddressTypeCode>
+` + ["City", "County", "Country", "Fax", "FreightTermsCode", "ImportSequenceNumber", "Latitude", "Line1", "Line2", "Line3", "Longitude", "Name", "PostalCode", "PostOfficeBox", "PrimaryContactName", "ShippingMethodCode", "StateOrProvince", "Telephone1", "Telephone2", "Telephone3", "TimeZoneRuleVersionNumber", "UPSZone", "UTCOffset", "UTCConversionTimeZoneCode"].map((t) => `          ${nil(t)}
+`).join("") + "        </Address>\n";
+  const roots = [
+    ...pl.flows.map((f) => `      <RootComponent type="29" id="{${f.workflowId.toLowerCase()}}" behavior="0" />`),
+    ...pl.envVars.map((v) => `      <RootComponent type="380" schemaName="${x(v.schemaName)}" behavior="0" />`),
+    `      <RootComponent type="300" schemaName="${x(pl.appLogicalName)}" behavior="0" />`
+  ];
+  return `<ImportExportXml version="9.2.26104.168" SolutionPackageVersion="9.2" languagecode="1033" generatedBy="CrmLive" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" OrganizationVersion="9.2.26104.168" OrganizationSchemaType="Standard" CRMServerServiceabilityVersion="9.2.26104.00168">
+  <SolutionManifest>
+    <UniqueName>${x(pl.uniqueName)}</UniqueName>
+    <LocalizedNames>
+      <LocalizedName description="${x(pl.displayName)}" languagecode="1033" />
+    </LocalizedNames>
+` + (pl.description ? `    <Descriptions>
+      <Description description="${x(pl.description)}" languagecode="1033" />
+    </Descriptions>
+` : "    <Descriptions />\n") + `    <Version>${pl.version}</Version>
+    <Managed>0</Managed>
+    <Publisher>
+      <UniqueName>${x(pub.uniqueName)}</UniqueName>
+      <LocalizedNames>
+        <LocalizedName description="${x(pub.displayName)}" languagecode="1033" />
+      </LocalizedNames>
+      <Descriptions />
+      ${nil("EMailAddress")}
+      ${nil("SupportingWebsiteUrl")}
+      <CustomizationPrefix>${x(pub.prefix.toLowerCase())}</CustomizationPrefix>
+      <CustomizationOptionValuePrefix>${pub.optionValuePrefix}</CustomizationOptionValuePrefix>
+      <Addresses>
+` + address(1) + address(2) + `      </Addresses>
+    </Publisher>
+    <RootComponents>
+${roots.join("\n")}
+    </RootComponents>
+    <MissingDependencies />
+  </SolutionManifest>
+</ImportExportXml>`;
+}
+function appTags(o) {
+  const first = o.screens[0];
+  const layout = o.layout ?? resolveLayout({ fit: o.responsive === false ? "fixed" : "responsive", size: "design", orientation: "auto", device: "any", lockOrientation: "auto" }, [{ name: first.name, width: first.width, height: first.height }]);
+  const phone = layout.device === "phone";
+  const portraitOk = !layout.lockOrientation || layout.orientation === "portrait";
+  const landscapeOk = !layout.lockOrientation || layout.orientation === "landscape";
+  const hasComponent = o.screens.some((s) => (s.components ?? []).length > 0);
+  return JSON.stringify({
+    primaryDeviceWidth: String(layout.width),
+    primaryDeviceHeight: String(layout.height),
+    supportsPortrait: String(portraitOk),
+    supportsLandscape: String(landscapeOk),
+    primaryFormFactor: phone ? "Phone" : "Tablet",
+    showStatusBar: "false",
+    publisherVersion: "3.26084.8",
+    minimumRequiredApiVersion: "2.2.0",
+    hasComponent: String(hasComponent),
+    hasUnlockedComponent: String(hasComponent),
+    isUnifiedRootApp: "false"
+  });
+}
+function customizationsXml(pl, o, now) {
+  const app = o.app;
+  const color = hexToRgba(app.settings?.color) ?? "RGBA(0,176,240,1)";
+  const deps = [
+    ...pl.flows.map((f) => ({ dependencyid: f.workflowId.toLowerCase(), componenttype: 29, componenttypeplatformname: "Workflow" })),
+    ...pl.envVars.map((v) => ({ logicalname: v.schemaName, componenttype: 380, componenttypeplatformname: "EnvironmentVariableDefinition" }))
+  ];
+  const nil = (t) => `<${t} xsi:nil="true"></${t}>`;
+  const workflows = pl.flows.map((f) => {
+    const id = f.workflowId.toLowerCase();
+    return `    <Workflow WorkflowId="{${id}}" Name="${x(f.displayName)}">
+      <JsonFileName>/${flowFile(f)}</JsonFileName>
+      <Type>1</Type>
+      <Subprocess>0</Subprocess>
+      <Category>5</Category>
+      <Mode>0</Mode>
+      <Scope>4</Scope>
+      <OnDemand>0</OnDemand>
+      <TriggerOnCreate>0</TriggerOnCreate>
+      <TriggerOnDelete>0</TriggerOnDelete>
+      <AsyncAutodelete>0</AsyncAutodelete>
+      <SyncWorkflowLogOnFailure>0</SyncWorkflowLogOnFailure>
+      <StateCode>1</StateCode>
+      <StatusCode>2</StatusCode>
+      <RunAs>1</RunAs>
+      <IsTransacted>1</IsTransacted>
+      <IntroducedVersion>1.0.0.0</IntroducedVersion>
+      <IsCustomizable>1</IsCustomizable>
+      <BusinessProcessType>0</BusinessProcessType>
+      <IsCustomProcessingStepAllowedForOtherPublishers>1</IsCustomProcessingStepAllowedForOtherPublishers>
+      <ModernFlowType>0</ModernFlowType>
+      <PrimaryEntity>none</PrimaryEntity>
+      <LocalizedNames>
+        <LocalizedName languagecode="1033" description="${x(f.displayName)}" />
+      </LocalizedNames>
+    </Workflow>
+`;
+  }).join("");
+  const refs = pl.connectionRefs.map(
+    (c) => `    <connectionreference connectionreferencelogicalname="${x(c.logicalName)}">
+      <connectionreferencedisplayname>${x(c.displayName)}</connectionreferencedisplayname>
+      <connectorid>/providers/Microsoft.PowerApps/apis/${x(c.connector)}</connectorid>
+      <iscustomizable>1</iscustomizable>
+      <promptingbehavior>0</promptingbehavior>
+      <statecode>0</statecode>
+      <statuscode>1</statuscode>
+    </connectionreference>
+`
+  ).join("");
+  return '<ImportExportXml xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" OrganizationVersion="9.2.26104.168" OrganizationSchemaType="Standard" CRMServerServiceabilityVersion="9.2.26104.00168">\n  <Entities></Entities>\n  <Roles></Roles>\n' + (workflows ? `  <Workflows>
+${workflows}  </Workflows>
+` : "  <Workflows></Workflows>\n") + `  <FieldSecurityProfiles></FieldSecurityProfiles>
+  <Templates />
+  <EntityMaps />
+  <EntityRelationships />
+  <OrganizationSettings />
+  <optionsets />
+  <CustomControls />
+  <EntityDataProviders />
+  <CanvasApps>
+    <CanvasApp>
+      <Name>${x(pl.appLogicalName)}</Name>
+      <AppVersion>${now.toISOString().replace(/\.\d+Z$/, "Z")}</AppVersion>
+      <Status>Ready</Status>
+      <CreatedByClientVersion>3.26084.8.0</CreatedByClientVersion>
+      <MinClientVersion>3.26084.8.0</MinClientVersion>
+      <Tags>${x(appTags(app))}</Tags>
+      <IsCdsUpgraded>0</IsCdsUpgraded>
+      ${nil("GalleryItemId")}
+      <BackgroundColor>${color}</BackgroundColor>
+      <DisplayName>${x(app.appName)}</DisplayName>
+` + (app.settings?.description ? `      <Description>${x(app.settings.description.slice(0, 2e3))}</Description>
+` : `      ${nil("Description")}
+`) + `      ${nil("CommitMessage")}
+      ${nil("Publisher")}
+      <AuthorizationReferences>[]</AuthorizationReferences>
+      <ConnectionReferences>{}</ConnectionReferences>
+      <DatabaseReferences>{}</DatabaseReferences>
+      <AppComponents>[]</AppComponents>
+      <AppComponentDependencies>[]</AppComponentDependencies>
+      <CanConsumeAppPass>0</CanConsumeAppPass>
+      <CanvasAppType>0</CanvasAppType>
+      <BypassConsent>0</BypassConsent>
+      <AdminControlBypassConsent>0</AdminControlBypassConsent>
+      ${nil("EmbeddedApp")}
+      <IntroducedVersion>1.0</IntroducedVersion>
+      <CdsDependencies>${x(JSON.stringify({ cdsdependencies: deps }))}</CdsDependencies>
+      <IsCustomizable>1</IsCustomizable>
+      <DocumentUri>/CanvasApps/${x(pl.appLogicalName)}_DocumentUri.msapp</DocumentUri>
+    </CanvasApp>
+  </CanvasApps>
+` + (refs ? `  <connectionreferences>
+${refs}  </connectionreferences>
+` : "") + "  <Languages>\n    <Language>1033</Language>\n  </Languages>\n</ImportExportXml>";
+}
+function envVarXml(v) {
+  return `<environmentvariabledefinition schemaname="${x(v.schemaName)}">
+` + (v.apiId ? `  <apiid>${x(v.apiId)}</apiid>
+` : "") + `  <displayname default="${x(v.displayName)}">
+    <label description="${x(v.displayName)}" languagecode="1033" />
+  </displayname>
+  <description default="${x(v.hint)}">
+    <label description="${x(v.hint)}" languagecode="1033" />
+  </description>
+  <introducedversion>1.0.0.0</introducedversion>
+  <iscustomizable>1</iscustomizable>
+  <isrequired>0</isrequired>
+` + (v.parameterKey ? `  <parameterkey>${v.parameterKey}</parameterkey>
+` : "") + (v.parent ? `  <parentdefinitionid>
+    <schemaname>${x(v.parent)}</schemaname>
+  </parentdefinitionid>
+` : "") + `  <secretstore>0</secretstore>
+  <type>${ENV_TYPE[v.kind]}</type>
+</environmentvariabledefinition>`;
+}
+function flowFile(f) {
+  return `Workflows/${f.displayName.replace(/[^A-Za-z0-9]/g, "") || "Flow"}-${f.workflowId.toUpperCase()}.json`;
+}
+var CONTENT_TYPES = '<?xml version="1.0" encoding="utf-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/octet-stream" /><Default Extension="json" ContentType="application/octet-stream" /><Default Extension="msapp" ContentType="application/octet-stream" /></Types>';
+var utf8 = (s) => new TextEncoder().encode(s);
+function solutionFiles(o) {
+  const pl = solutionPlan(o);
+  const now = o.app.now ?? /* @__PURE__ */ new Date();
+  const msapp = zipStore(msappFiles(o.app), now);
+  const files = [
+    { name: "[Content_Types].xml", data: utf8(BOM + CONTENT_TYPES) },
+    { name: "solution.xml", data: utf8(solutionXml(pl)) },
+    { name: "customizations.xml", data: utf8(customizationsXml(pl, o, now)) },
+    { name: `CanvasApps/${pl.appLogicalName}_DocumentUri.msapp`, data: msapp }
+  ];
+  for (const v of pl.envVars) files.push({ name: `environmentvariabledefinitions/${v.schemaName}/environmentvariabledefinition.xml`, data: utf8(envVarXml(v)) });
+  for (const f of pl.flows) files.push({ name: flowFile(f), data: utf8(typeof f.json === "string" ? f.json : JSON.stringify(f.json)) });
+  return files;
+}
+function buildSolution(o) {
+  return zipStore(solutionFiles(o), o.app.now);
+}
+function deploymentSettings(pl, values = {}) {
+  return {
+    EnvironmentVariables: pl.envVars.map((v) => ({ SchemaName: v.schemaName, Value: values[v.schemaName] ?? v.value ?? "" })),
+    ConnectionReferences: pl.connectionRefs.map((c) => ({ LogicalName: c.logicalName, ConnectionId: values[c.logicalName] ?? "", ConnectorId: `/providers/Microsoft.PowerApps/apis/${c.connector}` }))
+  };
+}
+function solutionSteps(pl, zipName) {
+  const steps = [
+    `Import ${zipName}: in make.powerapps.com open Solutions > Import solution, or run pac solution import --path ${zipName} --settings-file deploymentSettings.dev.json.`
+  ];
+  if (pl.connectionRefs.length) steps.push(`Pick a connection for ${pl.connectionRefs.map((c) => c.displayName).join(", ")} when the import asks (or put its id in ConnectionId in the settings file).`);
+  if (pl.envVars.length) steps.push(`Fill in the environment variables when the import asks (or in the settings file): ${pl.envVars.map((v) => v.schemaName).join(", ")}.`);
+  if (pl.envVars.some((v) => v.parameterKey === "table"))
+    steps.push("Add each SharePoint list in Studio (Data > Add data > SharePoint). When Studio offers environment variables for the site and list, pick this solution's ones, so test and prod point at their own lists.");
+  return steps;
+}
+
 // src/core/index.ts
 function convertFrame(root, assets, options = {}, usedNames, mediaPool) {
   const o = { ...defaultOptions, ...options };
@@ -9441,6 +9773,7 @@ export {
   CANVAS_COMPONENT,
   CONTROL,
   Converter,
+  DEFAULT_PUBLISHER,
   DEVICE_LABELS,
   FOCUS_COLOR,
   HUGE_IMAGE_PX,
@@ -9449,6 +9782,7 @@ export {
   OVERLAY_VAR,
   SELECTED_WORD,
   SHADOW_PRESETS,
+  SHAREPOINT_CONNECTOR,
   SIZE_PRESETS,
   SNAPSHOT_FORMAT,
   SP_COLUMN_LABELS,
@@ -9466,6 +9800,7 @@ export {
   breakpointsFor,
   buildContext,
   buildMsapp,
+  buildSolution,
   buildVariables,
   canSort,
   checklistItems,
@@ -9490,6 +9825,7 @@ export {
   defaultAppLayout,
   defaultAppSettings,
   defaultOptions,
+  deploymentSettings,
   descendants,
   designCheck,
   deviceLabel,
@@ -9568,6 +9904,10 @@ export {
   signature,
   snapshotFromRest,
   sniffMime,
+  solutionErrors,
+  solutionFiles,
+  solutionPlan,
+  solutionSteps,
   splitLookup,
   stateLooksOf,
   stripDataName,

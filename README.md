@@ -213,7 +213,11 @@ What changes for Dataverse:
 
 How to try it: link `Accounts` to the Dataverse Accounts table, convert, import, and add Accounts from **Add data**. The search box, the category dropdown and the Sort button work with no formula errors or delegation warnings.
 
-Not yet: image and attachment columns, saving back to the list (forms), and lists in other environments (solutions and environment variables) are later phases.
+Not yet: image and attachment columns and saving back to the list (forms) are later phases. For lists in other environments, see the next section.
+
+## Dev, test and prod: solutions
+
+`--solution` (command line) or **Download solution** (web page, under the app download) puts the app in a Power Platform solution `.zip`, with an environment variable for each SharePoint site and list, a connection reference for SharePoint, and a `deploymentSettings.json` for `pac solution import --settings-file`. Import it with **Solutions > Import solution**: the wizard asks for the connection and shows each variable as a site or list picker. Set your own publisher with `--publisher Contoso --prefix con`. Details, naming and a pipeline example: [docs/SOLUTIONS.md](docs/SOLUTIONS.md).
 
 ## Light and dark theme at run time
 
