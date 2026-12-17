@@ -104,6 +104,18 @@ export interface Control {
   children: Control[];
 }
 
+/** A converter warning tied to the layer it is about, for the design check and its select-layer links. */
+export interface Issue {
+  /** Same text as the matching entry in ScreenResult.warnings. */
+  message: string;
+  /** One-line fix the designer can make in Figma. */
+  fix?: string;
+  /** 'warning': the result looks different from Figma. 'info': close enough, worth a look. */
+  severity: 'warning' | 'info';
+  nodeId?: string;
+  nodeName?: string;
+}
+
 export interface ScreenResult {
   kind: 'screen' | 'container';
   name: string;
@@ -112,6 +124,8 @@ export interface ScreenResult {
   screenProps: Record<string, string>;
   controls: Control[];
   warnings: string[];
+  /** The warnings again, one per layer, with the layer id and a fix. */
+  issues: Issue[];
   stats: Record<string, number>;
   media: MediaFile[];
   /** Controls that show sample values and should read from a data source ({Source.Field} layers and galleries). */
@@ -201,6 +215,7 @@ const GENERIC = /^(frame|group|rectangle|ellipse|vector|line|text|container|comp
 export class Converter {
   private names: Set<string>;
   private warnings = new Set<string>();
+  private issues = new Map<string, Issue>();
   private stats: Record<string, number> = {};
   private media = new Map<string, MediaFile>(); // data URI -> media file
   /** Control name -> the layer it was made from, for accessibility labels. */
@@ -239,13 +254,13 @@ export class Converter {
       else if (r.kind === 'url') parts.push(`Launch(${fxString(r.url)})`);
       else if (r.kind === 'navigate') {
         if (!r.targetName && !this.o.screenNames?.has(r.targetId)) {
-          this.warn(`"${n.name}": its prototype link points at a frame that was not found; the click does nothing.`);
+          this.warn(`"${n.name}": its prototype link points at a frame that was not found; the click does nothing.`, n, 'Link it to a frame in this file, or remove the interaction.');
           continue;
         }
         const target = this.o.screenNames?.get(r.targetId) ?? screenNameFor(r.targetName ?? '');
         parts.push(`Navigate(${target}, ScreenTransition.None)`);
         this.navTargets.add(target);
-      } else this.warn(`"${n.name}": prototype overlays are not converted; add the popup logic in Power Apps.`);
+      } else this.warn(`"${n.name}": prototype overlays are not converted; add the popup logic in Power Apps.`, n, 'Build the popup as a frame on the screen; show it with a variable in Power Apps.');
     }
     return parts.length ? parts.join('; ') : null;
   }
@@ -280,8 +295,21 @@ export class Converter {
     });
   }
 
-  private warn(msg: string) {
+  private warn(msg: string, n?: IRNode, fix?: string, severity: Issue['severity'] = 'warning') {
     this.warnings.add(msg);
+    const key = msg + '\u0000' + (n?.id ?? '');
+    if (!this.issues.has(key)) this.issues.set(key, { message: msg, fix, severity, nodeId: n?.id, nodeName: n?.name });
+  }
+
+  /** Effects and blending that Power Apps cannot draw. */
+  private effectWarnings(n: IRNode, role: Role) {
+    if (n.innerShadow) this.warn(`"${n.name}": inner shadows are not supported and were dropped.`, n, 'Remove the inner shadow, or use a border instead.');
+    if (n.blendMode && !['NORMAL', 'PASS_THROUGH'].includes(n.blendMode))
+      this.warn(`"${n.name}": blend mode ${n.blendMode.toLowerCase().replace(/_/g, ' ')} is not supported; the layer shows with normal blending.`, n, 'Set the blend mode to Normal, or flatten the layer into an image.');
+    if (n.blurred) {
+      if (role === 'vector') this.warn(`"${n.name}": the blur is kept by exporting the layer as a picture, so its contents cannot be edited in Power Apps.`, n, 'Remove the blur to get editable controls.', 'info');
+      else this.warn(`"${n.name}": blur effects are not supported and were dropped.`, n, 'Remove the blur, or flatten the layer into an image.');
+    }
   }
 
   private count(kind: string) {
@@ -289,29 +317,14 @@ export class Converter {
   }
 
   makeName(prefix: string, n: IRNode | null, fallback = ''): string {
-    let base = n ? stripDataName(n.name) : fallback;
-    if (n && (GENERIC.test(base) || base === '')) {
-      const ref = parseDataName(n.name);
-      base = ref ? ref.field ?? ref.source : n.type === 'TEXT' && n.text ? n.text.characters.split(/\s+/).slice(0, 3).join(' ') : fallback;
-    }
-    let pascal = base
-      .normalize('NFKD')
-      .replace(/[^A-Za-z0-9 _/-]/g, '')
-      .split(/[\s_/-]+/)
-      .filter(Boolean)
-      .map((w) => w[0].toUpperCase() + w.slice(1))
-      .join('')
-      .slice(0, 32);
-    if (/^[0-9]/.test(pascal)) pascal = '_' + pascal;
-    let name = prefix + (pascal || 'Item');
-    if (this.names.has(name.toLowerCase())) {
-      let i = 2;
-      while (this.names.has(`${name}${i}`.toLowerCase())) i++;
-      name = `${name}${i}`;
-    }
-    this.names.add(name.toLowerCase());
-    if (n) this.nodeOf.set(name, n);
-    return name;
+    const ref = n ? parseDataName(n.name) : null;
+    const src = n && ref ? { ...n, name: stripDataName(n.name) || ref.field || ref.source } : n;
+    const name = controlName(prefix, src, fallback);
+    let out = name;
+    for (let i = 2; this.names.has(out.toLowerCase()); i++) out = `${name}${i}`;
+    this.names.add(out.toLowerCase());
+    if (n) this.nodeOf.set(out, n);
+    return out;
   }
 
   // ----- entry point -----
@@ -347,8 +360,11 @@ export class Converter {
     if (this.o.accessibility !== false) {
       applyAccessibility(controls, this.nodeOf);
       for (const i of contrastIssues(root, (n) => n !== root && classify(n, this.o) === 'input')) // hint text is meant to be faint
-        this.warn(`Accessibility: "${i.node.name}" text has ${i.ratio}:1 contrast with its background; WCAG AA needs ${i.needed}:1.`);
+        this.warn(`Accessibility: "${i.node.name}" text has ${i.ratio}:1 contrast with its background; WCAG AA needs ${i.needed}:1.`, i.node, 'Darken the text or lighten its background (or the reverse) until the contrast passes.');
     }
+    const missing = [...this.navTargets]
+      .filter((t) => t !== name && ![...(this.o.screenNames?.values() ?? [])].includes(t))
+      .map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`);
     return {
       kind,
       name,
@@ -356,7 +372,8 @@ export class Converter {
       height: root.height,
       screenProps,
       controls,
-      warnings: [...this.warnings, ...[...this.navTargets].filter((t) => t !== name && ![...(this.o.screenNames?.values() ?? [])].includes(t)).map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`)],
+      warnings: [...this.warnings, ...missing],
+      issues: [...this.issues.values(), ...missing.map((m): Issue => ({ message: m, fix: 'Select that frame too and convert them together.', severity: 'warning' }))],
       stats: this.stats,
       media: [...this.media.values()],
       data: this.data,
@@ -393,12 +410,13 @@ export class Converter {
       if (vis2) w.props.Visible = vis2;
       return w;
     }
-    this.warn(`"${n.name}": a click action on this kind of control was not added.`);
+    this.warn(`"${n.name}": a click action on this kind of control was not added.`, n, 'Put the interaction on the frame around this layer instead.');
     return c;
   }
 
   private nodeInner(n: IRNode, place: Placement, op: number, bind: Bindings): Control | null {
     const role: Role = classify(n, this.o);
+    if (role !== 'skip') this.effectWarnings(n, role);
     const eff = op * n.opacity;
     switch (role) {
       case 'skip':
@@ -437,7 +455,7 @@ export class Converter {
     let run = layout && (this.o.detectGalleries || named) && bind.size === 0 ? findRepeatRun(n, this.o) : null;
     // A layer named {Orders} is a list even when the design draws only one or two rows.
     if (!run && named && layout && !layout.wrap && !kids.some((k) => k.child.absolute)) run = dataRun(kids);
-    if (named && !run) this.warn(`"${n.name}": a {Source} list needs auto layout and at least one row frame to become a gallery.`);
+    if (named && !run) this.warn(`"${n.name}": a {Source} list needs auto layout and at least one row frame to become a gallery.`, n, 'Turn on auto layout for the list and keep each row as its own frame.');
     for (let i = 0; i < kids.length; i++) {
       if (run && i === run.start) {
         out.push(this.gallery(n, kids.slice(run.start, run.end), op));
@@ -535,11 +553,11 @@ export class Converter {
     if (bound) return bound;
     const fills = n.fills;
     if (fills.length === 0) return null;
-    if (fills.length > 1) this.warn(`"${n.name}": several fills are stacked; only the top one was kept.`);
+    if (fills.length > 1) this.warn(`"${n.name}": several fills are stacked; only the top one was kept.`, n, 'Merge the fills into one color, or move the extra fill onto its own layer.');
     const top = fills[fills.length - 1];
     if (top.kind === 'solid') return rgba(top.color, op);
     if (top.kind === 'gradient') {
-      this.warn(`"${n.name}": gradient fill on a container was approximated with its first color.`);
+      this.warn(`"${n.name}": gradient fill on a container was approximated with its first color.`, n, 'Use a solid fill, or put the gradient on a rectangle inside the frame (it is exported as a picture).');
       return rgba(top.stops[0]?.color, op);
     }
     return null;
@@ -573,7 +591,7 @@ export class Converter {
     }
     const r = n.shadow.radius;
     p.DropShadow = r <= 4 ? 'DropShadow.Light' : r <= 12 ? 'DropShadow.Regular' : 'DropShadow.Bold';
-    this.warn(`"${n.name}": drop shadows map to Power Apps' fixed Light/Regular/Bold presets.`);
+    this.warn(`"${n.name}": drop shadows map to Power Apps' fixed Light/Regular/Bold presets.`, n, 'Nothing to do; check the shadow strength in Studio.', 'info');
   }
 
   private textProps(p: Record<string, string>, s: TextStyle, op: number, n?: IRNode) {
@@ -583,7 +601,7 @@ export class Converter {
     else if (KNOWN_FONTS[fam]) p.Font = KNOWN_FONTS[fam];
     else {
       p.Font = fxString(s.fontFamily);
-      this.warn(`Font "${s.fontFamily}" is not built into Power Apps; it shows only where the font is installed.`);
+      this.warn(`Font "${s.fontFamily}" is not built into Power Apps; it shows only where the font is installed.`, n, 'Use a built-in font such as Segoe UI, Open Sans, Lato or Arial.');
     }
     p.FontWeight = fontWeight(s.fontWeight);
     const sizeVar = n && this.v(n, 'fontSize');
@@ -592,7 +610,7 @@ export class Converter {
     if (s.italic) p.Italic = 'true';
     if (s.underline) p.Underline = 'true';
     if (s.strike) p.Strikethrough = 'true';
-    if (s.letterSpacing && Math.abs(s.letterSpacing) > 0.2) this.warn('Letter spacing is not supported in Power Apps and was dropped.');
+    if (s.letterSpacing && Math.abs(s.letterSpacing) > 0.2) this.warn('Letter spacing is not supported in Power Apps and was dropped.', n, 'Set letter spacing to 0 to see the real look.');
   }
 
   private zeroPadding(p: Record<string, string>) {
@@ -646,7 +664,7 @@ export class Converter {
     const html = `<div style='margin:0 0 -8px 0;height:${num(n.height)}px;overflow:hidden;text-align:${align};${lh}'>${spans}</div>`;
     p.HtmlText = bind.get(n.id) ?? `"${html.replace(/"/g, '""')}"`;
     this.zeroPadding(p);
-    if (t.alignV !== 'TOP') this.warn(`"${n.name}": mixed-style text is top aligned in an HTML text control.`);
+    if (t.alignV !== 'TOP') this.warn(`"${n.name}": mixed-style text is top aligned in an HTML text control.`, n, 'Nothing to do, or split it into one text layer per style to keep the alignment.', 'info');
     return { name: this.makeName('htm', n, 'RichText'), control: CONTROL.html, props: p, children: [] };
   }
 
@@ -686,7 +704,7 @@ export class Converter {
     if (src) p.Image = this.img(src, n.name);
     else {
       p.Image = 'SampleImage';
-      this.warn(`"${n.name}": the image could not be exported, so a sample image stands in.`);
+      this.warn(`"${n.name}": the image could not be exported, so a sample image stands in.`, n, 'Check that the image shows in Figma, then convert again.');
     }
     p.ImagePosition = position;
     p.Fill = 'RGBA(0, 0, 0, 0)';
@@ -701,10 +719,10 @@ export class Converter {
     this.imageProps(p, n, this.assets.imageFills.get(f.ref), pos);
     const bound = bind?.get(n.id);
     if (bound) p.Image = bound;
-    if (f.scaleMode === 'CROP') this.warn(`"${n.name}": cropped image fills are shown as Fill; adjust the crop in Power Apps if needed.`);
+    if (f.scaleMode === 'CROP') this.warn(`"${n.name}": cropped image fills are shown as Fill; adjust the crop in Power Apps if needed.`, n, 'Set the image fill to Fill or Fit, or export the cropped picture as its own image.');
     this.border(p, n, op);
     this.radius(p, n);
-    if (op < 0.99) this.warn(`"${n.name}": image opacity is not supported and was ignored.`);
+    if (op < 0.99) this.warn(`"${n.name}": image opacity is not supported and was ignored.`, n, 'Set the layer to 100% opacity, or bake the fade into the picture.');
     return { name: this.makeName('img', n, 'Image'), control: CONTROL.image, props: p, children: [] };
   }
 
@@ -735,8 +753,8 @@ export class Converter {
     const hasAbsolute = kids.some((k) => k.child.absolute);
     const auto = this.o.preserveAutoLayout && n.layout != null && !hasAbsolute ? n.layout : null;
     if (n.layout && hasAbsolute && this.o.preserveAutoLayout)
-      this.warn(`"${n.name}": auto layout with absolutely positioned children was converted to fixed positions.`);
-    if (n.layout?.counter === 'BASELINE') this.warn(`"${n.name}": baseline alignment is not available; items are top aligned.`);
+      this.warn(`"${n.name}": auto layout with absolutely positioned children was converted to fixed positions.`, n, 'Fine if intended; otherwise turn off Absolute position on those children.', 'info');
+    if (n.layout?.counter === 'BASELINE') this.warn(`"${n.name}": baseline alignment is not available; items are top aligned.`, n, 'Align the items to Top or Center.');
 
     const p: Record<string, string> = {};
     this.place(p, n, place);
@@ -746,7 +764,7 @@ export class Converter {
     this.radius(p, n);
     this.shadow(p, n);
     if (!n.clips && n.type !== 'GROUP' && kids.some((k) => k.x < 0 || k.y < 0 || k.x + k.width > n.width + 0.5 || k.y + k.height > n.height + 0.5))
-      this.warn(`"${n.name}": content overflows its frame; Power Apps containers always clip.`);
+      this.warn(`"${n.name}": content overflows its frame; Power Apps containers always clip.`, n, 'Turn on Clip content to preview the Power Apps result, or make the frame big enough.');
 
     let variant = 'ManualLayout';
     if (auto) {
@@ -882,7 +900,7 @@ export class Converter {
     p.HoverBorderColor = 'Self.BorderColor';
     p.PressedBorderColor = 'Self.BorderColor';
     p.FocusedBorderThickness = p.BorderThickness;
-    if (n.shadow) this.warn(`"${n.name}": buttons cannot have drop shadows in Power Apps; the shadow was dropped.`);
+    if (n.shadow) this.warn(`"${n.name}": buttons cannot have drop shadows in Power Apps; the shadow was dropped.`, n, 'Remove the shadow, or put the button in a frame that has the shadow.');
     return { name: this.makeName('btn', n, 'Button'), control: CONTROL.button, props: p, children: [] };
   }
 
@@ -1012,7 +1030,7 @@ export class Converter {
     });
     const source = listRef?.source ?? [...sources][0] ?? null;
     if (sources.size > 1 || (listRef && sources.size && !sources.has(listRef.source)))
-      this.warn(`"${parent.name}": its rows name fields of several sources (${[...new Set([listRef?.source, ...sources].filter(Boolean))].join(', ')}); the gallery lists ${source}, so look the others up (LookUp) in Power Apps.`);
+      this.warn(`"${parent.name}": its rows name fields of several sources (${[...new Set([listRef?.source, ...sources].filter(Boolean))].join(', ')}); the gallery lists ${source}, so look the others up (LookUp) in Power Apps.`, parent, 'Name every field in a row after the same source.');
     const fieldName = (n: IRNode, fb: string) => {
       let b = (GENERIC.test(n.name) ? fb : n.name).replace(/[^A-Za-z0-9]/g, '') || fb;
       if (/^[0-9]/.test(b)) b = 'F' + b;
@@ -1108,7 +1126,7 @@ export class Converter {
         ? `Set Items to ${fxIdent(source)}${cols ? ` (the rows show ${cols})` : ''}.`
         : `Set Items to your data source${cols ? ` and rename the columns ${cols} in the row controls to its fields` : ''}. Name the list {Source} in Figma to skip this.`,
     });
-    if (source) this.warn(`Data: ${galName} shows sample rows; set its Items to ${fxIdent(source)} for live data.`);
+    if (source) this.warn(`Data: ${galName} shows sample rows; set its Items to ${fxIdent(source)} for live data.`, parent, undefined, 'info');
     return {
       name: galName,
       control: CONTROL.gallery,
@@ -1200,4 +1218,74 @@ export function guessConstraint(dir: 'h' | 'v', pos: number, size: number, paren
   }
   if (end <= parent * 0.12 && start >= parent * 0.5 && size <= parent * 0.3) return 'MAX';
   return 'MIN';
+}
+
+// ---------- control names ----------
+
+/** Words a layer name may repeat that the role prefix already says (btnPrimaryButton -> btnPrimary). */
+const ROLE_WORDS: Record<string, string[]> = {
+  btn: ['button', 'btn', 'cta'],
+  txt: ['input', 'textinput', 'textfield', 'textbox', 'field', 'txt'],
+  lbl: ['label', 'text', 'lbl'],
+  htm: ['text', 'richtext', 'htm'],
+  gal: ['list', 'gallery', 'gal'],
+  con: ['container', 'frame', 'wrapper', 'con'],
+  grp: ['group', 'grp'],
+  img: ['image', 'img', 'photo', 'picture'],
+  ico: ['icon', 'ico'],
+  vec: ['vector', 'vec'],
+  drp: ['dropdown', 'select', 'combobox', 'drp'],
+  chk: ['checkbox', 'check', 'chk'],
+  tgl: ['toggle', 'switch', 'tgl'],
+  dte: ['datepicker', 'date', 'picker', 'dte'],
+  rec: ['rectangle', 'rect', 'rec'],
+  shp: ['shape', 'shp'],
+  cir: ['circle', 'ellipse', 'cir'],
+  lin: ['line', 'divider', 'separator', 'lin'],
+};
+
+/** Prefixes of controls people wire up; a generic layer name falls back to the control's own text. */
+const TEXT_NAMED = new Set(['btn', 'txt', 'drp', 'chk', 'tgl', 'dte']);
+
+/** Whether a layer name says nothing about the layer (Frame 12, Rectangle 3, Group). */
+export const isGenericName = (name: string) => name.trim() === '' || GENERIC.test(name.trim());
+
+function words(s: string): string[] {
+  return s
+    .normalize('NFKD')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2') // camelCase -> camel Case
+    .replace(/\b\w+\s*=\s*/g, ' ') // variant syntax: "State=Default, Size=Large" -> "Default Large"
+    .replace(/[^A-Za-z0-9]+/g, ' ')
+    .split(' ')
+    .filter(Boolean);
+}
+
+/** First words of the first text inside a layer: what a reader calls the control ("Sign in"). */
+function textHint(n: IRNode): string {
+  const t = n.type === 'TEXT' ? n : textDescendants(n)[0];
+  return t?.text ? t.text.characters.split(/\s+/).slice(0, 3).join(' ') : '';
+}
+
+/**
+ * Predictable control name: role prefix + PascalCase layer name, without the role words the
+ * prefix already says. Generic layer names fall back to the control's text, then to `fallback`.
+ * Not unique on its own: Converter.makeName adds a number when a name is taken.
+ */
+export function controlName(prefix: string, n: IRNode | null, fallback = ''): string {
+  const drop = new Set(ROLE_WORDS[prefix] ?? []);
+  const strip = (x: string) => words(x).filter((w) => !drop.has(w.toLowerCase()));
+  let ws: string[] = [];
+  if (n && !isGenericName(n.name)) ws = strip(n.name);
+  else if (!n) ws = words(fallback);
+  if (!ws.length && n && (n.type === 'TEXT' || TEXT_NAMED.has(prefix))) ws = strip(textHint(n));
+  if (!ws.length) ws = words(fallback);
+  // SHOUTED names read as words (SIGN IN -> SignIn); a short capital word in a normal name stays (OK, ID).
+  const shouted = ws.join('') === ws.join('').toUpperCase();
+  let pascal = ws
+    .map((w) => ((shouted || w.length > 3) && w === w.toUpperCase() ? w[0] + w.slice(1).toLowerCase() : w))
+    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .join('')
+    .slice(0, 32);
+  if (/^[0-9]/.test(pascal)) pascal = '_' + pascal;
+  return prefix + (pascal || 'Item');
 }

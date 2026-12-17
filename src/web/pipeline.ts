@@ -3,7 +3,7 @@
 import {
   fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions,
   buildVariables, themeOnStart, appYaml, mergeFormulas, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen,
-  toYaml, formulaNamesById, screensYaml, buildMsapp, type ScreenResult, type ConvertOptions, type Assets, type MediaFile,
+  toYaml, formulaNamesById, screensYaml, buildMsapp, dataChecklist, type ScreenResult, type ConvertOptions, type Assets, type MediaFile,
   type VariablesMeta,
 } from '../core';
 
@@ -153,6 +153,10 @@ export async function convert(
     const merged = mergeFormulas(existingFormulas, variables.count ? variables.formulas : '');
     files.push({ name: 'App.Formulas.txt', kind: 'formulas', text: merged.text, label: 'App.Formulas', warnings: [] });
     files.push({ name: 'App.pa.yaml', kind: 'formulas', text: appYaml(merged.text), label: 'App.pa.yaml', warnings: [] });
+  }
+  if (o.output === 'screen' && results.length) {
+    const appName = String(file?.name || 'the app');
+    files.push({ name: 'DataChecklist.md', kind: 'report', text: dataChecklist(results, appName), label: 'Data checklist', warnings: [] });
   }
   // Whole app in one file: open it with Apps > Import app > From file. Pictures must be inline for that.
   let app: Output['app'];

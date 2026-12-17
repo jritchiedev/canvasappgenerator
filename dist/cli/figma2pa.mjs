@@ -223,16 +223,16 @@ function applyAccessibility(controls, nodeOf) {
     const clickable = p.OnSelect != null;
     if (isType(c, "Classic/Button")) {
       if (p.Text === '""') {
-        const words = labelFor(n, "text") || "Button";
-        p.Text = fxStr(words);
+        const words2 = labelFor(n, "text") || "Button";
+        p.Text = fxStr(words2);
         p.Color = p.HoverColor = p.PressedColor = p.DisabledColor = "RGBA(0, 0, 0, 0)";
         p.Size = "1";
       }
       focusRing(p);
       p.TabIndex = "0";
     } else if (isType(c, "Classic/TextInput")) {
-      const words = labelFor(n);
-      p.AccessibleLabel = words ? fxStr(words) : p.HintText ? "Self.HintText" : '"Text input"';
+      const words2 = labelFor(n);
+      p.AccessibleLabel = words2 ? fxStr(words2) : p.HintText ? "Self.HintText" : '"Text input"';
       focusRing(p);
     } else if (isType(c, "Classic/DropDown") || isType(c, "Classic/DatePicker") || isType(c, "Classic/Toggle")) {
       p.AccessibleLabel = fxStr(labelFor(n, "text") || (isType(c, "Classic/Toggle") ? "Switch" : isType(c, "Classic/DatePicker") ? "Date" : "Choose an option"));
@@ -245,12 +245,12 @@ function applyAccessibility(controls, nodeOf) {
       const ref = parseDataName(n?.name);
       p.AccessibleLabel = fxStr(labelFor(n) || (ref ? humanize(ref.source) : "") || "List");
     } else if (isType(c, "Image")) {
-      const words = labelFor(n);
+      const words2 = labelFor(n);
       if (clickable) {
-        p.AccessibleLabel = fxStr(words || "Image button");
+        p.AccessibleLabel = fxStr(words2 || "Image button");
         p.TabIndex = "0";
         focusRing(p);
-      } else p.AccessibleLabel = words && !inGallery ? fxStr(words) : '""';
+      } else p.AccessibleLabel = words2 && !inGallery ? fxStr(words2) : '""';
     } else if (isType(c, "Label") || isType(c, "Rectangle")) {
       if (clickable) {
         p.TabIndex = "0";
@@ -424,6 +424,7 @@ var Converter = class {
     this.o = o;
     this.mediaPool = mediaPool;
     this.warnings = /* @__PURE__ */ new Set();
+    this.issues = /* @__PURE__ */ new Map();
     this.stats = {};
     this.media = /* @__PURE__ */ new Map();
     // data URI -> media file
@@ -459,13 +460,13 @@ var Converter = class {
       else if (r.kind === "url") parts.push(`Launch(${fxString(r.url)})`);
       else if (r.kind === "navigate") {
         if (!r.targetName && !this.o.screenNames?.has(r.targetId)) {
-          this.warn(`"${n.name}": its prototype link points at a frame that was not found; the click does nothing.`);
+          this.warn(`"${n.name}": its prototype link points at a frame that was not found; the click does nothing.`, n, "Link it to a frame in this file, or remove the interaction.");
           continue;
         }
         const target = this.o.screenNames?.get(r.targetId) ?? screenNameFor(r.targetName ?? "");
         parts.push(`Navigate(${target}, ScreenTransition.None)`);
         this.navTargets.add(target);
-      } else this.warn(`"${n.name}": prototype overlays are not converted; add the popup logic in Power Apps.`);
+      } else this.warn(`"${n.name}": prototype overlays are not converted; add the popup logic in Power Apps.`, n, "Build the popup as a frame on the screen; show it with a variable in Power Apps.");
     }
     return parts.length ? parts.join("; ") : null;
   }
@@ -494,29 +495,33 @@ var Converter = class {
       todo: `Show the ${ref.field} field of the ${ref.source} record this screen is about, for example Gallery.Selected.${fxIdent(ref.field ?? "")}.`
     });
   }
-  warn(msg) {
+  warn(msg, n, fix, severity = "warning") {
     this.warnings.add(msg);
+    const key = msg + "\0" + (n?.id ?? "");
+    if (!this.issues.has(key)) this.issues.set(key, { message: msg, fix, severity, nodeId: n?.id, nodeName: n?.name });
+  }
+  /** Effects and blending that Power Apps cannot draw. */
+  effectWarnings(n, role) {
+    if (n.innerShadow) this.warn(`"${n.name}": inner shadows are not supported and were dropped.`, n, "Remove the inner shadow, or use a border instead.");
+    if (n.blendMode && !["NORMAL", "PASS_THROUGH"].includes(n.blendMode))
+      this.warn(`"${n.name}": blend mode ${n.blendMode.toLowerCase().replace(/_/g, " ")} is not supported; the layer shows with normal blending.`, n, "Set the blend mode to Normal, or flatten the layer into an image.");
+    if (n.blurred) {
+      if (role === "vector") this.warn(`"${n.name}": the blur is kept by exporting the layer as a picture, so its contents cannot be edited in Power Apps.`, n, "Remove the blur to get editable controls.", "info");
+      else this.warn(`"${n.name}": blur effects are not supported and were dropped.`, n, "Remove the blur, or flatten the layer into an image.");
+    }
   }
   count(kind) {
     this.stats[kind] = (this.stats[kind] ?? 0) + 1;
   }
   makeName(prefix, n, fallback = "") {
-    let base = n ? stripDataName(n.name) : fallback;
-    if (n && (GENERIC2.test(base) || base === "")) {
-      const ref = parseDataName(n.name);
-      base = ref ? ref.field ?? ref.source : n.type === "TEXT" && n.text ? n.text.characters.split(/\s+/).slice(0, 3).join(" ") : fallback;
-    }
-    let pascal2 = base.normalize("NFKD").replace(/[^A-Za-z0-9 _/-]/g, "").split(/[\s_/-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("").slice(0, 32);
-    if (/^[0-9]/.test(pascal2)) pascal2 = "_" + pascal2;
-    let name = prefix + (pascal2 || "Item");
-    if (this.names.has(name.toLowerCase())) {
-      let i = 2;
-      while (this.names.has(`${name}${i}`.toLowerCase())) i++;
-      name = `${name}${i}`;
-    }
-    this.names.add(name.toLowerCase());
-    if (n) this.nodeOf.set(name, n);
-    return name;
+    const ref = n ? parseDataName(n.name) : null;
+    const src = n && ref ? { ...n, name: stripDataName(n.name) || ref.field || ref.source } : n;
+    const name = controlName(prefix, src, fallback);
+    let out = name;
+    for (let i = 2; this.names.has(out.toLowerCase()); i++) out = `${name}${i}`;
+    this.names.add(out.toLowerCase());
+    if (n) this.nodeOf.set(out, n);
+    return out;
   }
   // ----- entry point -----
   convertFrame(root) {
@@ -548,8 +553,9 @@ var Converter = class {
     if (this.o.accessibility !== false) {
       applyAccessibility(controls, this.nodeOf);
       for (const i of contrastIssues(root, (n) => n !== root && classify(n, this.o) === "input"))
-        this.warn(`Accessibility: "${i.node.name}" text has ${i.ratio}:1 contrast with its background; WCAG AA needs ${i.needed}:1.`);
+        this.warn(`Accessibility: "${i.node.name}" text has ${i.ratio}:1 contrast with its background; WCAG AA needs ${i.needed}:1.`, i.node, "Darken the text or lighten its background (or the reverse) until the contrast passes.");
     }
+    const missing = [...this.navTargets].filter((t) => t !== name && ![...this.o.screenNames?.values() ?? []].includes(t)).map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`);
     return {
       kind,
       name,
@@ -557,7 +563,8 @@ var Converter = class {
       height: root.height,
       screenProps,
       controls,
-      warnings: [...this.warnings, ...[...this.navTargets].filter((t) => t !== name && ![...this.o.screenNames?.values() ?? []].includes(t)).map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`)],
+      warnings: [...this.warnings, ...missing],
+      issues: [...this.issues.values(), ...missing.map((m) => ({ message: m, fix: "Select that frame too and convert them together.", severity: "warning" }))],
       stats: this.stats,
       media: [...this.media.values()],
       data: this.data
@@ -591,11 +598,12 @@ var Converter = class {
       if (vis2) w.props.Visible = vis2;
       return w;
     }
-    this.warn(`"${n.name}": a click action on this kind of control was not added.`);
+    this.warn(`"${n.name}": a click action on this kind of control was not added.`, n, "Put the interaction on the frame around this layer instead.");
     return c;
   }
   nodeInner(n, place, op, bind) {
     const role = classify(n, this.o);
+    if (role !== "skip") this.effectWarnings(n, role);
     const eff = op * n.opacity;
     switch (role) {
       case "skip":
@@ -632,7 +640,7 @@ var Converter = class {
     const named = !!listRef && !listRef.field && bind.size === 0;
     let run = layout && (this.o.detectGalleries || named) && bind.size === 0 ? findRepeatRun(n, this.o) : null;
     if (!run && named && layout && !layout.wrap && !kids.some((k) => k.child.absolute)) run = dataRun(kids);
-    if (named && !run) this.warn(`"${n.name}": a {Source} list needs auto layout and at least one row frame to become a gallery.`);
+    if (named && !run) this.warn(`"${n.name}": a {Source} list needs auto layout and at least one row frame to become a gallery.`, n, "Turn on auto layout for the list and keep each row as its own frame.");
     for (let i = 0; i < kids.length; i++) {
       if (run && i === run.start) {
         out.push(this.gallery(n, kids.slice(run.start, run.end), op));
@@ -722,11 +730,11 @@ var Converter = class {
     if (bound) return bound;
     const fills = n.fills;
     if (fills.length === 0) return null;
-    if (fills.length > 1) this.warn(`"${n.name}": several fills are stacked; only the top one was kept.`);
+    if (fills.length > 1) this.warn(`"${n.name}": several fills are stacked; only the top one was kept.`, n, "Merge the fills into one color, or move the extra fill onto its own layer.");
     const top = fills[fills.length - 1];
     if (top.kind === "solid") return rgba(top.color, op);
     if (top.kind === "gradient") {
-      this.warn(`"${n.name}": gradient fill on a container was approximated with its first color.`);
+      this.warn(`"${n.name}": gradient fill on a container was approximated with its first color.`, n, "Use a solid fill, or put the gradient on a rectangle inside the frame (it is exported as a picture).");
       return rgba(top.stops[0]?.color, op);
     }
     return null;
@@ -757,7 +765,7 @@ var Converter = class {
     }
     const r = n.shadow.radius;
     p.DropShadow = r <= 4 ? "DropShadow.Light" : r <= 12 ? "DropShadow.Regular" : "DropShadow.Bold";
-    this.warn(`"${n.name}": drop shadows map to Power Apps' fixed Light/Regular/Bold presets.`);
+    this.warn(`"${n.name}": drop shadows map to Power Apps' fixed Light/Regular/Bold presets.`, n, "Nothing to do; check the shadow strength in Studio.", "info");
   }
   textProps(p, s, op, n) {
     const fam = s.fontFamily.toLowerCase();
@@ -766,7 +774,7 @@ var Converter = class {
     else if (KNOWN_FONTS[fam]) p.Font = KNOWN_FONTS[fam];
     else {
       p.Font = fxString(s.fontFamily);
-      this.warn(`Font "${s.fontFamily}" is not built into Power Apps; it shows only where the font is installed.`);
+      this.warn(`Font "${s.fontFamily}" is not built into Power Apps; it shows only where the font is installed.`, n, "Use a built-in font such as Segoe UI, Open Sans, Lato or Arial.");
     }
     p.FontWeight = fontWeight(s.fontWeight);
     const sizeVar = n && this.v(n, "fontSize");
@@ -775,7 +783,7 @@ var Converter = class {
     if (s.italic) p.Italic = "true";
     if (s.underline) p.Underline = "true";
     if (s.strike) p.Strikethrough = "true";
-    if (s.letterSpacing && Math.abs(s.letterSpacing) > 0.2) this.warn("Letter spacing is not supported in Power Apps and was dropped.");
+    if (s.letterSpacing && Math.abs(s.letterSpacing) > 0.2) this.warn("Letter spacing is not supported in Power Apps and was dropped.", n, "Set letter spacing to 0 to see the real look.");
   }
   zeroPadding(p) {
     p.PaddingTop = "0";
@@ -816,7 +824,7 @@ var Converter = class {
     const html = `<div style='margin:0 0 -8px 0;height:${num2(n.height)}px;overflow:hidden;text-align:${align};${lh}'>${spans}</div>`;
     p.HtmlText = bind.get(n.id) ?? `"${html.replace(/"/g, '""')}"`;
     this.zeroPadding(p);
-    if (t.alignV !== "TOP") this.warn(`"${n.name}": mixed-style text is top aligned in an HTML text control.`);
+    if (t.alignV !== "TOP") this.warn(`"${n.name}": mixed-style text is top aligned in an HTML text control.`, n, "Nothing to do, or split it into one text layer per style to keep the alignment.", "info");
     return { name: this.makeName("htm", n, "RichText"), control: CONTROL.html, props: p, children: [] };
   }
   shape(n, place, op, bind) {
@@ -852,7 +860,7 @@ var Converter = class {
     if (src) p.Image = this.img(src, n.name);
     else {
       p.Image = "SampleImage";
-      this.warn(`"${n.name}": the image could not be exported, so a sample image stands in.`);
+      this.warn(`"${n.name}": the image could not be exported, so a sample image stands in.`, n, "Check that the image shows in Figma, then convert again.");
     }
     p.ImagePosition = position;
     p.Fill = "RGBA(0, 0, 0, 0)";
@@ -866,10 +874,10 @@ var Converter = class {
     this.imageProps(p, n, this.assets.imageFills.get(f.ref), pos);
     const bound = bind?.get(n.id);
     if (bound) p.Image = bound;
-    if (f.scaleMode === "CROP") this.warn(`"${n.name}": cropped image fills are shown as Fill; adjust the crop in Power Apps if needed.`);
+    if (f.scaleMode === "CROP") this.warn(`"${n.name}": cropped image fills are shown as Fill; adjust the crop in Power Apps if needed.`, n, "Set the image fill to Fill or Fit, or export the cropped picture as its own image.");
     this.border(p, n, op);
     this.radius(p, n);
-    if (op < 0.99) this.warn(`"${n.name}": image opacity is not supported and was ignored.`);
+    if (op < 0.99) this.warn(`"${n.name}": image opacity is not supported and was ignored.`, n, "Set the layer to 100% opacity, or bake the fade into the picture.");
     return { name: this.makeName("img", n, "Image"), control: CONTROL.image, props: p, children: [] };
   }
   vector(n, place, op, bind) {
@@ -897,8 +905,8 @@ var Converter = class {
     const hasAbsolute = kids.some((k) => k.child.absolute);
     const auto = this.o.preserveAutoLayout && n.layout != null && !hasAbsolute ? n.layout : null;
     if (n.layout && hasAbsolute && this.o.preserveAutoLayout)
-      this.warn(`"${n.name}": auto layout with absolutely positioned children was converted to fixed positions.`);
-    if (n.layout?.counter === "BASELINE") this.warn(`"${n.name}": baseline alignment is not available; items are top aligned.`);
+      this.warn(`"${n.name}": auto layout with absolutely positioned children was converted to fixed positions.`, n, "Fine if intended; otherwise turn off Absolute position on those children.", "info");
+    if (n.layout?.counter === "BASELINE") this.warn(`"${n.name}": baseline alignment is not available; items are top aligned.`, n, "Align the items to Top or Center.");
     const p = {};
     this.place(p, n, place);
     const fill = this.solidFill(n, op);
@@ -907,7 +915,7 @@ var Converter = class {
     this.radius(p, n);
     this.shadow(p, n);
     if (!n.clips && n.type !== "GROUP" && kids.some((k) => k.x < 0 || k.y < 0 || k.x + k.width > n.width + 0.5 || k.y + k.height > n.height + 0.5))
-      this.warn(`"${n.name}": content overflows its frame; Power Apps containers always clip.`);
+      this.warn(`"${n.name}": content overflows its frame; Power Apps containers always clip.`, n, "Turn on Clip content to preview the Power Apps result, or make the frame big enough.");
     let variant = "ManualLayout";
     if (auto) {
       variant = "AutoLayout";
@@ -1032,7 +1040,7 @@ var Converter = class {
     p.HoverBorderColor = "Self.BorderColor";
     p.PressedBorderColor = "Self.BorderColor";
     p.FocusedBorderThickness = p.BorderThickness;
-    if (n.shadow) this.warn(`"${n.name}": buttons cannot have drop shadows in Power Apps; the shadow was dropped.`);
+    if (n.shadow) this.warn(`"${n.name}": buttons cannot have drop shadows in Power Apps; the shadow was dropped.`, n, "Remove the shadow, or put the button in a frame that has the shadow.");
     return { name: this.makeName("btn", n, "Button"), control: CONTROL.button, props: p, children: [] };
   }
   /** Position of a descendant relative to an ancestor. */
@@ -1151,7 +1159,7 @@ var Converter = class {
     });
     const source = listRef?.source ?? [...sources][0] ?? null;
     if (sources.size > 1 || listRef && sources.size && !sources.has(listRef.source))
-      this.warn(`"${parent.name}": its rows name fields of several sources (${[...new Set([listRef?.source, ...sources].filter(Boolean))].join(", ")}); the gallery lists ${source}, so look the others up (LookUp) in Power Apps.`);
+      this.warn(`"${parent.name}": its rows name fields of several sources (${[...new Set([listRef?.source, ...sources].filter(Boolean))].join(", ")}); the gallery lists ${source}, so look the others up (LookUp) in Power Apps.`, parent, "Name every field in a row after the same source.");
     const fieldName = (n, fb) => {
       let b = (GENERIC2.test(n.name) ? fb : n.name).replace(/[^A-Za-z0-9]/g, "") || fb;
       if (/^[0-9]/.test(b)) b = "F" + b;
@@ -1231,7 +1239,7 @@ ${itemsFx}`;
       field: null,
       todo: source ? `Set Items to ${fxIdent(source)}${cols ? ` (the rows show ${cols})` : ""}.` : `Set Items to your data source${cols ? ` and rename the columns ${cols} in the row controls to its fields` : ""}. Name the list {Source} in Figma to skip this.`
     });
-    if (source) this.warn(`Data: ${galName} shows sample rows; set its Items to ${fxIdent(source)} for live data.`);
+    if (source) this.warn(`Data: ${galName} shows sample rows; set its Items to ${fxIdent(source)} for live data.`, parent, void 0, "info");
     return {
       name: galName,
       control: CONTROL.gallery,
@@ -1305,6 +1313,48 @@ function guessConstraint(dir, pos, size, parent) {
   }
   if (end <= parent * 0.12 && start >= parent * 0.5 && size <= parent * 0.3) return "MAX";
   return "MIN";
+}
+var ROLE_WORDS = {
+  btn: ["button", "btn", "cta"],
+  txt: ["input", "textinput", "textfield", "textbox", "field", "txt"],
+  lbl: ["label", "text", "lbl"],
+  htm: ["text", "richtext", "htm"],
+  gal: ["list", "gallery", "gal"],
+  con: ["container", "frame", "wrapper", "con"],
+  grp: ["group", "grp"],
+  img: ["image", "img", "photo", "picture"],
+  ico: ["icon", "ico"],
+  vec: ["vector", "vec"],
+  drp: ["dropdown", "select", "combobox", "drp"],
+  chk: ["checkbox", "check", "chk"],
+  tgl: ["toggle", "switch", "tgl"],
+  dte: ["datepicker", "date", "picker", "dte"],
+  rec: ["rectangle", "rect", "rec"],
+  shp: ["shape", "shp"],
+  cir: ["circle", "ellipse", "cir"],
+  lin: ["line", "divider", "separator", "lin"]
+};
+var TEXT_NAMED = /* @__PURE__ */ new Set(["btn", "txt", "drp", "chk", "tgl", "dte"]);
+var isGenericName = (name) => name.trim() === "" || GENERIC2.test(name.trim());
+function words(s) {
+  return s.normalize("NFKD").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/\b\w+\s*=\s*/g, " ").replace(/[^A-Za-z0-9]+/g, " ").split(" ").filter(Boolean);
+}
+function textHint(n) {
+  const t = n.type === "TEXT" ? n : textDescendants(n)[0];
+  return t?.text ? t.text.characters.split(/\s+/).slice(0, 3).join(" ") : "";
+}
+function controlName(prefix, n, fallback = "") {
+  const drop = new Set(ROLE_WORDS[prefix] ?? []);
+  const strip = (x) => words(x).filter((w) => !drop.has(w.toLowerCase()));
+  let ws = [];
+  if (n && !isGenericName(n.name)) ws = strip(n.name);
+  else if (!n) ws = words(fallback);
+  if (!ws.length && n && (n.type === "TEXT" || TEXT_NAMED.has(prefix))) ws = strip(textHint(n));
+  if (!ws.length) ws = words(fallback);
+  const shouted = ws.join("") === ws.join("").toUpperCase();
+  let pascal2 = ws.map((w) => (shouted || w.length > 3) && w === w.toUpperCase() ? w[0] + w.slice(1).toLowerCase() : w).map((w) => w[0].toUpperCase() + w.slice(1)).join("").slice(0, 32);
+  if (/^[0-9]/.test(pascal2)) pascal2 = "_" + pascal2;
+  return prefix + (pascal2 || "Item");
 }
 
 // src/core/yaml.ts
@@ -1590,6 +1640,8 @@ function fromRest(n, names = {}, parentBox, parentLayout) {
     isMask: !!n.isMask,
     shadow: ds ? { radius: ds.radius ?? 0, offsetX: ds.offset?.x ?? 0, offsetY: ds.offset?.y ?? 0, color: col(ds.color) } : null,
     blurred: effects.some((e) => e.type === "LAYER_BLUR" || e.type === "BACKGROUND_BLUR"),
+    innerShadow: effects.some((e) => e.type === "INNER_SHADOW"),
+    blendMode: typeof n.blendMode === "string" ? n.blendMode : void 0,
     layout,
     child: { grow, stretch, absolute: n.layoutPositioning === "ABSOLUTE" },
     constraints: { h: constraintOf(n.constraints?.horizontal), v: constraintOf(n.constraints?.vertical) },
@@ -1899,6 +1951,7 @@ function convertBreakpointScreen(roots, assets, o, usedNames, mediaPool) {
   const base = name.replace(/Screen$/, "");
   const controls = [];
   const warnings = /* @__PURE__ */ new Set();
+  const issues = [];
   const stats = {};
   let media = [];
   const data = [];
@@ -1908,6 +1961,7 @@ function convertBreakpointScreen(roots, assets, o, usedNames, mediaPool) {
     const r = new Converter(assets, { ...o, output: "screen", name: void 0, screenNames, responsive: o.responsive === "off" ? "smart" : o.responsive }, usedNames, mediaPool).convertFrame(root);
     if (i === sorted.length - 1 || !Object.keys(screenProps).length) screenProps = r.screenProps;
     r.warnings.forEach((w) => warnings.add(w));
+    issues.push(...r.issues);
     for (const [k, v] of Object.entries(r.stats)) stats[k] = (stats[k] ?? 0) + v;
     media = r.media;
     data.push(...r.data ?? []);
@@ -1949,6 +2003,7 @@ function convertBreakpointScreen(roots, assets, o, usedNames, mediaPool) {
       `${name} holds ${sorted.length} layouts (${sorted.map((r) => Math.round(r.width)).join(", ")} px wide) and switches at ${cuts.join(", ")} px. Set App layout to Responsive (Settings > Display; older Studio: turn off Scale to fit) so the app follows the device width.`,
       ...warnings
     ],
+    issues,
     stats,
     media,
     data
@@ -7122,6 +7177,281 @@ function zipStore(files, when = /* @__PURE__ */ new Date()) {
   return out;
 }
 
+// src/core/designcheck.ts
+var HUGE_IMAGE_PX = 3e3;
+var INTERACTIVE = ["button", "input", "dropdown", "toggle", "checkbox", "datepicker"];
+var ROLE_NAME = {
+  button: "button",
+  input: "text input",
+  dropdown: "dropdown",
+  toggle: "toggle",
+  checkbox: "check box",
+  datepicker: "date picker"
+};
+function ruleOf(message) {
+  const rules = [
+    [/^Font "/, "font"],
+    [/prototype link points/, "broken-link"],
+    [/overlays are not converted/, "overlay"],
+    [/click action on this kind/, "click-target"],
+    [/several fills/, "stacked-fills"],
+    [/gradient fill/, "gradient"],
+    [/drop shadows map/, "shadow-preset"],
+    [/buttons cannot have drop shadows/, "button-shadow"],
+    [/inner shadows/, "inner-shadow"],
+    [/blend mode/, "blend-mode"],
+    [/blur/, "blur"],
+    [/Letter spacing/, "letter-spacing"],
+    [/mixed-style text/, "mixed-text"],
+    [/could not be exported/, "image-export"],
+    [/cropped image/, "image-crop"],
+    [/image opacity/, "image-opacity"],
+    [/absolutely positioned/, "absolute-children"],
+    [/baseline alignment/, "baseline"],
+    [/overflows its frame/, "overflow"],
+    [/^Clicks navigate to/, "missing-screen"],
+    [/holds \d+ layouts/, "breakpoints"]
+  ];
+  return rules.find(([re]) => re.test(message))?.[1] ?? "other";
+}
+function designCheck(input) {
+  const o = { ...defaultOptions, output: "screen", ...input.options };
+  const issues = [];
+  for (const root of input.roots) {
+    const assets = emptyAssets();
+    const plan = planAssets(root, o);
+    for (const id of plan.svgNodes) assets.nodes.set(id, "data:image/svg+xml;base64,");
+    for (const ref of plan.imageRefs) assets.imageFills.set(ref, "data:image/png;base64,");
+    issues.push(...new Converter(assets, o, /* @__PURE__ */ new Set()).convertFrame(root).issues);
+  }
+  for (const root of input.roots) issues.push(...designerChecks(root, o, input.imageSizes));
+  return groupIssues(issues);
+}
+function groupIssues(issues) {
+  const byKey = /* @__PURE__ */ new Map();
+  for (const i of issues) {
+    const generic = sentence(i.message.replace(/^"[^"]*": /, ""));
+    const key = (i.rule ?? "") + "|" + generic;
+    let f = byKey.get(key);
+    if (!f) byKey.set(key, f = { rule: i.rule ?? ruleOf(i.message), severity: i.severity, message: i.message, fix: i.fix, layers: [], generic });
+    if (i.nodeId && !f.layers.some((l) => l.id === i.nodeId)) f.layers.push({ id: i.nodeId, name: i.nodeName ?? "" });
+  }
+  const order = (f) => f.severity === "warning" ? 0 : 1;
+  return [...byKey.values()].map(({ generic, ...f }) => f.layers.length > 1 ? { ...f, message: generic } : f).sort((a, b) => order(a) - order(b));
+}
+var sentence = (s) => s[0].toUpperCase() + s.slice(1);
+function designerChecks(root, o, imageSizes) {
+  const out = [];
+  const add = (rule, n, message, fix, severity = "warning") => out.push({ rule, message, fix, severity, nodeId: n.id, nodeName: n.name });
+  const namesByRole = /* @__PURE__ */ new Map();
+  const responsive = (o.responsive ?? "smart") !== "off";
+  const walk = (n, parent) => {
+    if (!o.includeHidden && !n.visible) return;
+    const role = classify(n, o);
+    if (isContainer(n) && !n.layout && n.children.length >= 3 && o.detectGalleries) {
+      const fake = { ...n, layout: { mode: "VERTICAL", gap: 0, padding: { top: 0, right: 0, bottom: 0, left: 0 }, primary: "MIN", counter: "MIN", wrap: false } };
+      const run = findRepeatRun(fake, o);
+      if (run) {
+        add(
+          "list-without-auto-layout",
+          n,
+          `"${n.name}": ${run.end - run.start} repeated items are not in auto layout, so they stay separate controls instead of one gallery.`,
+          "Select the items and press Shift+A to wrap them in auto layout."
+        );
+      }
+    }
+    if (responsive && n.type === "TEXT" && n.text && parent && !parent.layout) {
+      const fixedWidth = n.text.autoResize === "NONE" || n.text.autoResize === "HEIGHT" || n.text.autoResize === "TRUNCATE";
+      const smart = (o.responsive ?? "smart") === "smart";
+      const stays = n.constraints.h === "MIN" && (!smart || guessConstraint("h", n.x, n.width, parent.width) === "MIN");
+      if (fixedWidth && stays && n.width >= parent.width * 0.4 && n.width >= 120) {
+        add(
+          "text-constraints",
+          n,
+          `"${n.name}": this text keeps its ${Math.round(n.width)} px width on every device, so it will not reflow on wider or narrower screens.`,
+          "Set its horizontal constraint to Left & right, or put it in auto layout with Fill width."
+        );
+      }
+    }
+    for (const p of n.fills) {
+      if (p.kind !== "image") continue;
+      const size = imageSizes?.get(p.ref);
+      if (size && Math.max(size.width, size.height) > HUGE_IMAGE_PX) {
+        add(
+          "huge-image",
+          n,
+          `"${n.name}": the picture is ${size.width} \xD7 ${size.height} px; it is shrunk when embedded, but very large pictures slow the app down.`,
+          `Replace it with a picture under ${HUGE_IMAGE_PX} px on its longest side.`,
+          "info"
+        );
+      }
+    }
+    if (INTERACTIVE.includes(role)) {
+      const text = textDescendants(n)[0]?.text?.characters.trim() ?? "";
+      if (isGenericName(n.name) && !text) {
+        add(
+          "unnamed-control",
+          n,
+          `"${n.name}": this ${ROLE_NAME[role]} has no name or text, so its control gets a numbered name.`,
+          'Rename the layer after what it does, such as "Submit" or "Search".',
+          "info"
+        );
+      }
+      const key = `${role}:${(isGenericName(n.name) ? text : n.name).toLowerCase()}`;
+      if (!namesByRole.has(key)) namesByRole.set(key, []);
+      namesByRole.get(key).push(n);
+    }
+    if (role === "container" || role === "skip") {
+      const kids = n.children;
+      const run = n.layout && o.detectGalleries ? findRepeatRun(n, o) : null;
+      kids.forEach((k, i) => {
+        if (run && i > run.start && i < run.end) return;
+        walk(k, n);
+      });
+    }
+  };
+  walk(root, null);
+  for (const [key, nodes] of namesByRole) {
+    if (nodes.length < 2 || key.endsWith(":")) continue;
+    const sig = new Set(nodes.map(signature));
+    if (sig.size === 1) continue;
+    const first = nodes[0];
+    const label2 = isGenericName(first.name) ? textDescendants(first)[0]?.text?.characters.trim() ?? "" : first.name;
+    for (const n of nodes)
+      add(
+        "duplicate-name",
+        n,
+        `${nodes.length} different ${ROLE_NAME[key.split(":")[0]]}s are called "${label2}", so their controls get numbered names.`,
+        "Give each one its own name in Figma.",
+        "info"
+      );
+  }
+  return out;
+}
+
+// src/core/checklist.ts
+var KIND = {
+  [CONTROL.gallery]: "Gallery",
+  [CONTROL.input]: "Text input",
+  [CONTROL.dropdown]: "Dropdown",
+  [CONTROL.datepicker]: "Date picker",
+  [CONTROL.checkbox]: "Check box",
+  [CONTROL.toggle]: "Toggle",
+  [CONTROL.button]: "Button",
+  [CONTROL.label]: "Label"
+};
+var SAMPLE = [
+  /^[-+]?[$€£¥]\s?\d[\d,.]*(\s?[kKmM])?$/,
+  // $1,240.00
+  /^[-+]?\d[\d,.]*\s?(%|[kKmM]|USD|EUR|GBP)?$/,
+  // 1,240 / 12% / 3.4k
+  /^\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}$/,
+  // 12/31/2026
+  /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(, \d{4})?$/i,
+  // Dec 17, 2026
+  /^\d{1,2}:\d{2}(\s?[ap]m)?$/i,
+  // 9:30 AM
+  /lorem ipsum/i
+];
+function literal2(fx) {
+  if (!fx) return null;
+  const m = fx.match(/^"((?:[^"]|"")*)"$/);
+  return m ? m[1].replace(/""/g, '"').trim() : null;
+}
+function navTarget(onSelect) {
+  const m = onSelect.match(/^Navigate\((\w+)/);
+  if (m) return `goes to ${m[1]}`;
+  if (/^Back\(\)/.test(onSelect)) return "goes back";
+  if (/^Launch\(/.test(onSelect)) return "opens a link";
+  return null;
+}
+function checklistItems(results) {
+  const items = [];
+  for (const r of results) {
+    const screen = r.name;
+    const visit = (c, gallery, parent) => {
+      const add = (property, todo, done = false) => items.push({ screen, control: c.name, kind: KIND[c.control] ?? c.control, property, todo, done, ...gallery ? { inGallery: gallery } : {} });
+      const p = c.props;
+      const known = r.data?.find((d) => d.control === c.name && (d.source || d.field));
+      if (known && c.control !== CONTROL.gallery) {
+        add(known.property, known.todo);
+        const inner2 = gallery;
+        c.children.forEach((k) => visit(k, inner2, c));
+        return;
+      }
+      switch (c.control) {
+        case CONTROL.gallery: {
+          const cols = /* @__PURE__ */ new Set();
+          const walk = (x) => {
+            for (const v of Object.values(x.props)) for (const m of v.matchAll(/ThisItem\.(\w+)/g)) cols.add(m[1]);
+            x.children.forEach(walk);
+          };
+          c.children.forEach(walk);
+          const list = [...cols];
+          add(
+            "Items",
+            known?.source ? known.todo : list.length ? `Replace the sample Table with your data source. The rows read the columns ${list.join(", ")}: rename them in the labels (ThisItem.\u2026) to match your columns.` : "Replace the sample Table with your data source, then point the row controls at its columns with ThisItem."
+          );
+          break;
+        }
+        case CONTROL.input:
+          add("Default", `Show the current value (for an edit screen, the record's field); read what was typed as ${c.name}.Text when you save.`);
+          break;
+        case CONTROL.dropdown:
+          add("Items", "Replace the sample choices with your list, e.g. Choices(Source.Column) or a column of a table.");
+          break;
+        case CONTROL.datepicker:
+          add("DefaultDate", `Show the current date value (Today() or the record's field); read it as ${c.name}.SelectedDate when you save.`);
+          break;
+        case CONTROL.checkbox:
+        case CONTROL.toggle:
+          add("Default", `Show the current yes/no value; read it as ${c.name}.Value when you save.`);
+          break;
+        case CONTROL.button: {
+          const on = p.OnSelect;
+          const nav = on ? navTarget(on) : null;
+          const overlay = p.Text === '""' || p.Fill === "RGBA(0, 0, 0, 0)" && p.Color === "RGBA(0, 0, 0, 0)";
+          const over2 = overlay && parent ? parent.children.find((s) => s !== c)?.name : null;
+          const what = over2 ? ` (the click area over ${over2})` : "";
+          if (!on) add("OnSelect", `Say what the click does${what}: Patch or SubmitForm to save, Navigate to move, or Set/UpdateContext for state.`);
+          else if (nav) add("OnSelect", `Already ${nav}${what}; add any save or data step before it.`, true);
+          else add("OnSelect", `Already set from the design${what}; check it does what you want.`, true);
+          break;
+        }
+        case CONTROL.label: {
+          const t = literal2(p.Text);
+          if (t && SAMPLE.some((re) => re.test(t)))
+            add("Text", `Shows the sample value "${t}" from the design; replace it with a formula on your data${gallery ? " (ThisItem.\u2026)" : ""}.`);
+          break;
+        }
+      }
+      const inner = c.control === CONTROL.gallery ? c.name : gallery;
+      c.children.forEach((k) => visit(k, inner, c));
+    };
+    r.controls.forEach((c) => visit(c, void 0, null));
+  }
+  return items;
+}
+function dataChecklist(results, appName = "the app") {
+  const items = checklistItems(results);
+  const open = items.filter((i) => !i.done).length;
+  const lines = [
+    `# Data checklist for ${appName}`,
+    "",
+    open ? `${open} control${open === 1 ? "" : "s"} still need${open === 1 ? "s" : ""} a data formula. Add your data sources first (Data > Add data), then work down the list. Ticked items already work from the Figma design.` : "Nothing left to wire up: no galleries, inputs or buttons need a data formula."
+  ];
+  for (const r of results) {
+    const mine = items.filter((i) => i.screen === r.name);
+    if (!mine.length) continue;
+    lines.push("", `## ${r.name}`, "");
+    for (const i of mine) {
+      const where = i.inGallery ? `, in ${i.inGallery} (runs for each row)` : "";
+      lines.push(`- [${i.done ? "x" : " "}] **${i.control}** (${i.kind}${where}) \xB7 ${i.property}: ${i.todo}`);
+    }
+  }
+  return lines.join("\n") + "\n";
+}
+
 // src/core/index.ts
 function convertFrame(root, assets, options = {}, usedNames, mediaPool) {
   const o = { ...defaultOptions, ...options };
@@ -7168,6 +7498,8 @@ Options
   --no-app             Do not write the .msapp app file
   --no-theme-switch    Keep variable modes fixed instead of following gblThemeMode at run time
   --no-accessibility   Skip screen reader labels, keyboard focus and contrast checks
+  --check              Design check only: list what will not convert the way it looks in Figma,
+                       per layer with a fix, and write <out>/design-check.md
   --list               List frames and exit
 `;
 function args(argv) {
@@ -7278,6 +7610,14 @@ async function main() {
   const groups = o.output === "screen" && o.mergeBreakpoints ? groupBreakpoints(refs) : refs.map((r) => [r]);
   o.screenNames = planGroupScreenNames(groups);
   mkdirSync(out, { recursive: true });
+  if (a.check) {
+    const roots = frames.map((f) => fromRest(f.node, file));
+    const findings = designCheck({ roots, options: o });
+    const md = designCheckReport(findings, frames.map((f) => f.name));
+    writeFileSync(join(out, "design-check.md"), md);
+    console.log(md);
+    return;
+  }
   const used = /* @__PURE__ */ new Set();
   const media = /* @__PURE__ */ new Map();
   let fillUrls = null;
@@ -7319,11 +7659,6 @@ async function main() {
     report.push(`## ${label2} -> ${result.name}`, "", `Size ${Math.round(result.width)} x ${Math.round(result.height)}. ` + Object.entries(result.stats).map(([k, v]) => `${v} ${k}`).join(", "), "");
     for (const w of result.warnings) report.push(`- ${w}`);
     report.push("");
-    if (result.data?.length) {
-      report.push("Data to connect:", "");
-      for (const d of result.data) report.push(`- [ ] ${d.control}.${d.property}: ${d.todo}`);
-      report.push("");
-    }
   }
   if (o.output === "screen" && results.length > 1) {
     const all = join(out, "AllScreens.pa.yaml");
@@ -7364,6 +7699,22 @@ async function main() {
     ""
   );
   writeFileSync(join(out, "conversion-report.md"), report.join("\n"));
+  if (o.output === "screen") {
+    writeFileSync(join(out, "DataChecklist.md"), dataChecklist(results, String(a["app-name"] || file.name || "the app")));
+    console.error(`\u2713 what is left to wire up -> ${join(out, "DataChecklist.md")}`);
+  }
+}
+function designCheckReport(findings, frames) {
+  const lines = [`# Design check: ${frames.join(", ")}`, ""];
+  if (!findings.length) return lines.concat("Nothing to fix. Ready to convert.", "").join("\n");
+  const warn = findings.filter((f) => f.severity === "warning").length;
+  lines.push(`${warn} to fix, ${findings.length - warn} to look at.`, "");
+  for (const f of findings) {
+    lines.push(`- ${f.severity === "warning" ? "**Fix**" : "Look"}: ${f.message}`);
+    if (f.fix) lines.push(`  - ${f.fix}`);
+    if (f.layers.length) lines.push(`  - Layers: ${f.layers.map((l) => `${l.name} (${l.id})`).join(", ")}`);
+  }
+  return lines.join("\n") + "\n";
 }
 main().catch((e) => {
   console.error("Error:", e.message);

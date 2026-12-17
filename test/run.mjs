@@ -86,14 +86,14 @@ test('nav items become a gallery with a Table of labels', () => {
   find(/Text: =ThisItem.Label/);
 });
 test('primary button becomes a Classic/Button', () => {
-  find(/- btnButtonPrimary:\n\s+Control: Classic\/Button@2.2.0/);
+  find(/- btnPrimary:\n\s+Control: Classic\/Button@2.2.0/);
   find(/Text: ="Sign in"/);
   find(/Fill: =RGBA\(37, 99, 235, 1\)/);
 });
 test('inputs become text inputs with hint text, password mode and icon overlay', () => {
   find(/HintText: ="you@contoso.com"/);
   find(/Mode: =TextMode.Password/);
-  find(/- icoEyeIcon:/);
+  find(/- icoEye:/);
 });
 test('toggle, divider, image fill, icon, rich text', () => {
   find(/Control: Classic\/Toggle@2.1.0/);
@@ -101,7 +101,7 @@ test('toggle, divider, image fill, icon, rich text', () => {
   find(/Image: \|-\n\s+="data:image\/png;base64/);
   find(/- icoLogo:/);
   find(/Control: HtmlViewer@2.1.0/);
-  find(/- tglRememberToggle:[\s\S]*?Default: =true/); // knob drawn on the right
+  find(/- tglRemember:[\s\S]*?Default: =true/); // knob drawn on the right
   find(/Segoe UI,sans-serif/); // font fallback in HTML text
   find(/margin:0 0 -8px 0;height:20px;overflow:hidden/); // no scrollbar in HTML text
 });
@@ -125,7 +125,7 @@ test('App.Formulas from variables, with modes and aliases', () => {
   assert.ok(validate(app), JSON.stringify(validate.errors?.slice(0, 3)));
 });
 test('bound properties reference the named formulas', () => {
-  find(/- btnButtonPrimary:[\s\S]*?Fill: =ColorPrimary/);
+  find(/- btnPrimary:[\s\S]*?Fill: =ColorPrimary/);
   find(/- conSignInCard:[\s\S]*?Fill: =ColorSurface[\s\S]*?RadiusTopLeft: =RadiusLg/);
   find(/- conSidebar:[\s\S]*?PaddingLeft: =SpaceMd/);
   find(/- lblTitle:[\s\S]*?Color: =ColorText[\s\S]*?Text: =CopyWelcomeTitle/);

@@ -109,7 +109,7 @@ test('Light/Dark modes follow gblThemeMode at run time', () => {
 });
 
 test('a "Dark mode" toggle switches the theme', () => {
-  const t = ctl('tglDarkModeToggle');
+  const t = ctl('tglDarkMode');
   assert.equal(t.Default, '=gblThemeMode = "Dark"');
   assert.equal(t.OnChange, '=Set(gblThemeMode, If(Self.Value, "Dark", "Light"))');
 });
@@ -141,7 +141,7 @@ test('click layers read their words to screen readers and show keyboard focus', 
   assert.equal(b.FocusedBorderThickness, '=2');
   assert.ok(!('AccessibleLabel' in b), 'Classic/Button has no AccessibleLabel');
   // a clickable icon is a labelled image button
-  const i = ctl('icoIconArrowLeft');
+  const i = ctl('icoArrowLeft');
   assert.equal(i.AccessibleLabel, '="Arrow left"');
   assert.equal(i.TabIndex, '=0');
   assert.equal(i.FocusedBorderThickness, '=2');
@@ -149,9 +149,9 @@ test('click layers read their words to screen readers and show keyboard focus', 
 
 test('pictures: named ones are described, gallery rows and default names are hidden', () => {
   assert.equal(ctl('imgCompanyLogo').AccessibleLabel, '="Company logo"');
-  assert.equal(ctl('imgPhoto').AccessibleLabel, '=""');
+  assert.equal(ctl('imgImage').AccessibleLabel, '=""');
   assert.equal(ctl('galOrders').AccessibleLabel, '="Orders"');
-  assert.equal(ctl('tglDarkModeToggle').AccessibleLabel, '="Dark mode toggle"');
+  assert.equal(ctl('tglDarkMode').AccessibleLabel, '="Dark mode toggle"');
 });
 
 test('low contrast text is reported', () => {

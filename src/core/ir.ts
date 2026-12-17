@@ -98,6 +98,9 @@ export interface IRNode {
   isMask: boolean;
   shadow: Shadow | null;
   blurred: boolean;
+  /** Effects and blending Power Apps cannot draw (optional: older adapters leave them out). */
+  innerShadow?: boolean;
+  blendMode?: string;
   layout: AutoLayout | null;
   child: LayoutChild;
   constraints: { h: Constraint; v: Constraint };
