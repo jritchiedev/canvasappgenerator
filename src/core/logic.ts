@@ -1,3 +1,4 @@
+import { flowSteps, type FlowUse } from './flows';
 // App logic from tags in Figma layer names: a message after a click, a "are you sure?" dialog
 // before it, layers only some people see, and fields that must be filled in before a button
 // works. The tags sit in square brackets after the layer's name, like `Delete [confirm: Delete
@@ -196,10 +197,12 @@ export function withLogicFormulas(formulas: string, results: { roles?: string[] 
 }
 
 /** What the maker does once in Studio for the logic to work (add connectors). */
-export function logicSteps(results: { roles?: string[] }[]): string[] {
+export function logicSteps(results: { roles?: string[]; flows?: FlowUse[] }[]): string[] {
   const roles = [...new Set(results.flatMap((r) => r.roles ?? []))];
-  if (!roles.length) return [];
   return [
-    `Add the ${GROUPS_CONNECTOR} connector (Data > Add data > ${GROUPS_CONNECTOR}). Layers tagged [role: …] show only to members of ${roles.map((g) => `"${g}"`).join(', ')}; until it is added they stay hidden.`,
+    ...(roles.length
+      ? [`Add the ${GROUPS_CONNECTOR} connector (Data > Add data > ${GROUPS_CONNECTOR}). Layers tagged [role: …] show only to members of ${roles.map((g) => `"${g}"`).join(', ')}; until it is added they stay hidden.`]
+      : []),
+    ...flowSteps(results),
   ];
 }

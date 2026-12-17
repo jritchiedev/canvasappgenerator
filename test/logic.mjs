@@ -155,6 +155,52 @@ test('the app file opens with the role formulas', () => {
   assert.match(files['Src/App.pa.yaml'], /IsFinanceAdmins/);
 });
 
+test('[flow] runs the flow with the named inputs, before the notify', () => {
+  const f = structuredClone(frame);
+  f.children[3].name = 'Send [flow: Send approval (Title, Amount, Nope)] [notify: Request sent]';
+  const m = convert(f);
+  const send = find(m.controls, (c) => c.props.OnSelect?.includes('Request sent'));
+  const title = find(m.controls, (c) => c.control === core.CONTROL.input && /Title/.test(c.name));
+  const amount = find(m.controls, (c) => c.control === core.CONTROL.input && /Amount/.test(c.name));
+  assert.equal(send.props.OnSelect, `'Send approval'.Run(${title.name}.Text, Value(${amount.name}.Text)); Notify("Request sent", NotificationType.Success)`);
+  assert.deepEqual(m.flows, [{ name: 'Send approval', inputs: [{ title: 'Title', type: 'string' }, { title: 'Amount', type: 'number' }] }]);
+  assert.ok(m.warnings.some((w) => /passes "Nope"/.test(w)), 'unknown input warned');
+  assert.ok(!all(m.controls).some((c) => Object.values(c.props).some((v) => v.includes('__FLOW_'))), 'no markers left');
+  const steps = core.logicSteps([m]);
+  assert.match(steps.join('\n'), /Add the flow "Send approval".*2 inputs \(Title: text, Amount: number\)/);
+});
+
+test('[flow] behind [confirm] runs from the dialog button', () => {
+  const f = structuredClone(frame);
+  f.children[4].name = "Delete [confirm: Delete this request?] [flow: Delete request]";
+  const m = convert(f);
+  const ok = find(m.controls, (c) => c.name.endsWith('Confirm') && c.props.OnSelect?.includes('Run'));
+  assert.equal(ok.props.OnSelect, `UpdateContext({locOverlay: ""}); Back(); 'Delete request'.Run()`);
+});
+
+test('flow definitions: Power Apps V2 trigger, respond step, stable id', () => {
+  const defs = core.flowDefinitions([{ flows: [{ name: "Send approval", inputs: [{ title: 'Title', type: 'string' }, { title: 'Urgent', type: 'boolean' }, { title: 'Note', type: 'string' }] }] }]);
+  assert.equal(defs.length, 1);
+  const d = defs[0];
+  assert.equal(d.name, 'Sendapproval');
+  assert.equal(d.displayName, 'Send approval');
+  assert.match(d.workflowId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(d.workflowId, core.flowDefinitions([{ flows: [{ name: 'Send approval', inputs: [] }] }])[0].workflowId);
+  assert.notEqual(d.workflowId, core.stableGuid('flow:other'));
+  assert.deepEqual(d.connectionReferences, []);
+  const j = JSON.parse(d.json);
+  assert.equal(j.schemaVersion, '1.0.0.0');
+  const trig = j.properties.definition.triggers.manual;
+  assert.equal(trig.kind, 'PowerAppV2');
+  assert.deepEqual(Object.keys(trig.inputs.schema.properties), ['text', 'boolean', 'text_1']);
+  assert.deepEqual(trig.inputs.schema.required, ['text', 'boolean', 'text_1']);
+  assert.equal(trig.inputs.schema.properties.boolean['x-ms-content-hint'], 'BOOLEAN');
+  const respond = Object.values(j.properties.definition.actions)[0];
+  assert.equal(respond.type, 'Response');
+  assert.equal(respond.kind, 'PowerApp');
+  assert.equal(core.flowRunFx("Bob's flow", ['a']), "'Bob''s flow'.Run(a)");
+});
+
 if (failures) {
   console.log(`\n${failures} logic test(s) failed`);
   process.exit(1);

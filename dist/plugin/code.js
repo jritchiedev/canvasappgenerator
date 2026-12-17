@@ -486,6 +486,28 @@
     return controls;
   }
 
+  // src/core/flows.ts
+  function flowRunFx(name, args) {
+    return `'${name.replace(/'/g, "''")}'.Run(${args.join(", ")})`;
+  }
+  function collectFlows(results) {
+    const out = /* @__PURE__ */ new Map();
+    for (const f of results.flatMap((r) => {
+      var _a;
+      return (_a = r.flows) != null ? _a : [];
+    })) {
+      const key2 = f.name.toLowerCase();
+      if (!out.has(key2)) out.set(key2, f);
+    }
+    return [...out.values()];
+  }
+  function flowSteps(results) {
+    return collectFlows(results).map((f) => {
+      const ins = f.inputs.length ? ` with ${f.inputs.length === 1 ? "one input" : `${f.inputs.length} inputs`} (${f.inputs.map((i) => `${i.title}: ${i.type === "string" ? "text" : i.type === "boolean" ? "yes/no" : "number"}`).join(", ")})` : "";
+      return `Add the flow "${f.name}" (Power Automate pane > Add flow). If it does not exist yet, create an instant flow with the Power Apps (V2) trigger${ins} and a "Respond to a Power App" step, or import it with the solution.`;
+    });
+  }
+
   // src/core/logic.ts
   var KEYS = "notify(?:\\s+(?:success|error|warning|info))?|confirm|role|roles|flow|required|optional|email|number|phone|submit";
   var TAG = new RegExp(`\\[\\s*(${KEYS})\\s*(?::\\s*([^\\]]*?))?\\s*\\]`, "gi");
@@ -615,9 +637,9 @@ ${MY_GROUPS} = Office365Groups.ListOwnedGroupsV3().value;
       var _a;
       return (_a = r.roles) != null ? _a : [];
     }))];
-    if (!roles.length) return [];
     return [
-      `Add the ${GROUPS_CONNECTOR} connector (Data > Add data > ${GROUPS_CONNECTOR}). Layers tagged [role: \u2026] show only to members of ${roles.map((g) => `"${g}"`).join(", ")}; until it is added they stay hidden.`
+      ...roles.length ? [`Add the ${GROUPS_CONNECTOR} connector (Data > Add data > ${GROUPS_CONNECTOR}). Layers tagged [role: \u2026] show only to members of ${roles.map((g) => `"${g}"`).join(", ")}; until it is added they stay hidden.`] : [],
+      ...flowSteps(results)
     ];
   }
 
@@ -1576,6 +1598,8 @@ ${MY_GROUPS} = Office365Groups.ListOwnedGroupsV3().value;
       this.dialogs = [];
       this.dialogFor = /* @__PURE__ */ new Map();
       this.roles = /* @__PURE__ */ new Set();
+      this.flowCalls = [];
+      this.flows = [];
       this.navTargets = /* @__PURE__ */ new Set();
       var _a;
       this.names = usedNames != null ? usedNames : /* @__PURE__ */ new Set();
@@ -1635,9 +1659,15 @@ ${MY_GROUPS} = Office365Groups.ListOwnedGroupsV3().value;
     }
     /** The click's actions with the layer's [notify] messages after them; behind a dialog when it has [confirm]. */
     logicActions(n, parts) {
-      var _a, _b, _c, _d, _e, _f, _g, _h;
+      var _a, _b, _c, _d, _e, _f, _g, _h, _i;
       const lg = n.logic;
       if (lg) {
+        if (lg.flow && this.inDef) this.warn(`"${n.name}": [flow] inside a component is not converted; the click does not run the flow.`, n, "Put the tag on the component instance on the screen instead.");
+        else if (lg.flow) {
+          parts.push(`__FLOW_${this.flowCalls.length}__`);
+          this.flowCalls.push({ name: lg.flow.name, args: (_a = lg.flow.args) != null ? _a : [], node: n });
+          this.count("flow");
+        }
         parts.push(...lg.notify.map(notifyFx));
         if (lg.confirm && this.inDef) this.warn(`"${n.name}": [confirm] inside a component is not converted; the click runs without asking.`, n, "Put the tag on the component instance on the screen instead.", "info");
         else if (lg.confirm) {
@@ -1648,10 +1678,10 @@ ${MY_GROUPS} = Office365Groups.ListOwnedGroupsV3().value;
           if (!name) {
             name = this.makeName("dlg", null, "Confirm " + n.name);
             this.dialogFor.set(n.id, name);
-            const text = (_f = (_c = (_b = (_a = textDescendants(n)[0]) == null ? void 0 : _a.text) == null ? void 0 : _b.characters) == null ? void 0 : _c.trim()) != null ? _f : n.type === "TEXT" ? (_e = (_d = n.text) == null ? void 0 : _d.characters) == null ? void 0 : _e.trim() : "";
+            const text = (_g = (_d = (_c = (_b = textDescendants(n)[0]) == null ? void 0 : _b.text) == null ? void 0 : _c.characters) == null ? void 0 : _d.trim()) != null ? _g : n.type === "TEXT" ? (_f = (_e = n.text) == null ? void 0 : _e.characters) == null ? void 0 : _f.trim() : "";
             const fill = lookFill(n);
             const solid = fill && !/, 0\)$/.test(fill) && !/RGBA\(25[0-5], 25[0-5], 25[0-5]/.test(fill) ? fill : "RGBA(0, 120, 212, 1)";
-            const color = n.type !== "TEXT" && ((_h = (_g = textDescendants(n)[0]) == null ? void 0 : _g.text) == null ? void 0 : _h.style.color) && solid !== "RGBA(0, 120, 212, 1)" ? rgba(textDescendants(n)[0].text.style.color, 1) : "RGBA(255, 255, 255, 1)";
+            const color = n.type !== "TEXT" && ((_i = (_h = textDescendants(n)[0]) == null ? void 0 : _h.text) == null ? void 0 : _i.style.color) && solid !== "RGBA(0, 120, 212, 1)" ? rgba(textDescendants(n)[0].text.style.color, 1) : "RGBA(255, 255, 255, 1)";
             this.dialogs.push({
               name,
               message: lg.confirm,
@@ -1793,6 +1823,77 @@ ${MY_GROUPS} = Office365Groups.ListOwnedGroupsV3().value;
     }
     /** [required], [email], [number], [phone] fields: the screen's submit buttons stay disabled until
      *  they check out, and a field with a format gets a red border while its text does not fit. */
+    /** [flow: Name (A, B)]: put `'Name'.Run(...)` in place of each click's marker, passing the values
+     *  of the inputs named A and B (found by layer name anywhere on the screen). */
+    applyFlows(controls) {
+      if (!this.flowCalls.length) return;
+      const modern = this.o.controlSet === "modern";
+      const KIND2 = {
+        [CONTROL.input]: "input",
+        [CONTROL.dropdown]: "dropdown",
+        [CONTROL.combobox]: "combobox",
+        [CONTROL.checkbox]: "checkbox",
+        [CONTROL.toggle]: "toggle",
+        [CONTROL.datepicker]: "datepicker",
+        [CONTROL.radio]: "radio"
+      };
+      const all = [];
+      const walk2 = (cs) => cs.forEach((c) => (all.push(c), c.control === CONTROL.gallery ? null : walk2(c.children)));
+      walk2(controls);
+      const firstInput = (c) => KIND2[c.control] ? c : c.children.reduce((f, k) => f != null ? f : firstInput(k), null);
+      const byName = /* @__PURE__ */ new Map();
+      for (const c of all) {
+        const n = this.nodeOf.get(c.name);
+        if (!n) continue;
+        const key2 = n.name.trim().toLowerCase();
+        const input2 = firstInput(c);
+        if (input2 && !byName.has(key2)) byName.set(key2, input2);
+        if (!byName.has(c.name.toLowerCase()) && KIND2[c.control]) byName.set(c.name.toLowerCase(), c);
+      }
+      const value = (c, number) => {
+        const x = c.name;
+        switch (KIND2[c.control]) {
+          case "input":
+            return number ? { fx: `Value(${x}.Text)`, type: "number" } : { fx: `${x}.Text`, type: "string" };
+          case "checkbox":
+          case "toggle":
+            return { fx: `${x}.${modern ? "Checked" : "Value"}`, type: "boolean" };
+          case "dropdown":
+          case "radio":
+            return { fx: `${x}.Selected.Value`, type: "string" };
+          case "combobox":
+            return { fx: `Concat(${x}.SelectedItems, Value, ", ")`, type: "string" };
+          case "datepicker":
+            return { fx: `Text(${x}.SelectedDate, "yyyy-mm-dd")`, type: "string" };
+        }
+      };
+      const runs = this.flowCalls.map((call) => {
+        var _a, _b;
+        const args = [];
+        const inputs = [];
+        for (const a of call.args) {
+          const c = byName.get(a.toLowerCase());
+          if (!c) {
+            this.warn(`"${call.node.name}": [flow: ${call.name}] passes "${a}", but no input on the screen has that layer name; it is left out.`, call.node, "Name the input layer exactly as in the tag.");
+            continue;
+          }
+          const v = value(c, ((_b = (_a = this.nodeOf.get(c.name)) == null ? void 0 : _a.logic) == null ? void 0 : _b.format) === "number");
+          args.push(v.fx);
+          inputs.push({ title: a, type: v.type });
+        }
+        const known = this.flows.find((f) => f.name.toLowerCase() === call.name.toLowerCase());
+        if (!known) this.flows.push({ name: call.name, inputs });
+        else if (known.inputs.map((i) => i.type).join() !== inputs.map((i) => i.type).join())
+          this.warn(`"${call.node.name}": [flow: ${call.name}] passes different inputs than another use of the same flow.`, call.node, "Pass the same inputs, in the same order, everywhere the flow runs.");
+        return flowRunFx(call.name, args);
+      });
+      const fill = (s) => s.replace(/__FLOW_(\d+)__/g, (_, i) => runs[+i]);
+      const deep = (cs) => cs.forEach((c) => {
+        for (const k of Object.keys(c.props)) if (c.props[k].includes("__FLOW_")) c.props[k] = fill(c.props[k]);
+        deep(c.children);
+      });
+      deep(controls);
+    }
     applyValidation(controls) {
       const modern = this.o.controlSet === "modern";
       const KIND2 = {
@@ -2010,6 +2111,7 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
         controls = [c];
       }
       const overlays = [...this.overlayLayers(root), ...this.dialogLayers()];
+      this.applyFlows([...controls, ...overlays]);
       this.applyValidation([...controls, ...overlays]);
       if (overlays.length) {
         screenProps.OnVisible = `UpdateContext({${OVERLAY_VAR}: ""})`;
@@ -2033,7 +2135,7 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
       }).map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`);
       this.wireLinkedGalleries(controls);
       if (this.o.controlSet === "modern") modernize(controls);
-      return __spreadValues({
+      return __spreadValues(__spreadValues({
         kind,
         name,
         width: root.width,
@@ -2047,7 +2149,7 @@ ${propertyFx(link, `First(${listIdent(link)})`, ref.field, prop)}`;
         data: this.data,
         components: [...this.usedDefs].map((k) => this.ctx.definitions.get(k).def),
         sources: this.sources
-      }, this.roles.size ? { roles: [...this.roles] } : {});
+      }, this.roles.size ? { roles: [...this.roles] } : {}), this.flows.length ? { flows: this.flows } : {});
     }
     // ----- prototype overlays -----
     /** Name of an overlay's layer, which is also the value OVERLAY_VAR takes while it is open. */
@@ -9765,7 +9867,7 @@ ${body}
     }));
     if (used.length) lines.push("", "## First: add your SharePoint lists", "", ...addListSteps(used).map((t) => `- [ ] ${t}`));
     const logic = logicSteps(results);
-    if (logic.length) lines.push("", "## Connectors the app logic uses", "", ...logic.map((t) => `- [ ] ${t}`));
+    if (logic.length) lines.push("", "## Connectors and flows the app logic uses", "", ...logic.map((t) => `- [ ] ${t}`));
     for (const r of results) {
       const mine = items.filter((i) => i.screen === r.name);
       if (!mine.length) continue;

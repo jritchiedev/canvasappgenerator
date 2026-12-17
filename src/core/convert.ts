@@ -3,6 +3,7 @@
 import { modernize } from './modern';
 import type { Assets, AutoLayout, IRNode, Paint, RGBA, TextStyle, VarSlot, Constraint } from './ir';
 import type { VariableTable } from './variables';
+import { flowRunFx, type FlowUse, type FlowInputType } from './flows';
 import { liftLogicTags, notifyFx, roleCondition, fieldValidFx, formatFx, SUBMIT_WORDS, type InputKind } from './logic';
 import { classify, TAG_RE, findRepeatRun, isContainer, textDescendants, descendants, signature, type ClassifyOptions, type Role } from './classify';
 import { buildContext, type DesignContext } from './context';
@@ -157,6 +158,8 @@ export interface ScreenResult {
   components?: ComponentDef[];
   /** Microsoft 365 groups that [role: …] layers are shown to (see logic.ts). */
   roles?: string[];
+  /** Power Automate flows the screen's [flow] tags run. */
+  flows?: FlowUse[];
 }
 
 export interface ComponentProp {
@@ -403,11 +406,19 @@ export class Converter {
   private dialogs: { name: string; message: string; actions: string; confirmText: string; fill: string; color: string }[] = [];
   private dialogFor = new Map<string, string>();
   private roles = new Set<string>();
+  private flowCalls: { name: string; args: string[]; node: IRNode }[] = [];
+  private flows: FlowUse[] = [];
 
   /** The click's actions with the layer's [notify] messages after them; behind a dialog when it has [confirm]. */
   private logicActions(n: IRNode, parts: string[]): string | null {
     const lg = n.logic;
     if (lg) {
+      if (lg.flow && this.inDef) this.warn(`"${n.name}": [flow] inside a component is not converted; the click does not run the flow.`, n, 'Put the tag on the component instance on the screen instead.');
+      else if (lg.flow) {
+        parts.push(`__FLOW_${this.flowCalls.length}__`);
+        this.flowCalls.push({ name: lg.flow.name, args: lg.flow.args ?? [], node: n });
+        this.count('flow');
+      }
       parts.push(...lg.notify.map(notifyFx));
       if (lg.confirm && this.inDef) this.warn(`"${n.name}": [confirm] inside a component is not converted; the click runs without asking.`, n, 'Put the tag on the component instance on the screen instead.', 'info');
       else if (lg.confirm) {
@@ -531,6 +542,65 @@ export class Converter {
 
   /** [required], [email], [number], [phone] fields: the screen's submit buttons stay disabled until
    *  they check out, and a field with a format gets a red border while its text does not fit. */
+  /** [flow: Name (A, B)]: put `'Name'.Run(...)` in place of each click's marker, passing the values
+   *  of the inputs named A and B (found by layer name anywhere on the screen). */
+  private applyFlows(controls: Control[]) {
+    if (!this.flowCalls.length) return;
+    const modern = this.o.controlSet === 'modern';
+    const KIND: Record<string, InputKind> = {
+      [CONTROL.input]: 'input', [CONTROL.dropdown]: 'dropdown', [CONTROL.combobox]: 'combobox', [CONTROL.checkbox]: 'checkbox',
+      [CONTROL.toggle]: 'toggle', [CONTROL.datepicker]: 'datepicker', [CONTROL.radio]: 'radio',
+    };
+    const all: Control[] = [];
+    const walk = (cs: Control[]) => cs.forEach((c) => (all.push(c), c.control === CONTROL.gallery ? null : walk(c.children)));
+    walk(controls);
+    const firstInput = (c: Control): Control | null => (KIND[c.control] ? c : c.children.reduce<Control | null>((f, k) => f ?? firstInput(k), null));
+    const byName = new Map<string, Control>();
+    for (const c of all) {
+      const n = this.nodeOf.get(c.name);
+      if (!n) continue;
+      const key = n.name.trim().toLowerCase();
+      const input = firstInput(c);
+      if (input && !byName.has(key)) byName.set(key, input);
+      if (!byName.has(c.name.toLowerCase()) && KIND[c.control]) byName.set(c.name.toLowerCase(), c);
+    }
+    const value = (c: Control, number: boolean): { fx: string; type: FlowInputType } => {
+      const x = c.name;
+      switch (KIND[c.control]) {
+        case 'input': return number ? { fx: `Value(${x}.Text)`, type: 'number' } : { fx: `${x}.Text`, type: 'string' };
+        case 'checkbox': case 'toggle': return { fx: `${x}.${modern ? 'Checked' : 'Value'}`, type: 'boolean' };
+        case 'dropdown': case 'radio': return { fx: `${x}.Selected.Value`, type: 'string' };
+        case 'combobox': return { fx: `Concat(${x}.SelectedItems, Value, ", ")`, type: 'string' };
+        case 'datepicker': return { fx: `Text(${x}.SelectedDate, "yyyy-mm-dd")`, type: 'string' };
+      }
+    };
+    const runs = this.flowCalls.map((call) => {
+      const args: string[] = [];
+      const inputs: { title: string; type: FlowInputType }[] = [];
+      for (const a of call.args) {
+        const c = byName.get(a.toLowerCase());
+        if (!c) {
+          this.warn(`"${call.node.name}": [flow: ${call.name}] passes "${a}", but no input on the screen has that layer name; it is left out.`, call.node, 'Name the input layer exactly as in the tag.');
+          continue;
+        }
+        const v = value(c, this.nodeOf.get(c.name)?.logic?.format === 'number');
+        args.push(v.fx);
+        inputs.push({ title: a, type: v.type });
+      }
+      const known = this.flows.find((f) => f.name.toLowerCase() === call.name.toLowerCase());
+      if (!known) this.flows.push({ name: call.name, inputs });
+      else if (known.inputs.map((i) => i.type).join() !== inputs.map((i) => i.type).join())
+        this.warn(`"${call.node.name}": [flow: ${call.name}] passes different inputs than another use of the same flow.`, call.node, 'Pass the same inputs, in the same order, everywhere the flow runs.');
+      return flowRunFx(call.name, args);
+    });
+    const fill = (s: string) => s.replace(/__FLOW_(\d+)__/g, (_, i) => runs[+i]);
+    const deep = (cs: Control[]): void => cs.forEach((c) => {
+      for (const k of Object.keys(c.props)) if (c.props[k].includes('__FLOW_')) c.props[k] = fill(c.props[k]);
+      deep(c.children);
+    });
+    deep(controls);
+  }
+
   private applyValidation(controls: Control[]) {
     const modern = this.o.controlSet === 'modern';
     const KIND: Record<string, InputKind> = {
@@ -751,6 +821,7 @@ export class Converter {
       controls = [c];
     }
     const overlays = [...this.overlayLayers(root), ...this.dialogLayers()];
+    this.applyFlows([...controls, ...overlays]);
     this.applyValidation([...controls, ...overlays]);
     if (overlays.length) {
       screenProps.OnVisible = `UpdateContext({${OVERLAY_VAR}: ""})`;
@@ -789,6 +860,7 @@ export class Converter {
       components: [...this.usedDefs].map((k) => (this.ctx.definitions.get(k) as DefEntry).def),
       sources: this.sources,
       ...(this.roles.size ? { roles: [...this.roles] } : {}),
+      ...(this.flows.length ? { flows: this.flows } : {}),
     };
   }
 
