@@ -139,3 +139,11 @@ node test/preview.mjs test/out/screen.pa.yaml preview.png   # rough HTML render 
 ```
 
 Layout: `src/core` (IR, classification, conversion, YAML), `src/plugin` (Figma plugin), `src/cli` (command line), `test`.
+
+## Fidelity tests
+
+`npm run fidelity` checks that converted screens look like the Figma design. For every design in the corpus it converts each frame, draws the result with Power Apps' layout rules (a browser preview of how Studio places controls), and compares it with Figma two ways: each control's box against its Figma layer (within 2 px), and the pixels inside each Figma layer. The report lands in `test/fidelity/out/index.html`: Figma, Power Apps and the difference side by side, plus the layers that sit or look different. It also writes one `.msapp` per design so the same screens can be opened in Studio.
+
+- **Corpus:** `test/corpus/*.json` (public designs, committed; `test/corpus/synthetic.mjs` builds the two synthetic ones) and `test/fixture.json`. `test/corpus/baseline.json` holds each frame's current numbers, and `--check` fails if one gets worse. After a fix that improves things, run `node test/fidelity.mjs --update-baseline`.
+- **Your own designs:** in the plugin, select frames and use **Fidelity testing > Save test snapshot**. That saves the layers, pictures and Figma's own PNG of each frame. Keep private designs out of this public repo: put the files in any folder and run `node test/fidelity.mjs path/to/folder` (or set `FIDELITY_CORPUS`). A Figma REST file response (`GET /v1/files/:key`) works as input too.
+- **Studio ground truth:** the preview is an approximation. Open the design's `.msapp` from the report folder in Studio, screenshot each screen at 100% zoom, and save them as `<snapshot>.studio/<frame name>.png` next to the snapshot; the next run diffs those against Figma as well.

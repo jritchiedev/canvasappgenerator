@@ -76,6 +76,11 @@
   <textarea id="existingFormulas" spellcheck="false" placeholder="Optional: paste your app's current App.Formulas"></textarea>
   <button class="link" id="resetFormulas">Forget earlier conversions</button>
 </details>
+<details class="merge">
+  <summary>Fidelity testing</summary>
+  <div class="sub">Saves the selected frames, their pictures and Figma's own PNG of each frame as one .json file for the converter's fidelity tests. It holds your design, so keep it private if the design is.</div>
+  <button class="link" id="snapshot">Save test snapshot</button>
+</details>
 <div class="row">
   <button class="btn primary" id="convert">Convert</button>
   <button class="btn" id="copy" disabled>Copy</button>
@@ -168,6 +173,10 @@
   }
   $('similar').onclick = () => post({ type: 'selectSimilar' });
   $('resetFormulas').onclick = () => post({ type: 'resetFormulas' });
+  $('snapshot').onclick = () => {
+    $('status').textContent = 'Saving snapshot…';
+    post({ type: 'snapshot', options: options() });
+  };
   $('convert').onclick = () => {
     $('status').textContent = 'Converting…';
     $('convert').disabled = true;
@@ -261,6 +270,10 @@
     if (msg.type === 'error') {
       $('convert').disabled = false;
       $('status').textContent = 'Error: ' + msg.text;
+    }
+    if (msg.type === 'snapshot') {
+      save(new Blob([msg.json], { type: 'application/json' }), msg.fileName);
+      $('status').textContent = `Snapshot saved · ${Math.max(1, Math.round(msg.json.length / 1024))} KB`;
     }
     if (msg.type === 'result') {
       $('convert').disabled = false;

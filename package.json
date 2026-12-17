@@ -7,6 +7,7 @@
     "build": "tsc -p . && node build.mjs",
     "test": "node build.mjs && node test/run.mjs && node test/plugin-smoke.mjs",
     "preview": "node test/preview.mjs",
+    "fidelity": "node build.mjs && node test/fidelity.mjs --check",
     "site": "node build.mjs && node build-web.mjs"
   },
   "license": "MIT",

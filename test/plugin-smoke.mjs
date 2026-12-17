@@ -78,3 +78,18 @@ for (const [output, imageMode] of [['container', 'inline'], ['screen', 'media'],
   if (wantApp !== !!res.msapp || (wantApp && !(res.msapp.length > 100000 && res.appFileName.endsWith('.msapp')))) { console.log('FAIL app file', output, imageMode, res.msapp?.length); process.exit(1); }
   console.log('ok    plugin', output, imageMode, JSON.stringify(res.stats), res.msapp ? `app ${Math.round(res.msapp.length / 1024)} KB` : '');
 }
+
+// "Save test snapshot": frames, assets and Figma's PNG in one JSON the fidelity tests can convert.
+{
+  posted.length = 0;
+  await onmessage({ type: 'snapshot', options: { output: 'screen' } });
+  const m = posted.find((x) => x.type === 'snapshot');
+  if (!m) { console.log('FAIL snapshot', posted.filter((x) => x.type !== 'progress')); process.exit(1); }
+  const snap = JSON.parse(m.json);
+  const core = await import('../dist/core.mjs');
+  const { screens } = core.convertSnapshot(snap);
+  const ok = core.isSnapshot(snap) && snap.frames.length === 1 && snap.frames[0].png?.startsWith('data:image/png') && snap.frames[0].node.name === 'Home'
+    && Object.keys(snap.assets.nodes).length === 1 && snap.variables && /Control: Classic\/Button@2.2.0/.test(screens[0].yaml) && m.fileName === 'Smoke file.snapshot.json';
+  if (!ok) { console.log('FAIL snapshot content', m.fileName, Object.keys(snap)); process.exit(1); }
+  console.log('ok    plugin snapshot', Math.round(m.json.length / 1024) + ' KB');
+}

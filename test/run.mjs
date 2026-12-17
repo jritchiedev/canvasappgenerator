@@ -110,7 +110,7 @@ test('font sizes convert px to pt', () => {
   find(/Size: =10.5\n/); // 14px body
 });
 test('card keeps radius, border and shadow', () => {
-  find(/- conSignInCard:[\s\S]*?DropShadow: =DropShadow.Bold[\s\S]*?RadiusTopLeft: =RadiusLg/);
+  find(/- conSignInCard:[\s\S]*?DropShadow: =DropShadow.Regular[\s\S]*?RadiusTopLeft: =RadiusLg/);
 });
 
 test('App.Formulas from variables, with modes and aliases', () => {
@@ -304,6 +304,25 @@ test('media mode references uploaded files by name and lists them', () => {
   assert.ok(result.media.every((m) => m.fileName.startsWith(m.name + '.')));
   // same picture used several times is exported once
   assert.equal(new Set(result.media.map((m) => m.dataUri)).size, result.media.length);
+});
+
+test('fidelity fixes: per-row colors in galleries, unnamed search box, shadow strength', () => {
+  const dash = JSON.parse(readFileSync(join(here, 'corpus/dashboard.json'), 'utf8'));
+  const { screens } = core.convertSnapshot(core.snapshotFromRest(dash));
+  const y = screens[0].yaml;
+  // status pills and red/green deltas change color per row
+  assert.match(y, /StatustextColor: RGBA\(22, 101, 52, 1\)/);
+  assert.match(y, /Color: =ThisItem\.StatustextColor/);
+  assert.match(y, /Fill: =ThisItem\.StatusFill/);
+  assert.match(y, /Color: =ThisItem\.DeltatextColor/);
+  // an outlined box with gray left-aligned text is a text input even when named just "Search"
+  assert.match(y, /- txtSearch:\n\s+Control: Classic\/TextInput/);
+  assert.match(y, /HintText: ="Search requests"/);
+  assert.equal(core.shadowPreset(24, 0.08), 'DropShadow.Regular');
+  assert.equal(core.shadowPreset(4, 0.1), 'DropShadow.Light');
+  assert.equal(core.shadowPreset(60, 0.25), 'DropShadow.Bold');
+  // every converted control remembers its Figma layer, for the fidelity report
+  assert.ok(Object.keys(screens[0].result.sources).length > 20);
 });
 
 if (failures) {

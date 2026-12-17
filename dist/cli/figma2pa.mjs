@@ -49,6 +49,18 @@ function looksLikeButton(n) {
   const onlyText = visibleChildren(n, { detectComponents: true, includeHidden: false }).every((c) => c.type === "TEXT");
   return onlyText && n.layout != null && hasVisibleBox(n) && Math.max(...n.radii) > 0 && texts[0].text.characters.length <= 30 && !texts[0].text.characters.includes("\n");
 }
+function looksLikeInput(n) {
+  const texts = textDescendants(n);
+  if (texts.length !== 1 || n.height < 28 || n.height > 64 || n.width < 3 * n.height) return false;
+  const stroke = n.strokes.some((p) => p.kind === "solid" && p.color.a > 0) && n.strokeWeight > 0;
+  const fill = n.fills.find((p) => p.kind === "solid");
+  const light = !fill || fill.kind === "solid" && (fill.color.r + fill.color.g + fill.color.b) / 3 > 230;
+  const t = texts[0].text;
+  const c = t.style.color;
+  const lum = c ? (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255 : 0;
+  const placeholder = lum > 0.45 && lum < 0.85;
+  return stroke && light && t.alignH === "LEFT" && placeholder && !t.characters.includes("\n");
+}
 function classify(n, o) {
   if (!o.includeHidden && !n.visible) return "skip";
   if (n.width <= 0 && n.height <= 0) return "skip";
@@ -79,8 +91,9 @@ function classify(n, o) {
     if (matches(n, /dropdown|drop-down|select(or)?\b|combo ?box/i) && n.height <= 72 && texts.length <= 2) return "dropdown";
     if (matches(n, /toggle|switch/i) && n.height <= 48 && n.width <= 300) return "toggle";
     if (matches(n, /check ?box/i) && n.height <= 48) return "checkbox";
-    if (matches(n, /input|text ?field|textbox|text box|search ?(bar|box|field)|email field|password/i) && n.height <= 72 && texts.length <= 2)
+    if (matches(n, /input|text ?field|textbox|text box|^search$|search ?(bar|box|field|input)|email field|password/i) && n.height <= 72 && texts.length <= 2)
       return "input";
+    if (looksLikeInput(n)) return "input";
     if (looksLikeButton(n)) return "button";
   }
   if (hasPaint(n, "image") && n.children.length === 0) return "image";
@@ -259,6 +272,7 @@ var Converter = class {
     this.assets = assets;
     this.o = o;
     this.mediaPool = mediaPool;
+    this.sources = {};
     this.warnings = /* @__PURE__ */ new Set();
     this.stats = {};
     this.media = /* @__PURE__ */ new Map();
@@ -321,6 +335,7 @@ var Converter = class {
       name = `${name}${i}`;
     }
     this.names.add(name.toLowerCase());
+    if (n) this.sources[name] = n.id;
     return name;
   }
   // ----- entry point -----
@@ -359,7 +374,8 @@ var Converter = class {
       controls,
       warnings: [...this.warnings, ...[...this.navTargets].filter((t) => t !== name && ![...this.o.screenNames?.values() ?? []].includes(t)).map((t) => `Clicks navigate to ${t}; convert and paste that frame too (or rename an existing screen to ${t}).`)],
       stats: this.stats,
-      media: [...this.media.values()]
+      media: [...this.media.values()],
+      sources: this.sources
     };
   }
   // ----- generic node dispatch -----
@@ -548,9 +564,8 @@ var Converter = class {
       p.DropShadow = "DropShadow.None";
       return;
     }
-    const r = n.shadow.radius;
-    p.DropShadow = r <= 4 ? "DropShadow.Light" : r <= 12 ? "DropShadow.Regular" : "DropShadow.Bold";
-    this.warn(`"${n.name}": drop shadows map to Power Apps' fixed Light/Regular/Bold presets.`);
+    p.DropShadow = shadowPreset(n.shadow.radius, n.shadow.color.a);
+    this.warn(`"${n.name}": drop shadows map to the nearest of Power Apps' fixed shadow presets.`);
   }
   textProps(p, s, op, n) {
     const fam = s.fontFamily.toLowerCase();
@@ -906,6 +921,33 @@ var Converter = class {
     return { name: this.makeName("tgl", n, "Toggle"), control: CONTROL.toggle, props: p, children: [] };
   }
   // ----- galleries -----
+  /** Per-row colors: point the control drawn for each varying layer (or, when the layer was
+   *  folded into a parent control such as a button's label, that parent) at its Items column. */
+  bindRowStyles(item, template, fields) {
+    if (!fields.length) return;
+    const controlOf = /* @__PURE__ */ new Map();
+    const walkC = (c) => {
+      const id = this.sources[c.name];
+      if (id && !controlOf.has(id)) controlOf.set(id, c);
+      c.children.forEach(walkC);
+    };
+    walkC(item);
+    const parentOf = /* @__PURE__ */ new Map();
+    const walkN = (n) => n.children.forEach((k) => {
+      parentOf.set(k.id, n);
+      walkN(k);
+    });
+    walkN(template);
+    for (const f of fields) {
+      let id = f.id;
+      while (id && !controlOf.has(id)) id = parentOf.get(id)?.id;
+      const c = id ? controlOf.get(id) : void 0;
+      if (!c) continue;
+      const prop = f.kind === "color" ? "Color" : "Fill";
+      if (f.kind === "fill" && id !== f.id) continue;
+      if (prop in c.props && !c.props[prop].startsWith("ThisItem.")) c.props[prop] = `ThisItem.${f.name}`;
+    }
+  }
   gallery(parent, items, op) {
     this.count("gallery");
     const layout = parent.layout;
@@ -927,8 +969,12 @@ var Converter = class {
     };
     tFlat.forEach((node, idx) => {
       if (node.type === "TEXT") {
+        let base = null;
+        const once = () => base ??= fieldName(node, "Text");
         const vals = per.map((f) => f[idx]?.text?.characters ?? "");
-        if (new Set(vals).size > 1) fields.push({ name: fieldName(node, "Text"), kind: "text", idx });
+        if (new Set(vals).size > 1) fields.push({ name: once(), kind: "text", idx });
+        const colors = per.map((f) => rgba(f[idx]?.text?.style.color, op));
+        if (new Set(colors).size > 1) fields.push({ name: once() + "Color", kind: "color", idx });
       } else if (classify(node, this.o) !== "vector") {
         const vals = per.map((f) => f[idx] ? this.solidFill(f[idx], op) ?? "RGBA(0, 0, 0, 0)" : "");
         if (new Set(vals).size > 1) fields.push({ name: fieldName(node, "Item") + "Fill", kind: "fill", idx });
@@ -939,12 +985,12 @@ var Converter = class {
       }
     });
     const bind = /* @__PURE__ */ new Map();
-    for (const f of fields) bind.set(tFlat[f.idx].id + (f.kind === "fill" ? "#fill" : ""), `ThisItem.${f.name}`);
+    for (const f of fields) if (f.kind !== "color") bind.set(tFlat[f.idx].id + (f.kind === "fill" ? "#fill" : ""), `ThisItem.${f.name}`);
     if (bind.size === 0) bind.set("__gallery__", "true");
     const rows = per.map((f) => {
       const cols = fields.map((fd) => {
         const node = f[fd.idx];
-        const v = fd.kind === "text" ? fxString(applyCase(node.text.characters, node.text.style.textCase)) : fd.kind === "fill" ? this.solidFill(node, op) ?? "RGBA(0, 0, 0, 0)" : this.img(this.assets.nodes.get(node.id) ?? "", node.name);
+        const v = fd.kind === "text" ? fxString(applyCase(node.text.characters, node.text.style.textCase)) : fd.kind === "fill" ? this.solidFill(node, op) ?? "RGBA(0, 0, 0, 0)" : fd.kind === "color" ? rgba(node.text.style.color, op) : this.img(this.assets.nodes.get(node.id) ?? "", node.name);
         return `${fd.name}: ${v}`;
       });
       return `{${cols.length ? " " + cols.join(", ") + " " : " Index: 0 "}}`;
@@ -965,6 +1011,7 @@ ${rows.map((r) => "  " + r).join(",\n")}
     p.Fill = "RGBA(0, 0, 0, 0)";
     p.BorderThickness = "0";
     const item = this.node(template, { kind: "manual", x: 0, y: 0 }, op, bind);
+    if (item) this.bindRowStyles(item, template, fields.filter((f) => f.kind === "color" || f.kind === "fill").map((f) => ({ ...f, id: tFlat[f.idx].id })));
     if (item && template.child.stretch) {
       if (vertical) item.props.Width = "Parent.TemplateWidth";
       else item.props.Height = "Parent.TemplateHeight";
@@ -994,6 +1041,20 @@ ${rows.map((r) => "  " + r).join(",\n")}
 function cssFontStack(family) {
   const f = family.replace(/['"]/g, "").trim();
   return /^segoe ui$/i.test(f) ? "Segoe UI,sans-serif" : `${f},Segoe UI,sans-serif`;
+}
+var SHADOW_PRESETS = [
+  ["Light", 3.6, 0.13],
+  ["Semilight", 7.2, 0.13],
+  ["Regular", 14.4, 0.13],
+  ["Semibold", 28.8, 0.18],
+  ["Bold", 57.6, 0.22],
+  ["ExtraBold", 80, 0.25]
+];
+function shadowPreset(radius, alpha) {
+  const strength = Math.max(radius, 0.5) * Math.max(alpha, 0.01);
+  let best = SHADOW_PRESETS[0];
+  for (const pr of SHADOW_PRESETS) if (Math.abs(Math.log(pr[1] * pr[2] / strength)) < Math.abs(Math.log(best[1] * best[2] / strength))) best = pr;
+  return "DropShadow." + best[0];
 }
 function toggleIsOn(n) {
   const names = `${n.componentName ?? ""} ${n.name}`;
