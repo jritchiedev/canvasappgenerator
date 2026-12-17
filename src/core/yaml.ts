@@ -1,7 +1,7 @@
 // Writes controls in the Power Apps source code YAML format (pa.yaml schema v3),
 // the same format Studio's "View code" / "Copy code" / "Paste code" uses.
 
-import type { Control, ScreenResult } from './convert';
+import type { ComponentDef, Control, ScreenResult } from './convert';
 
 const pad = (n: number) => ' '.repeat(n);
 
@@ -24,13 +24,50 @@ export function controlYaml(c: Control, indent: number): string {
   let out = `${pad(indent)}- ${c.name}:\n`;
   const inner = indent + 4;
   out += `${pad(inner)}Control: ${c.control}\n`;
-  if (c.variant) out += `${pad(inner)}Variant: ${c.variant}\n`;
+  if (c.componentName) out += `${pad(inner)}ComponentName: ${c.componentName}\n`;
+  else if (c.variant) out += `${pad(inner)}Variant: ${c.variant}\n`;
   out += props(c.props, inner);
   if (c.children.length) {
     out += `${pad(inner)}Children:\n`;
     for (const ch of c.children) out += controlYaml(ch, inner + 2);
   }
   return out;
+}
+
+const yamlString = (s: string) => JSON.stringify(s);
+
+/** One canvas component definition, as an entry of the ComponentDefinitions map. */
+export function componentDefYaml(d: ComponentDef, indent = 2): string {
+  const i = indent;
+  let out = `${pad(i)}${d.name}:\n`;
+  out += `${pad(i + 2)}DefinitionType: CanvasComponent\n`;
+  out += `${pad(i + 2)}Description: ${yamlString(d.description)}\n`;
+  // Lets the component read App.Formulas (Figma variables) and app colors.
+  out += `${pad(i + 2)}AccessAppScope: true\n`;
+  if (d.customProps.length) {
+    out += `${pad(i + 2)}CustomProperties:\n`;
+    for (const p of d.customProps) {
+      out += `${pad(i + 4)}${p.name}:\n`;
+      out += `${pad(i + 6)}PropertyKind: Input\n`;
+      if (p.description) out += `${pad(i + 6)}Description: ${yamlString(p.description)}\n`;
+      out += `${pad(i + 6)}DataType: ${p.dataType}\n`;
+      out += formula('Default', p.default, i + 6);
+    }
+  }
+  out += props(d.props, i + 2);
+  if (d.children.length) {
+    out += `${pad(i + 2)}Children:\n`;
+    for (const c of d.children) out += controlYaml(c, i + 4);
+  }
+  return out;
+}
+
+/** The ComponentDefinitions section for the components these screens use (each once). */
+export function componentsYaml(results: ScreenResult[]): string {
+  const seen = new Map<string, ComponentDef>();
+  for (const r of results) for (const d of r.components ?? []) seen.set(d.name, d);
+  if (!seen.size) return '';
+  return 'ComponentDefinitions:\n' + [...seen.values()].map((d) => componentDefYaml(d)).join('');
 }
 
 const header = (r: ScreenResult) =>
@@ -43,6 +80,7 @@ export function toYaml(r: ScreenResult, withHeader = true): string {
     for (const c of r.controls) out += controlYaml(c, 0);
     return out;
   }
+  out += componentsYaml([r]);
   out += `Screens:\n  ${r.name}:\n`;
   out += props(r.screenProps, 4);
   if (r.controls.length) {
@@ -54,7 +92,7 @@ export function toYaml(r: ScreenResult, withHeader = true): string {
 
 /** Several screens in one source file (e.g. for a full app). */
 export function screensYaml(results: ScreenResult[]): string {
-  let out = 'Screens:\n';
+  let out = componentsYaml(results) + 'Screens:\n';
   for (const r of results) {
     out += `  ${r.name}:\n` + props(r.screenProps, 4);
     if (r.controls.length) {

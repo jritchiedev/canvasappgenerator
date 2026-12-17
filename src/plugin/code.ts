@@ -1,6 +1,7 @@
 // Figma plugin main thread: serialises the selection into the REST shape, exports icons and
 // images, runs the shared converter and sends the Power Apps YAML to the UI.
 
+import { contextIds, buildContext, indexInstances, variantsFromJson, contextAssetRoots, type DesignContext, type IRNode } from '../core';
 import { fromRest, planAssets, convertFrame, defaultOptions, SNAPSHOT_FORMAT, type Snapshot, emptyAssets, dataUri, screensYaml, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, formulaNamesById, designCheck, groupIssues, dataChecklist, type ConvertOptions, type ScreenResult, type MediaFile, type VariablesMeta } from '../core';
 import { controlYaml } from '../core/yaml';
 
@@ -159,7 +160,27 @@ async function serialize(n: SceneNode): Promise<J> {
   }
   if (n.type === 'INSTANCE') {
     const main = await n.getMainComponentAsync();
-    if (main) o.componentName = main.parent?.type === 'COMPONENT_SET' ? main.parent.name : main.name;
+    if (main) {
+      const set = main.parent?.type === 'COMPONENT_SET' ? main.parent : null;
+      o.componentName = set ? set.name : main.name;
+      o.componentId = main.id;
+      o.mainComponentName = main.name;
+      if (set) {
+        o.componentSetId = set.id;
+        o.componentSetName = set.name;
+      }
+    }
+    try {
+      o.componentProperties = a.componentProperties;
+    } catch {
+      /* not readable on some instances */
+    }
+  }
+  if (a.componentPropertyReferences) o.componentPropertyReferences = a.componentPropertyReferences;
+  if (a.overlayPositionType) {
+    o.overlayPositionType = a.overlayPositionType;
+    o.overlayBackground = a.overlayBackground;
+    o.overlayBackgroundInteraction = a.overlayBackgroundInteraction;
   }
   if ('children' in n) o.children = await Promise.all((n.children as SceneNode[]).map(serialize));
   return o;
@@ -233,6 +254,27 @@ function boardOf(n: BaseNode): BaseNode | null {
     p = p.parent;
   }
   return top;
+}
+
+/** Fetches overlay frames and component sets referenced by the selection, following overlays that open more overlays. */
+async function readContext(irs: IRNode[]): Promise<DesignContext> {
+  const ctx = buildContext(irs);
+  for (let round = 0; round < 5; round++) {
+    const { overlayIds, setIds } = contextIds(irs, ctx);
+    if (!overlayIds.length && !setIds.length) break;
+    for (const id of overlayIds) {
+      const n = (await figma.getNodeByIdAsync(id)) as SceneNode | null;
+      if (n && 'children' in n) ctx.overlays.set(id, fromRest(await serialize(n)));
+      else ctx.overlays.delete(id);
+    }
+    for (const id of setIds) {
+      const n = (await figma.getNodeByIdAsync(id)) as SceneNode | null;
+      ctx.variantSets.set(id, n && n.type === 'COMPONENT_SET' ? variantsFromJson(await serialize(n)) : []);
+    }
+    if (!overlayIds.length) break;
+  }
+  indexInstances(ctx, irs);
+  return ctx;
 }
 
 const formulasKey = () => 'formulas:' + figma.root.name;
@@ -361,11 +403,17 @@ async function convertSelection(options: Partial<ConvertOptions>, snapshot = fal
     }
   }
   const assets = emptyAssets();
-  const irs: ReturnType<typeof fromRest>[] = [];
-  for (const [i, node] of sel.entries()) {
-    const json = jsons[i];
-    const ir = fromRest(json);
-    irs.push(ir);
+  const irs: ReturnType<typeof fromRest>[] = jsons.map((j) => fromRest(j));
+  // Overlays the prototype opens and the variants of components in use (hover, pressed, selected...).
+  figma.ui.postMessage({ type: 'progress', text: 'Reading overlays and component variants…' });
+  const context = await readContext(irs);
+  o.context = context;
+  const exportRoots: { ir: IRNode; node: SceneNode }[] = sel.map((node, i) => ({ ir: irs[i], node }));
+  for (const ir of contextAssetRoots(context)) {
+    const node = (await figma.getNodeByIdAsync(ir.id)) as SceneNode | null;
+    if (node) exportRoots.push({ ir, node });
+  }
+  for (const { ir, node } of exportRoots) {
     const plan = planAssets(ir, o);
     figma.ui.postMessage({ type: 'progress', text: `Exporting ${plan.svgNodes.length} graphics and ${plan.imageRefs.length} images…` });
     for (const id of plan.svgNodes) {
