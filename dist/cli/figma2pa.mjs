@@ -41,13 +41,107 @@ function isIconLike(n) {
 function matches(n, re) {
   return re.test(n.name) || n.componentName != null && re.test(n.componentName);
 }
+var hasClick = (n) => (n.reactions ?? []).some((r) => r.kind !== "changeTo" && r.kind !== "scrollTo");
+function backgroundOf(n) {
+  if (hasVisibleBox(n)) return n;
+  return descendants(n).find((d) => d.type !== "TEXT" && d.width >= n.width - 1 && d.height >= n.height - 1 && hasVisibleBox(d)) ?? null;
+}
+var DISPLAY_WORDS = /badge|\btag\b|chip|pill|status|avatar|label|caption|title|heading|counter|indicator|notification|price|amount|\bbar\b|header|toolbar|footer|banner|\bnav\b|navigation|card|\brow\b|\bcell\b/i;
 function looksLikeButton(n) {
   const texts = textDescendants(n);
   if (texts.length !== 1) return false;
   if (n.height > 88 || n.height < 16) return false;
+  const t = texts[0].text;
+  if (t.characters.includes("\n") || t.characters.trim().length > 40) return false;
   if (matches(n, /\b(button|btn|cta)\b|button/i)) return true;
-  const onlyText = visibleChildren(n, { detectComponents: true, includeHidden: false }).every((c) => c.type === "TEXT");
-  return onlyText && n.layout != null && hasVisibleBox(n) && Math.max(...n.radii) > 0 && texts[0].text.characters.length <= 30 && !texts[0].text.characters.includes("\n");
+  const bg = backgroundOf(n);
+  const leaves = descendants(n).filter((d) => d.children.length === 0 && d.type !== "TEXT");
+  const iconParts = leaves.filter((d) => d !== bg && !(d.width >= n.width - 1 && d.height >= n.height - 1));
+  if (iconParts.some((d) => !VECTORISH.has(d.type) || hasPaint(d, "image") || Math.max(d.width, d.height) > 40)) return false;
+  if (descendants(n).some((d) => isContainer(d) && /input|field|text ?box/i.test(d.name))) return false;
+  if (hasClick(n)) return true;
+  if (!bg || DISPLAY_WORDS.test(label(n))) return false;
+  if (Math.max(...bg.radii) <= 0) return false;
+  if (n.height < 32 && iconParts.length === 0) return false;
+  const tx = offsetIn(n, texts[0]);
+  const sides = new Set(iconParts.map((d) => offsetIn(n, d).x + d.width / 2 < tx.x + texts[0].width / 2 ? "L" : "R"));
+  if (sides.size > 1) return false;
+  if (t.alignH === "LEFT" && t.autoResize !== "WIDTH_AND_HEIGHT" && texts[0].width > n.width * 0.5) return false;
+  const centered = Math.abs(tx.x + texts[0].width / 2 - n.width / 2) <= n.width * 0.2 || n.layout?.primary === "CENTER" || t.alignH === "CENTER";
+  return centered && (n.layout != null || bg !== n || iconParts.length > 0);
+}
+function offsetIn(ancestor, target) {
+  const path = [];
+  const find = (n) => {
+    if (n === target) return true;
+    for (const c of n.children) if (find(c)) {
+      path.push(c);
+      return true;
+    }
+    return false;
+  };
+  find(ancestor);
+  return path.reduce((acc, n) => ({ x: acc.x + n.x, y: acc.y + n.y }), { x: 0, y: 0 });
+}
+function isTextBox(n) {
+  if (!isContainer(n)) return false;
+  const kids = n.children.filter((c) => c.visible);
+  if (kids.length !== 1 || kids[0].type !== "TEXT") return false;
+  const t = kids[0];
+  if (t.isMask || Math.abs(t.rotation) > 0.5 || t.opacity < 1 || t.blurred || t.shadow) return false;
+  if (/^[\uE000-\uF8FF\s]+$/.test(t.text.characters)) return false;
+  if (new Set(t.text.segments.map((s) => styleKey(s.style))).size > 1) return false;
+  if (n.fills.some((p) => p.kind !== "solid") || n.shadow || n.blurred || n.innerShadow) return false;
+  if (hasVisibleBox(n) && Math.max(...n.radii) > 0.5) return false;
+  if ((n.reactions ?? []).some((r) => r.kind === "changeTo")) return false;
+  if (Object.keys(n.component?.variant ?? {}).some((k) => /state|select|active|current|checked|toggle|hover|press/i.test(k))) return false;
+  return t.x >= -0.5 && t.y >= -0.5 && t.x + t.width <= n.width + 0.5 && t.y + t.height <= n.height + 0.5;
+}
+function hasCaption(n) {
+  const ds = descendants(n);
+  const box = ds.find((d) => isContainer(d) && backgroundOf(d) != null && d.width >= n.width * 0.6 && d.height <= n.height - 12);
+  if (!box) return false;
+  const inBox = new Set(descendants(box));
+  const by = offsetIn(n, box).y;
+  return ds.some((d) => d.type === "TEXT" && !inBox.has(d) && offsetIn(n, d).y + d.height <= by + 2);
+}
+var TAGS = {
+  button: "button",
+  btn: "button",
+  label: "label",
+  text: "label",
+  input: "input",
+  textinput: "input",
+  field: "input",
+  textbox: "input",
+  dropdown: "dropdown",
+  select: "dropdown",
+  combobox: "combobox",
+  checkbox: "checkbox",
+  toggle: "toggle",
+  switch: "toggle",
+  radio: "radio",
+  slider: "slider",
+  rating: "rating",
+  datepicker: "datepicker",
+  date: "datepicker",
+  image: "vector",
+  icon: "vector",
+  picture: "vector",
+  svg: "vector",
+  container: "container",
+  group: "container"
+};
+var TAG_RE = /\s*\[\s*([a-z ]+?)\s*\]\s*/i;
+function forcedRole(n) {
+  const m = TAG_RE.exec(n.name);
+  if (!m) return null;
+  const role = TAGS[m[1].replace(/\s+/g, "").toLowerCase()];
+  if (!role) return null;
+  if (n.type === "TEXT") return role === "button" || role === "vector" ? role : null;
+  if (!isContainer(n)) return role === "vector" ? role : null;
+  if (role === "label") return textDescendants(n).length === 1 ? "label" : null;
+  return role;
 }
 function looksLikeInput(n) {
   const texts = textDescendants(n);
@@ -59,7 +153,9 @@ function looksLikeInput(n) {
   const c = t.style.color;
   const lum = c ? (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255 : 0;
   const placeholder = lum > 0.45 && lum < 0.85;
-  return stroke && light && t.alignH === "LEFT" && placeholder && !t.characters.includes("\n");
+  const value = lum <= 0.45 && t.style.fontWeight < 600 && offsetIn(n, texts[0]).x < n.width * 0.4;
+  if (n.layout?.primary === "CENTER" && n.layout.mode === "HORIZONTAL") return false;
+  return stroke && light && t.alignH === "LEFT" && (placeholder || value) && !t.characters.includes("\n") && !hasClick(n);
 }
 var CONTROL_WORDS = [/date ?picker/i, /combo ?box/i, /drop-?down/i, /radio/i, /slider/i, /rating/i, /toggle|switch/i, /check ?box/i, /text ?input|text ?field|textbox|\binput\b/i];
 function isControlFamily(n) {
@@ -69,11 +165,15 @@ function isControlFamily(n) {
 function classify(n, o) {
   if (!o.includeHidden && !n.visible) return "skip";
   if (n.width <= 0 && n.height <= 0) return "skip";
+  const forced = forcedRole(n);
+  if (forced) return forced;
   if (n.type === "TEXT") {
     const t = n.text;
     if (/^[\uE000-\uF8FF\s]+$/.test(t.characters) && t.characters.trim()) return "vector";
     const distinct = new Set(t.segments.map((s) => styleKey(s.style)));
-    return distinct.size > 1 ? "richtext" : "label";
+    if (distinct.size > 1) return "richtext";
+    if (o.detectComponents && hasClick(n) && !t.characters.includes("\n") && t.characters.trim().length <= 40) return "button";
+    return "label";
   }
   const rotated = Math.abs(n.rotation) > 0.5 && Math.abs(Math.abs(n.rotation) - 180) > 0.5;
   if (n.type === "VECTOR" || n.type === "OTHER") return "vector";
@@ -93,18 +193,21 @@ function classify(n, o) {
   if (isIconLike(n)) return "vector";
   if (o.detectComponents && !isControlFamily(n)) {
     const texts = textDescendants(n);
-    if (matches(n, /date ?picker|datepicker|calendar input/i) && n.height <= 72) return "datepicker";
-    if (matches(n, /combo ?box|multi[ -]?select|auto-?complete|people ?picker|tag ?(input|picker)/i) && n.height <= 72 && texts.length <= 3) return "combobox";
-    if (matches(n, /dropdown|drop-down|select(or)?\b/i) && n.height <= 72 && texts.length <= 2) return "dropdown";
+    const field = backgroundOf(n) != null;
+    const captioned = hasCaption(n);
+    if (matches(n, /date ?picker|datepicker|calendar input/i) && n.height <= 72 && field && !captioned) return "datepicker";
+    if (matches(n, /combo ?box|multi[ -]?select|auto-?complete|people ?picker|tag ?(input|picker)/i) && n.height <= 72 && texts.length <= 3 && field && !captioned) return "combobox";
+    if (matches(n, /dropdown|drop-down|select(or)?\b/i) && n.height <= 72 && texts.length <= 2 && field && !captioned) return "dropdown";
     if (matches(n, /\bradio\b|radio ?(group|button|list)|option ?group|choice ?group|radio/i) && texts.length >= 1 && n.height <= 400) return "radio";
     if (matches(n, /\bslider\b|\brange\b|slider/i) && Math.min(n.width, n.height) <= 56 && texts.length === 0) return "slider";
     if (matches(n, /\brating\b|\bstars?\b|rating/i) && n.height <= 64 && texts.length === 0 && n.children.filter((c) => c.visible).length >= 3) return "rating";
-    if (matches(n, /toggle|switch/i) && n.height <= 48 && n.width <= 300) return "toggle";
-    if (matches(n, /check ?box/i) && n.height <= 48) return "checkbox";
-    if (matches(n, /input|text ?field|textbox|text box|^search$|search ?(bar|box|field|input)|email field|password/i) && n.height <= 72 && texts.length <= 2)
+    if (matches(n, /toggle|switch/i) && n.height <= 56 && n.width <= 300) return "toggle";
+    if (matches(n, /check ?box/i) && (n.height <= 56 || n.height <= 100 && texts.length <= 1)) return "checkbox";
+    if (matches(n, /input|text ?field|textbox|text box|^search$|search ?(bar|box|field|input)|email field|password/i) && n.height <= 72 && texts.length <= 2 && !captioned)
       return "input";
     if (looksLikeInput(n)) return "input";
     if (looksLikeButton(n)) return "button";
+    if (isTextBox(n)) return "label";
   }
   if (hasPaint(n, "image") && n.children.length === 0) return "image";
   return "container";
@@ -876,7 +979,7 @@ var GENERIC = /^(frame|group|rectangle|ellipse|vector|line|text|container|compon
 var fxStr = (s) => `"${s.replace(/"/g, '""')}"`;
 function humanize(name) {
   if (!name) return "";
-  const parts = stripDataName(name).split("/").map((p) => p.replace(/\b\w+\s*=\s*[^,]+,?/g, "").trim()).map((p) => p.replace(/^(ic|icon|img|image|btn|button)[\s_-]+/i, "").replace(/[_-]+/g, " ").replace(/^[\s,]+|[\s,]+$/g, "").replace(/\s+/g, " ")).filter((p) => p && !GENERIC.test(p));
+  const parts = stripDataName(name.replace(/\s*\[\s*[a-z ]+?\s*\]\s*/gi, " ").trim()).split("/").map((p) => p.replace(/\b\w+\s*=\s*[^,]+,?/g, "").trim()).map((p) => p.replace(/^(ic|icon|img|image|btn|button)[\s_-]+/i, "").replace(/[_-]+/g, " ").replace(/^[\s,]+|[\s,]+$/g, "").replace(/\s+/g, " ")).filter((p) => p && !GENERIC.test(p));
   const last = parts[parts.length - 1] ?? "";
   if (!last) return "";
   const s = last.replace(/([a-z])([A-Z])/g, "$1 $2");
@@ -1156,6 +1259,8 @@ var Converter = class {
     // data URI -> media file
     /** Control name -> the layer it was made from, for accessibility labels. */
     this.nodeOf = /* @__PURE__ */ new Map();
+    /** Roles decided from a layer's siblings rather than the layer alone (see sameKindAsSiblings). */
+    this.roleOverride = /* @__PURE__ */ new Map();
     this.data = [];
     /** > 0 while drawing a component definition: no nested components, overlays or screen variables there. */
     this.inDef = 0;
@@ -1753,7 +1858,7 @@ var Converter = class {
     return c;
   }
   nodeInner(n, place, op, bind) {
-    const role = classify(n, this.o);
+    const role = this.roleOverride.get(n.id) ?? classify(n, this.o);
     if (role !== "skip") this.effectWarnings(n, role);
     const eff = op * n.opacity;
     const switches = (n.reactions ?? []).some((r) => r.kind === "changeTo");
@@ -1762,7 +1867,7 @@ var Converter = class {
       case "skip":
         return null;
       case "label":
-        return this.label(n, place, eff, bind);
+        return n.type === "TEXT" ? this.label(n, place, eff, bind) : this.textBox(n, place, eff, bind);
       case "richtext":
         return this.richText(n, place, eff, bind);
       case "shape":
@@ -1799,6 +1904,26 @@ var Converter = class {
         return this.container(n, place, eff, bind);
     }
   }
+  /** Instances of one component side by side are one kind of control: when the selected option of a
+   *  segmented control (Today | Yesterday | Other) reads as a button, the plain ones are buttons too. */
+  sameKindAsSiblings(kids) {
+    if (!this.o.detectComponents) return;
+    const groups = /* @__PURE__ */ new Map();
+    for (const k of kids) {
+      const name = k.componentName ?? "";
+      const key2 = k.component?.setId ?? (name.includes("/") ? name.replace(/\s*\/[^/]*$/, "") : k.component?.key ?? name);
+      if (key2 && k.type === "INSTANCE") groups.set(key2, [...groups.get(key2) ?? [], k]);
+    }
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      const roles = g.map((k) => classify(k, this.o));
+      if (!roles.includes("button")) continue;
+      g.forEach((k, i) => {
+        if ((roles[i] === "label" || roles[i] === "container") && textDescendants(k).length === 1 && Math.abs(k.height - g[roles.indexOf("button")].height) <= 2)
+          this.roleOverride.set(k.id, "button");
+      });
+    }
+  }
   children(n, layout, op, bind) {
     const kids = n.children.filter((c) => this.o.includeHidden || c.visible || bind.has(c.id + "#visible")).map((c) => c.visible ? c : { ...c, visible: true });
     if (!this.inDef && bind.size === 0)
@@ -1806,6 +1931,7 @@ var Converter = class {
         this.selection.set(id, g);
         this.extraActions.set(id, [`UpdateContext({${g.variable}: ${fxString2(g.key)}})`]);
       }
+    this.sameKindAsSiblings(kids);
     const out = [];
     const listRef = parseDataName(n.name);
     const named = !!listRef && !listRef.field && bind.size === 0;
@@ -1995,6 +2121,45 @@ var Converter = class {
     if (this.o.responsive !== "off" && n.height < line * 1.6 && !t.characters.includes("\n")) p.Wrap = "false";
     this.zeroPadding(p);
     return { name: this.makeName("lbl", n, "Text"), control: CONTROL.label, props: p, children: [] };
+  }
+  /** A frame holding one run of text, drawn as a single Label: the frame gives the box (position,
+   *  size, fill, border) and the text sits in it through padding, where Figma puts it. */
+  textBox(n, place, op, bind) {
+    const t = textDescendants(n)[0];
+    const others = descendants(n).filter((d) => d !== t && d.children.length === 0 && classify(d, this.o) !== "skip");
+    if (others.length) this.warn(`"${n.name}": tagged [label], so only its text is kept; the other layers in it were left out.`, n, "Remove the [label] tag to keep every layer.");
+    const off = this.offsetIn(n, t);
+    const c = this.label({ ...t, x: n.x, y: n.y, width: n.width, height: n.height, child: n.child, constraints: n.constraints, name: t.name }, place, op * t.opacity, bind);
+    this.names.delete(c.name.toLowerCase());
+    this.nodeOf.delete(c.name);
+    delete this.sources[c.name];
+    const byText = isGenericName(n.name) || n.type === "INSTANCE";
+    c.name = this.makeName("lbl", byText ? { ...t, name: "" } : n, "Text");
+    this.sources[c.name] = n.id;
+    this.nodeOf.set(c.name, n);
+    const p = c.props;
+    p.Fill = this.solidFill(n, op) ?? "RGBA(0, 0, 0, 0)";
+    this.border(p, n, op);
+    const hug = t.text.autoResize === "WIDTH_AND_HEIGHT";
+    const midX = off.x + t.width / 2;
+    if (Math.abs(midX - n.width / 2) <= 1 && (hug || t.text.alignH === "CENTER")) {
+      p.Align = "Align.Center";
+      p.PaddingLeft = p.PaddingRight = "0";
+    } else {
+      p.PaddingLeft = num2(off.x);
+      p.PaddingRight = num2(Math.max(0, n.width - off.x - t.width));
+      if (hug) p.Align = midX < n.width / 2 ? "Align.Left" : "Align.Right";
+    }
+    const midY = off.y + t.height / 2;
+    if (Math.abs(midY - n.height / 2) <= 1) {
+      p.VerticalAlign = "VerticalAlign.Middle";
+      p.PaddingTop = p.PaddingBottom = "0";
+    } else {
+      p.VerticalAlign = { TOP: "VerticalAlign.Top", CENTER: "VerticalAlign.Middle", BOTTOM: "VerticalAlign.Bottom" }[t.text.alignV];
+      p.PaddingTop = num2(off.y);
+      p.PaddingBottom = num2(Math.max(0, n.height - off.y - t.height));
+    }
+    return c;
   }
   richText(n, place, op, bind) {
     this.count("richtext");
@@ -2239,10 +2404,11 @@ var Converter = class {
     return { name: this.makeName("btn", n, "Button"), control: CONTROL.button, props: p, children: [] };
   }
   button(n, place, op, bind) {
+    if (n.type === "TEXT") return this.linkButton(n, place, op, bind);
     const t = textDescendants(n)[0];
     const others = descendants(n).filter((d) => d !== t && d.children.length === 0 && d.type !== "TEXT" && classify(d, this.o) !== "skip");
     const hasExtras = others.some((d) => !(d.type === "RECTANGLE" && d.width >= n.width - 1 && d.height >= n.height - 1));
-    if (hasExtras) {
+    if (hasExtras || !t) {
       this.count("button");
       const visual = this.container(n, { kind: "manual", x: 0, y: 0 }, op, bind);
       this.reposition(visual);
@@ -2298,6 +2464,28 @@ var Converter = class {
     p.HoverFill = "RGBA(255, 255, 255, 0.1)";
     p.PressedFill = "RGBA(0, 0, 0, 0.1)";
     return this.wrap(n, place, [...stacked.layers, this.reposition(btn)]);
+  }
+  /** A text layer with a click (a nav or footer link): a transparent button that looks like the text. */
+  linkButton(n, place, op, bind) {
+    this.count("button");
+    const t = n.text;
+    const p = {};
+    this.place(p, n, place);
+    p.Text = bind.get(n.id) ?? this.v(n, "characters") ?? fxString2(applyCase(t.characters, t.style.textCase));
+    this.textProps(p, t.style, op, n);
+    p.Align = { LEFT: "Align.Left", CENTER: "Align.Center", RIGHT: "Align.Right", JUSTIFIED: "Align.Left" }[t.alignH];
+    p.VerticalAlign = { TOP: "VerticalAlign.Top", CENTER: "VerticalAlign.Middle", BOTTOM: "VerticalAlign.Bottom" }[t.alignV];
+    this.zeroPadding(p);
+    p.Fill = "RGBA(0, 0, 0, 0)";
+    p.HoverFill = "RGBA(0, 0, 0, 0)";
+    p.PressedFill = "RGBA(0, 0, 0, 0)";
+    p.HoverColor = "ColorFade(Self.Color, 25%)";
+    p.PressedColor = "ColorFade(Self.Color, -20%)";
+    p.BorderStyle = "BorderStyle.None";
+    p.BorderThickness = "0";
+    p.FocusedBorderThickness = "1";
+    p.RadiusTopLeft = p.RadiusTopRight = p.RadiusBottomLeft = p.RadiusBottomRight = "0";
+    return { name: this.makeName("btn", n, "Button"), control: CONTROL.button, props: p, children: [] };
   }
   /** Position of a descendant relative to an ancestor. */
   offsetIn(ancestor, target) {
@@ -2755,6 +2943,7 @@ function textHint(n) {
   return t?.text ? t.text.characters.split(/\s+/).slice(0, 3).join(" ") : "";
 }
 function controlName(prefix, n, fallback = "") {
+  if (n && TAG_RE.test(n.name)) n = { ...n, name: n.name.replace(TAG_RE, " ").trim() };
   const drop = new Set(ROLE_WORDS[prefix] ?? []);
   const strip = (x) => words(x).filter((w) => !drop.has(w.toLowerCase()));
   let ws = [];

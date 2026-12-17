@@ -20,7 +20,7 @@ const fxStr = (s: string) => `"${s.replace(/"/g, '""')}"`;
 /** A readable label from a layer name: "Icon/Arrow-left" -> "Arrow left". Empty for default names. */
 export function humanize(name: string | null | undefined): string {
   if (!name) return '';
-  const parts = stripDataName(name)
+  const parts = stripDataName(name.replace(/\s*\[\s*[a-z ]+?\s*\]\s*/gi, ' ').trim())
     .split('/')
     .map((p) => p.replace(/\b\w+\s*=\s*[^,]+,?/g, '').trim()) // variant props: State=Default
     .map((p) => p.replace(/^(ic|icon|img|image|btn|button)[\s_-]+/i, '').replace(/[_-]+/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '').replace(/\s+/g, ' '))

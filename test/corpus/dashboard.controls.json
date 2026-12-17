@@ -1,0 +1,12 @@
+{
+ "1:2": {
+  "frame": "Dashboard",
+  "layer": "Top bar",
+  "control": "Container"
+ },
+ "1:4": {
+  "frame": "Dashboard",
+  "layer": "Search",
+  "control": "TextInput"
+ }
+}
