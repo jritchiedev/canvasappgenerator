@@ -5,8 +5,14 @@ import type { ComponentDef, Control, ScreenResult } from './convert';
 
 const pad = (n: number) => ' '.repeat(n);
 
+/** Studio's YAML reader (YAML 1.1) also breaks lines at CR, NEL, U+2028 and U+2029. Figma text uses
+ *  U+2028 for Shift+Enter, so turn all of them into \n and drop other control characters. */
+export const yamlText = (s: string) =>
+  s.replace(/\r\n?|[\u0085\u2028\u2029]/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ufeff]/g, '');
+
 /** Formula value: plain `=expr` when safe, otherwise a `|-` block so the YAML parser never sees `: `, `#` or braces. */
 function formula(key: string, expr: string, indent: number): string {
+  expr = yamlText(expr);
   const v = '=' + expr;
   const unsafe = /[:#{}[\]]|\n|^\s|\s$|^[|>]/.test(expr);
   if (!unsafe) return `${pad(indent)}${key}: ${v}\n`;
@@ -34,7 +40,7 @@ export function controlYaml(c: Control, indent: number): string {
   return out;
 }
 
-const yamlString = (s: string) => JSON.stringify(s);
+const yamlString = (s: string) => JSON.stringify(yamlText(s));
 
 /** One canvas component definition, as an entry of the ComponentDefinitions map. */
 export function componentDefYaml(d: ComponentDef, indent = 2): string {

@@ -2,6 +2,7 @@
 // converter a variable id -> formula name map so bound properties reference them.
 
 import type { VariablesMeta } from './ir';
+import { yamlText } from './yaml';
 
 export interface VariableRef {
   name: string; // Power Fx named formula
@@ -181,7 +182,7 @@ export function themeOnStart(formulas: string | null | undefined): string | null
 
 /** App.pa.yaml with the named formulas, for source control or the CLI. */
 export function appYaml(formulas: string): string {
-  const body = formulas
+  const body = yamlText(formulas)
     .trimEnd()
     .split('\n')
     .map((l, i) => '      ' + (i === 0 ? '=' : '') + l)
