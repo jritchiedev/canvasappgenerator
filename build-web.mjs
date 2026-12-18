@@ -11,7 +11,6 @@ copyFileSync('src/web/index.html', 'site/index.html');
 copyFileSync('src/web/app.css', 'site/app.css');
 for (const f of readdirSync('docs/images')) copyFileSync(`docs/images/${f}`, `site/images/${f}`);
 writeFileSync('site/.nojekyll', '');
-copyFileSync('helper/codex-helper.mjs', 'site/codex-helper.mjs');
 
 // Plugin zip: manifest.json + dist/plugin, laid out so the manifest paths resolve after unzipping.
 await build({ entryPoints: ['src/web/zip.ts'], bundle: true, outfile: 'site/.zip.mjs', format: 'esm', platform: 'neutral', logLevel: 'warning' });
