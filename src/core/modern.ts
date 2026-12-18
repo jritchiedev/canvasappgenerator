@@ -246,7 +246,8 @@ function fluentText(c: Control): Control {
 export function modernize(controls: Control[]): Control[] {
   for (let i = 0; i < controls.length; i++) {
     const c = controls[i];
-    if (c.children.length) modernize(c.children);
+    // Edit and Display forms keep Studio's classic data cards.
+    if (c.children.length && !/^(Form|FormViewer)@/.test(c.control)) modernize(c.children);
     const f = c.hint === 'progress' ? progress : c.hint === 'spinner' ? spinner : c.hint === 'attachments' ? attachments : BY_TYPE[c.control.split('@')[0]];
     const m = f?.(c);
     if (m) controls[i] = fluentText(m);

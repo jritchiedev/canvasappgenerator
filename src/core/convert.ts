@@ -10,7 +10,7 @@ import { buildContext, type DesignContext } from './context';
 import { findSelectionGroups, stateLooksOf, lookOf, tintBetween, variantLabel, selectedRow, sid, pascal, type Look, type SelectionGroup } from './components';
 import { findLink, listIdent, listName, propertyFx, searchColumn, displayFx, fieldColumn, pickFilterFx, canSort, type SpLinks, type SpLink } from './sharepoint';
 import { readTable, type TableData } from './tables';
-import { itemVar, fieldValueFx, fieldDefaultFx, patchColumn, saveFx, deleteFx, passItem, SAVE_RE, DELETE_RE, CANCEL_RE, NEW_RE, type FieldControl } from './forms';
+import { itemVar, fieldValueFx, fieldDefaultFx, patchColumn, saveFx, deleteFx, passItem, SAVE_RE, DELETE_RE, CANCEL_RE, NEW_RE, type FieldControl, formKind, dataCard, cardGrid, internalName, formSuccessFx, FORM_FAILURE_FX, FORM_CONTROL, FORM_VIEWER, type FormMode } from './forms';
 import { parseDataName, stripDataName, fxIdent, fxComment, type DataBinding, type DataRef } from './databind';
 import { applyAccessibility, contrastIssues } from './a11y';
 import { dataUri } from './assets';
@@ -136,8 +136,12 @@ export interface Control {
   hint?: 'spinner' | 'progress' | 'attachments';
   /** With hint 'attachments': the design's words, for the empty attachments box. */
   hintText?: string;
-  /** Written as IsLocked: true (Data Grid columns). */
+  /** Written as IsLocked: true (Data Grid columns, form data cards). */
   locked?: boolean;
+  /** Written as Layout: (Vertical for Edit and Display forms). */
+  layout?: string;
+  /** Written as MetadataKey: (the parts of a form's data card: FieldName, FieldValue...). */
+  metadataKey?: string;
 }
 
 /** A converter warning tied to the layer it is about, for the design check and its select-layer links. */
@@ -365,6 +369,8 @@ export class Converter {
   private pieCharts = new Map<string, PieChartData>();
   private data: DataBinding[] = [];
   private linkedGalleries: { gallery: string; link: SpLink; fields: string[] }[] = [];
+  /** Studio Edit and Display forms on this screen ("Order form {Orders}" frames). */
+  private dataForms: { name: string; link: SpLink; mode: FormMode }[] = [];
   private ctx: DesignContext;
   /** > 0 while drawing a component definition: no nested components, overlays or screen variables there. */
   private inDef = 0;
@@ -824,6 +830,35 @@ export class Converter {
         if (inRow.includes(c) || !clickable(c) || !says(NEW_RE, c) || !c.props.OnSelect?.includes('Navigate(')) continue;
         c.props.OnSelect = passItem(c.props.OnSelect, v, 'Blank()');
       }
+    }
+
+    // A Studio Edit form saves itself: Save submits it, Cancel resets it.
+    const form = this.dataForms.find((f) => f.mode === 'edit' && all.some((c) => c.name === f.name));
+    if (form) {
+      const frm = all.find((c) => c.name === form.name)!;
+      const v = itemVar(form.link.source);
+      const saves = all.filter((c) => !inDialog.has(c) && clickable(c) && says(SAVE_RE, c));
+      if (saves.length > 1) this.warn(`This screen has more than one Save button; only ${saves[0].name} submits ${form.name}.`, undefined, 'Keep one Save button per form.', 'info');
+      if (saves[0]) {
+        const sv = runsAt(saves[0]);
+        sv.target.props.OnSelect = `${sv.prefix}SubmitForm(${form.name})`;
+        frm.props.OnSuccess = formSuccessFx(v, sv.then);
+        frm.props.OnFailure = FORM_FAILURE_FX;
+        this.data.push({ control: saves[0].name, property: 'OnSelect', source: form.link.source, field: null, todo: `Save: submits ${form.name}, which checks required fields and saves to ${listName(form.link)}. Shows a message either way.`, linked: true, done: true });
+      }
+      const del = all.find((c) => !inDialog.has(c) && clickable(c) && says(DELETE_RE, c));
+      if (del) {
+        const dl = runsAt(del);
+        dl.target.props.OnSelect = dl.prefix + deleteFx(form.link, v, dl.then);
+        del.props.DisplayMode = `If(IsBlank(${v}), DisplayMode.Disabled, ${del.props.DisplayMode ?? 'DisplayMode.Edit'})`;
+        this.data.push({ control: del.name, property: 'OnSelect', source: form.link.source, field: null, todo: `Delete: removes the item in ${form.name} from ${listName(form.link)}; disabled for a new item.`, linked: true, done: true });
+      }
+      const cancel = all.find((c) => !inDialog.has(c) && clickable(c) && says(CANCEL_RE, c) && !c.props.OnSelect);
+      if (cancel) {
+        cancel.props.OnSelect = `ResetForm(${form.name}); Back()`;
+        this.data.push({ control: cancel.name, property: 'OnSelect', source: form.link.source, field: null, todo: 'Cancel: undoes the changes and goes back.', linked: true, done: true });
+      }
+      return;
     }
 
     const fields = this.data.filter((d) => d.linked && d.field && d.source && all.some((c) => c.name === d.control && KIND[c.control]));
@@ -1471,6 +1506,10 @@ export class Converter {
     const role: Role = this.roleOverride.get(n.id) ?? classify(n, this.o);
     if (role !== 'skip') this.effectWarnings(n, role);
     const eff = op * n.opacity;
+    if (bind.size === 0 && !this.inDef && n.children.length) {
+      const form = this.dataForm(n, place);
+      if (form) return form;
+    }
     const switches = (n.reactions ?? []).some((r) => r.kind === 'changeTo');
     if ((role === 'container' || (role === 'button' && switches)) && bind.size === 0 && this.qualifies(n)) return this.componentInstance(n, place);
     switch (role) {
@@ -2713,6 +2752,82 @@ export class Converter {
   /** A modern Data Grid for a drawn table (header row + text rows). Checked in Studio 2026-12-17:
    *  an imported app shows the rows; the grid lists its column children last to first; the grid has
    *  no TabIndex, BorderRadius, FontWeight or header styling, columns have no Align. */
+  /** "Order form {Orders}" (or "Order details {Orders}"): Studio's Edit (or Display) form for a
+   *  linked list or table, with a data card for each {Orders.Field} layer, placed as drawn. */
+  private dataForm(n: IRNode, place: Placement): Control | null {
+    const ref = parseDataName(n.name);
+    if (!ref || ref.field) return null;
+    const mode = formKind(stripDataName(n.name).replace(TAG_RE, ' '));
+    if (!mode) return null;
+    const link = findLink(this.o.sharePoint, ref.source);
+    if (!link) {
+      this.warn(`"${n.name}" looks like a form, but {${ref.source}} is not linked to a SharePoint list or Dataverse table, so it was drawn as it is.`, n, 'Link the source in Settings (Data) to get a working form.', 'info');
+      return null;
+    }
+    // The {Source.Field} layers inside, in reading order, each with its spot in the frame.
+    const found: { field: string; x: number; y: number }[] = [];
+    const walk = (k: IRNode, ox: number, oy: number) => {
+      for (const c of k.children) {
+        const r = parseDataName(c.name);
+        if (r?.field && r.source.toLowerCase() === ref.source.toLowerCase()) {
+          if (!found.some((f) => f.field.toLowerCase() === r.field!.toLowerCase())) found.push({ field: r.field, x: ox + c.x, y: oy + c.y });
+        } else walk(c, ox + c.x, oy + c.y);
+      }
+    };
+    walk(n, 0, 0);
+    if (!found.length) {
+      this.warn(`"${n.name}": a form needs {${ref.source}.Field} layers inside it for its fields; it was drawn as it is.`, n, `Name each field layer like {${ref.source}.Title}.`);
+      return null;
+    }
+    found.sort((a, b) => a.y - b.y || a.x - b.x);
+    const grid = cardGrid(found);
+    const width = n.width / grid.columns;
+    const v = itemVar(link.source);
+    const cards: Control[] = [];
+    const skipped: string[] = [];
+    const guessed: string[] = [];
+    found.forEach((f, i) => {
+      const nm = (suffix: string, prefix: string) => this.makeName(prefix, null, `${f.field} ${suffix}`.trim());
+      const names = { card: nm('Card', 'crd'), key: nm('Name', 'lbl'), value: nm(mode === 'edit' ? 'Value' : 'Text', mode === 'edit' ? 'val' : 'lbl'), error: nm('Error', 'lbl'), star: nm('Required', 'lbl') };
+      const card = dataCard(link, f.field, mode, names, { ...grid.cells[i], width });
+      if (!card) return skipped.push(f.field);
+      if (mode === 'display') {
+        card.children = card.children.filter((c) => c.metadataKey === 'FieldName' || c.metadataKey === 'FieldValue');
+        [names.error, names.star].forEach((x) => this.names.delete(x.toLowerCase()));
+      }
+      const iname = internalName(link, f.field);
+      if (iname.guessed) guessed.push(`${fieldColumn(link, f.field).column} = ${iname.name}`);
+      cards.push(card as Control);
+    });
+    if (!cards.length) return null;
+    const name = this.makeName('frm', { ...n, name: stripDataName(n.name) || `${ref.source} form` }, 'Form');
+    const p: Record<string, string> = {};
+    this.place(p, n, place);
+    p.DataSource = listIdent(link);
+    p.Item = v;
+    p.NumberOfColumns = String(grid.columns);
+    if (mode === 'edit') p.DefaultMode = `If(IsBlank(${v}), FormMode.New, FormMode.Edit)`;
+    this.count(mode === 'edit' ? 'editform' : 'displayform');
+    this.dataForms.push({ name, link, mode });
+    if (skipped.length)
+      this.warn(`${name}: ${skipped.join(', ')} ${skipped.length > 1 ? 'are' : 'is a'} ${skipped.map((f) => fieldColumn(link, f).type).join('/')} column${skipped.length > 1 ? 's' : ''} this form can't add yet; ${skipped.length > 1 ? 'they were' : 'it was'} left out.`, n, `Add ${skipped.length > 1 ? 'them' : 'it'} in Studio: select the form, then Edit fields > Add field.`, 'info');
+    const what = mode === 'edit' ? 'Edit form' : 'Display form';
+    this.data.push({
+      control: name,
+      property: 'Item',
+      source: link.source,
+      field: null,
+      todo: guessed.length
+        ? `${what} for ${listName(link)}: shows ${v} (${mode === 'edit' ? 'a new item when blank' : 'the item a gallery opened'}). The internal column names were guessed (${guessed.join(', ')}); if a card shows no value or doesn't save, add the field again in Edit fields, or give its internal name in the link settings.`
+        : `${what} for ${listName(link)}: shows ${v} (${mode === 'edit' ? 'a new item when blank' : 'the item a gallery opened'}).`,
+      linked: true,
+      done: !guessed.length,
+    });
+    const control: Control = { name, control: mode === 'edit' ? FORM_CONTROL : FORM_VIEWER, props: p, children: cards, layout: 'Vertical' };
+    if (mode === 'edit') control.variant = 'Classic';
+    return control;
+  }
+
   private dataGrid(parent: IRNode, t: TableData, layout: AutoLayout | null, op: number): Control {
     this.count('datagrid');
     const last = t.rows[t.rows.length - 1];
