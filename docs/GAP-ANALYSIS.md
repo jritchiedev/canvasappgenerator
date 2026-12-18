@@ -56,7 +56,7 @@ Legend. **Support**: Yes, Partial, No. **Effort**: S (up to a day), M (2 to 4 da
 | Label, button, text input, dropdown, combo box, date picker, check box, toggle, radio, slider, rating, image, rectangle, HTML text, gallery, container | Yes | `classify.ts`, `convert.ts` | | | Versions from real Studio exports (Classic/CheckBox@2.1.0 still a guess) |
 | Modern (Fluent) versions of the inputs | Yes | `modern.ts` | | | |
 | Built-in Icon control | No | icons become SVG images | S | Low | SVG is pixel exact; Icon control matters only for colour-by-formula |
-| Forms (Edit form, Display form, data cards) | No | | L | High | Data cards are generated per field type; needs Studio exports |
+| Forms (Edit form, Display form, data cards) | Partial | `forms.ts`, `convert.ts` `dataForm`: frames named like a form become Edit or Display forms with a card per field | L | High | SharePoint person, lookup and Yes/No cards still to do |
 | Data table, modern Table | No | | M | Med | Tables in designs become galleries now |
 | Charts (column, line, pie) | No | | M | Med | Common on dashboards |
 | Attachments, Add picture, Camera, Barcode scanner, Pen input | No | | M | Med | Needed for field and inspection apps |
@@ -91,7 +91,7 @@ Legend. **Support**: Yes, Partial, No. **Effort**: S (up to a day), M (2 to 4 da
 | Gallery bound to data with search, filter and sort | No | | M | Med | Must stay delegable for SharePoint and Dataverse |
 | Dropdowns from choice and lookup columns | No | | M | Med | `Choices([@List].Column)` |
 | Person, lookup, choice, date, yes/no, currency column handling | No | | L | Med | Each column type needs its own control and formula |
-| Save: SubmitForm, Patch, Remove | Partial | `forms.ts`: Patch and Remove with IfError and Notify from a screen of linked fields and Save, Delete and Cancel buttons | L | Med | SubmitForm with Edit form controls still to do |
+| Save: SubmitForm, Patch, Remove | Yes | `forms.ts`: Patch and Remove with IfError and Notify from a screen of linked fields and Save, Delete and Cancel buttons | L | Med | SubmitForm with Edit form controls done too |
 | Collections and local caching | No | | S | Low | |
 | Delegation warnings | No | | M | Low | Design check could flag search/filter patterns that will not delegate |
 | Create the SharePoint list from the design | No | | M | Med | Generate a PnP PowerShell / CLI for Microsoft 365 script or Graph call from `{Orders.Field}` names and inferred types |
@@ -208,7 +208,7 @@ Status: SharePoint lists done (link `{Source}` names to lists and column types i
 - Validation from the design (required markers, field types), Save, Cancel, Delete, Notify, error handling.
 - List, detail and edit screen pattern with context passed between screens.
 
-Status: forms that save done with the design's own controls: linked fields show the item a gallery passes in, Save patches it (or creates one), Delete removes it, Cancel resets; errors and success show with Notify. Checked in Studio against a Dataverse table with no formula errors. Still to do: Edit and Display form controls with data cards, and required-field checks (the logic tags work covers `[required]`).
+Status: forms that save done with the design's own controls: linked fields show the item a gallery passes in, Save patches it (or creates one), Delete removes it, Cancel resets; errors and success show with Notify. Checked in Studio against a Dataverse table with no formula errors. Edit and Display form controls with data cards done too: a frame named like a form becomes Studio's Form or FormViewer, Save runs SubmitForm; checked in Studio against Dataverse Accounts (create, update, delete). Still to do: SharePoint person, lookup and Yes/No cards, and required-field checks (the logic tags work covers `[required]`).
 
 ### Phase 3: Solution-aware output (L)
 

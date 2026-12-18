@@ -85,6 +85,21 @@ No `DataSources` section was written by Studio for this app, even though the pub
 
 Studio wrote `Form@2.4.4` with `TypedDataCard@1.0.7` cards. Card variants seen: `ClassicTextualEdit`, `ClassicTextualView`, `ClassicNumberEdit`, `ClassicDateEdit`, `ClassicComboBoxEdit`, `ClassicAttachmentsEdit`. Each card has `DataField` (internal column name in quotes) and `Update` (for example `=Value(DataCardValue18.Text)` or `=DataCardValue2.Selected`). Also `Attachments@2.3.0` and `Classic/DatePicker@2.6.0` (the converter now writes 2.6.0 too).
 
+Read again in December 2026 by inserting an Edit form and a Display form over Dataverse Accounts in a blank app and copying the screen: Studio now inserts `Form@2.4.4` (`Variant: Classic`, `Layout: Vertical`), `FormViewer@2.3.4` (`Layout: Vertical`, no Variant) and `TypedDataCard@1.0.8` with `IsLocked: true`. A card's children carry `MetadataKey`: `FieldName` (label), `FieldValue` (input), `ErrorMessage` and `FieldRequired` (the star). Card variants by column type:
+
+| Column | Card variant | Value control | Update |
+|---|---|---|---|
+| Text | `ClassicTextualEdit` | TextInput, `MaxLength: =Parent.MaxLength`, `DelayOutput: =true` | `.Text` |
+| Multi-line | `ClassicTextualMultilineEdit` | TextInput, `Mode: =TextMode.MultiLine` | `.Text` |
+| Number, currency | `ClassicNumberEdit`, `ClassicCurrencyEdit` | TextInput, `Format: =TextFormat.Number` | `Value(.Text)` |
+| Date | `ClassicDateEdit` | DatePicker, `DefaultDate: =Parent.Default` | `.SelectedDate` |
+| Dataverse choice, Yes/No | `ClassicComboBoxOptionSetSingleEdit` | ComboBox, `Items: =Choices('Category (Accounts)')`, `DefaultSelectedItems: =[Parent.Default]` | `.Selected.Value` |
+| Dataverse lookup | `ClassicComboBoxEdit` | ComboBox, `Items: =Choices([@Accounts].primarycontactid)`, `DefaultSelectedItems: =Parent.Default` | `.Selected` |
+| SharePoint choice | `ClassicComboBoxEdit` | ComboBox, `Items: =Choices([@List].'Column')`, `DisplayFields`/`SearchFields: =["Value"]` | `.Selected` |
+| Any, Display form | `ClassicTextualView` | Label, `Text: =Parent.Default` | |
+
+`DataField` must be the internal (SharePoint) or logical (Dataverse) name. A display name there is accepted with no error in Studio, but `SubmitForm` leaves the field out of the save. Card `DisplayName` and `Required` read `DataSourceInfo([@Source], DataSourceInfo.DisplayName, "name")`.
+
 ## Control versions Studio inserts
 
 Read in December 2026 from a blank app: each control inserted from the Insert pane, then Tree view > Screen > Copy and the clipboard YAML read back. The converter only writes versions from this list.

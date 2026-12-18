@@ -29,6 +29,9 @@ export interface SpField {
   /** Column name as Power Apps shows it (its display name), when it differs from the Figma field. */
   column?: string;
   type?: SpColumnType;
+  /** The column's internal name (SharePoint's internal name, Dataverse's logical name), which Edit
+   *  and Display form cards need. Guessed from the column name when missing. */
+  name?: string;
 }
 
 /** Where the rows come from. */
@@ -208,7 +211,8 @@ export function parseLinks(json: unknown): { links: SpLinks; errors: string[] } 
           continue;
         }
         const column = typeof f.column === 'string' && f.column.trim() ? f.column.trim() : undefined;
-        fields[k] = { ...(column ? { column } : {}), ...(f.type ? { type: f.type as SpColumnType } : {}) };
+        const name = typeof f.name === 'string' && f.name.trim() ? f.name.trim() : undefined;
+        fields[k] = { ...(column ? { column } : {}), ...(f.type ? { type: f.type as SpColumnType } : {}), ...(name ? { name } : {}) };
       }
     }
     let sort: SpSort | null = null;
@@ -236,18 +240,19 @@ const TYPE_WORDS: Record<string, SpColumnType> = {
   choice: 'choice', person: 'person', 'person or group': 'person', lookup: 'lookup', hyperlink: 'hyperlink', link: 'hyperlink', url: 'hyperlink',
 };
 
-/** Column types written as plain text: "Status: Choice, Owner: Person (Requested By), Due: Date". */
+/** Column types written as plain text: "Status: Choice, Owner: Person (Requested By), Due: Date".
+ *  An internal name for form cards goes in square brackets: "Name: Text (Account Name) [name]". */
 export function parseFieldList(text: string): { fields: Record<string, SpField>; errors: string[] } {
   const fields: Record<string, SpField> = {};
   const errors: string[] = [];
   for (const part of text.split(/[,;\n]/).map((s) => s.trim()).filter(Boolean)) {
-    const m = part.match(/^([^:()]+?)\s*:\s*([^()]+?)\s*(?:\(\s*([^()]+?)\s*\))?$/);
+    const m = part.match(/^([^:()[\]]+?)\s*:\s*([^()[\]]+?)\s*(?:\(\s*([^()]+?)\s*\))?\s*(?:\[\s*([^[\]]+?)\s*\])?$/);
     const type = m && TYPE_WORDS[m[2].trim().toLowerCase()];
     if (!m || !type) {
       errors.push(`"${part}": write it as Field: type, for example Status: Choice (types: ${Object.values(SP_COLUMN_LABELS).join(', ')}).`);
       continue;
     }
-    fields[m[1].trim()] = { type, ...(m[3] ? { column: m[3].trim() } : {}) };
+    fields[m[1].trim()] = { type, ...(m[3] ? { column: m[3].trim() } : {}), ...(m[4] ? { name: m[4].trim() } : {}) };
   }
   return { fields, errors };
 }
@@ -255,7 +260,7 @@ export function parseFieldList(text: string): { fields: Record<string, SpField>;
 /** The opposite of parseFieldList, for showing saved links. */
 export function formatFieldList(fields: Record<string, SpField> | undefined): string {
   return Object.entries(fields ?? {})
-    .map(([k, f]) => `${k}: ${SP_COLUMN_LABELS[f.type ?? 'text']}${f.column && f.column !== k ? ` (${f.column})` : ''}`)
+    .map(([k, f]) => `${k}: ${SP_COLUMN_LABELS[f.type ?? 'text']}${f.column && f.column !== k ? ` (${f.column})` : ''}${f.name ? ` [${f.name}]` : ''}`)
     .join(', ');
 }
 

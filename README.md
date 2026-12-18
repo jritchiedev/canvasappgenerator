@@ -226,7 +226,24 @@ A screen with linked fields and a Save button becomes a form that writes back to
 
 How to try it: draw a list screen with an `{Orders}` list and a **New** button, and an edit screen with `{Orders.Title}` and `{Orders.Status}` fields and **Save**, **Delete** and **Cancel** buttons. Link both with prototype clicks, link Orders under Settings, convert with **Whole app**, import, and add the list. In Preview, pick a row, change it and save.
 
-Not yet: image and attachment columns, and Edit form controls with data cards (the form above uses your own controls and Patch), are later phases. For lists in other environments, see the next section.
+### Edit and Display form controls
+
+To get Studio's own form controls instead, put the fields in a frame named like a form, with the source in braces:
+
+- `Order form {Orders}`, `Edit form {Orders}` or `frmOrder {Orders}` becomes an **Edit form** (`Form@2.4.4`).
+- `Order details {Orders}`, `Display form {Orders}` or `View form {Orders}` becomes a **Display form** (`FormViewer@2.3.4`).
+
+Each `{Orders.Field}` layer inside the frame becomes a data card for that column, placed where you drew it: fields side by side become columns (up to 4), and the card's label, required star and error message come from the list or table. Each column type gets the card Studio itself makes: a text box (multi-line for `note`), a number box for numbers and currency, a date picker, a combo box for choices, lookups and Dataverse Yes/No. A Display form shows each value as text.
+
+On a screen with an Edit form, **Save** runs `SubmitForm`, the form shows "Saved" or the error, and the button's prototype link runs after a successful save. **Delete** removes the item and **Cancel** runs `ResetForm` and goes back. The form edits the item passed in from the list (`locOrdersItem`) and starts as a new item when there is none.
+
+**Internal column names.** A card must name its column by its internal name (SharePoint) or logical name (Dataverse). With a display name, Studio shows no error, but the save silently skips that field (tested December 2026: a Dataverse save then failed with "Field 'name' is required"). Give the name in brackets: `Due: Date (Due Date) [DueDate]` in the web page or plugin, or `"name": "DueDate"` in the JSON. When it is left out, the converter guesses (SharePoint: `Title` stays, spaces become `_x0020_`; Dataverse: lowercase with no spaces) and the data checklist asks you to check it.
+
+SharePoint person and lookup columns, and SharePoint Yes/No, don't get a card yet; the report lists them, and you can add them in Studio's Fields pane.
+
+How to try it: name a frame `Account form {Accounts}` with `{Accounts.Name}`, `{Accounts.Employees}` and `{Accounts.Category}` layers, add **Save**, **Delete** and **Cancel** buttons, link Accounts to the Dataverse Accounts table with `Name: Text (Account Name) [name], Employees: Number (Number of Employees) [numberofemployees], Category: Choice [accountcategorycode]`, convert, import and add Accounts. In Preview, type a name and save. Tested December 2026 against Dataverse Accounts: the form pasted with no formula errors, and create, update (no duplicate row) and delete all worked.
+
+Not yet: image and attachment columns are a later phase. For lists in other environments, see the next section.
 
 ## Dev, test and prod: solutions
 

@@ -1168,7 +1168,7 @@ function fluentText(c) {
 function modernize(controls) {
   for (let i = 0; i < controls.length; i++) {
     const c = controls[i];
-    if (c.children.length) modernize(c.children);
+    if (c.children.length && !/^(Form|FormViewer)@/.test(c.control)) modernize(c.children);
     const f = c.hint === "progress" ? progress : c.hint === "spinner" ? spinner : c.hint === "attachments" ? attachments : BY_TYPE[c.control.split("@")[0]];
     const m = f?.(c);
     if (m) controls[i] = fluentText(m);
@@ -2031,7 +2031,8 @@ function parseLinks(json) {
           continue;
         }
         const column = typeof f.column === "string" && f.column.trim() ? f.column.trim() : void 0;
-        fields[k] = { ...column ? { column } : {}, ...f.type ? { type: f.type } : {} };
+        const name = typeof f.name === "string" && f.name.trim() ? f.name.trim() : void 0;
+        fields[k] = { ...column ? { column } : {}, ...f.type ? { type: f.type } : {}, ...name ? { name } : {} };
       }
     }
     let sort = null;
@@ -2186,6 +2187,173 @@ function deleteFx(l, v, then) {
 function passItem(onSelect, v, value) {
   return onSelect.replace(/Navigate\(\s*([^,()]+?)\s*,\s*(ScreenTransition\.\w+)\s*\)/g, `Navigate($1, $2, {${v}: ${value}})`);
 }
+var FORM_CONTROL = "Form@2.4.4";
+var FORM_VIEWER = "FormViewer@2.3.4";
+var DATA_CARD = "TypedDataCard@1.0.8";
+function formKind(cleanName) {
+  const s = cleanName.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
+  if (/\b(display|view|read only|readonly)\s*form\b|\bdetails?\b/.test(s)) return "display";
+  if (/\b(edit\s*)?form\b/.test(s) || /^frm\b/.test(s)) return "edit";
+  return null;
+}
+function spInternalName(display) {
+  return display.replace(/[^A-Za-z0-9_]/g, (ch) => `_x${ch.charCodeAt(0).toString(16).padStart(4, "0")}_`);
+}
+function internalName(l, field) {
+  const f = l.fields?.[field] ?? Object.entries(l.fields ?? {}).find(([k]) => k.toLowerCase() === field.toLowerCase())?.[1];
+  if (f?.name?.trim()) return { name: f.name.trim(), guessed: false };
+  const dv = (l.kind ?? "sharepoint") === "dataverse";
+  const col2 = patchColumn(l, field);
+  if (dv) return { name: col2.toLowerCase().replace(/[^a-z0-9_]/g, ""), guessed: true };
+  if (/^title$/i.test(col2)) return { name: "Title", guessed: false };
+  return { name: spInternalName(col2), guessed: true };
+}
+function editValue(l, field, v, internal) {
+  const { type } = fieldColumn(l, field);
+  const col2 = patchColumn(l, field);
+  const dv = (l.kind ?? "sharepoint") === "dataverse";
+  const list = `[@${listIdent(l)}]`;
+  const input2 = { DelayOutput: "true", MaxLength: "Parent.MaxLength", PaddingLeft: "5" };
+  const combo = { DefaultSelectedItems: "Parent.Default", IsSearchable: "false", SelectMultiple: "false" };
+  switch (type) {
+    case "text":
+    case "hyperlink":
+      return { variant: "ClassicTextualEdit", control: "Classic/TextInput@2.3.2", props: { Default: "Parent.Default", ...input2 }, update: `${v}.Text`, maxLength: true };
+    case "note":
+      return { variant: "ClassicTextualMultilineEdit", control: "Classic/TextInput@2.3.2", props: { Default: "Parent.Default", ...input2, Height: "80", Mode: "TextMode.MultiLine" }, update: `${v}.Text`, maxLength: true };
+    case "number":
+    case "currency":
+      return { variant: type === "currency" && dv ? "ClassicCurrencyEdit" : "ClassicNumberEdit", control: "Classic/TextInput@2.3.2", props: { Default: "Parent.Default", DelayOutput: "true", Format: "TextFormat.Number", PaddingLeft: "5" }, update: `Value(${v}.Text)` };
+    case "date":
+    case "datetime":
+      return { variant: "ClassicDateEdit", control: "Classic/DatePicker@2.6.0", props: { DefaultDate: "Parent.Default" }, update: `${v}.SelectedDate` };
+    case "choice":
+      if (dv) return { variant: "ClassicComboBoxOptionSetSingleEdit", control: "Classic/ComboBox@2.4.0", props: { ...combo, DefaultSelectedItems: "[Parent.Default]", Items: `Choices(${ident2(`${col2} (${listName(l)})`)})` }, update: `${v}.Selected.Value` };
+      return { variant: "ClassicComboBoxEdit", control: "Classic/ComboBox@2.4.0", props: { ...combo, DisplayFields: '["Value"]', Items: `Choices(${list}.${ident2(col2)})`, SearchFields: '["Value"]' }, update: `${v}.Selected` };
+    case "boolean":
+      if (dv) return { variant: "ClassicComboBoxOptionSetSingleEdit", control: "Classic/ComboBox@2.4.0", props: { ...combo, DefaultSelectedItems: "[Parent.Default]", Items: `Choices(${ident2(`${col2} (${listName(l)})`)})` }, update: `${v}.Selected.Value` };
+      return null;
+    case "lookup":
+    case "person":
+      if (dv) return { variant: "ClassicComboBoxEdit", control: "Classic/ComboBox@2.4.0", props: { DefaultSelectedItems: "Parent.Default", Items: `Choices(${list}.${ident2(internal)})`, SelectMultiple: "false" }, update: `${v}.Selected` };
+      return null;
+  }
+}
+function dataCard(l, field, mode, n, pos) {
+  const { column, type } = fieldColumn(l, field);
+  const internal = internalName(l, field).name;
+  const list = `[@${listIdent(l)}]`;
+  const col2 = patchColumn(l, field);
+  const key2 = {
+    name: n.key,
+    control: "Label@2.5.1",
+    metadataKey: "FieldName",
+    props: { AutoHeight: "true", Height: "34", Text: "Parent.DisplayName", Width: "Parent.Width - 60", Wrap: "false", X: "30", Y: "10" },
+    children: []
+  };
+  const card = (variant, props2, children) => ({
+    name: n.card,
+    control: DATA_CARD,
+    variant,
+    locked: true,
+    props: {
+      DataField: fxStr2(internal),
+      DisplayName: `DataSourceInfo(${list}, DataSourceInfo.DisplayName, ${ident2(internal)})`,
+      Required: `DataSourceInfo(${list}, DataSourceInfo.Required, ${ident2(internal)})`,
+      Width: String(Math.round(pos.width)),
+      X: String(pos.x),
+      Y: String(pos.y),
+      ...props2
+    },
+    children
+  });
+  const below = `${n.key}.Y + ${n.key}.Height + 5`;
+  if (mode === "display") {
+    const value2 = {
+      name: n.value,
+      control: "Label@2.5.1",
+      metadataKey: "FieldValue",
+      props: { AutoHeight: "true", DisplayMode: "Parent.DisplayMode", Height: "27", PaddingBottom: "0", PaddingLeft: "0", PaddingRight: "0", PaddingTop: "0", Text: "Parent.Default", Width: "Parent.Width - 60", X: "30", Y: below },
+      children: []
+    };
+    return card("ClassicTextualView", { Default: displayFx("ThisItem", column, type, l.kind) }, [key2, value2]);
+  }
+  const spec = editValue(l, field, n.value, internal);
+  if (!spec) return null;
+  const value = {
+    name: n.value,
+    control: spec.control,
+    metadataKey: "FieldValue",
+    props: {
+      BorderColor: "If(IsBlank(Parent.Error), Parent.BorderColor, Color.Red)",
+      DisplayMode: "Parent.DisplayMode",
+      Tooltip: "Parent.DisplayName",
+      Width: "Parent.Width - 60",
+      X: "30",
+      Y: below,
+      ...spec.props
+    },
+    children: []
+  };
+  const error = {
+    name: n.error,
+    control: "Label@2.5.1",
+    metadataKey: "ErrorMessage",
+    props: {
+      AutoHeight: "true",
+      Color: "RGBA(168, 0, 0, 1)",
+      FontWeight: "FontWeight.Semibold",
+      Height: "10",
+      Live: "Live.Assertive",
+      PaddingBottom: "0",
+      PaddingLeft: "0",
+      PaddingRight: "0",
+      PaddingTop: "0",
+      Size: "14",
+      Text: "Parent.Error",
+      Visible: "Parent.DisplayMode = DisplayMode.Edit",
+      Width: "Parent.Width - 60",
+      X: "30",
+      Y: `${n.value}.Y + ${n.value}.Height`
+    },
+    children: []
+  };
+  const star = {
+    name: n.star,
+    control: "Label@2.5.1",
+    metadataKey: "FieldRequired",
+    props: { Align: "Align.Center", Height: `${n.key}.Height`, Text: '"*"', Visible: "And(Parent.Required, Parent.DisplayMode = DisplayMode.Edit)", Width: "30", Wrap: "false", Y: `${n.key}.Y` },
+    children: []
+  };
+  return card(
+    spec.variant,
+    {
+      Default: `ThisItem.${ident2(col2)}`,
+      ...spec.maxLength ? { MaxLength: `DataSourceInfo(${list}, DataSourceInfo.MaxLength, ${ident2(internal)})` } : {},
+      Update: spec.update
+    },
+    [key2, value, error, star]
+  );
+}
+function cardGrid(points) {
+  const cluster = (vals) => {
+    const sorted = [...new Set(vals)].sort((a, b) => a - b);
+    const starts = [];
+    for (const v of sorted) if (!starts.length || v - starts[starts.length - 1] > 24) starts.push(v);
+    return (v) => starts.filter((s) => s <= v + 24).length - 1;
+  };
+  const col2 = cluster(points.map((p) => p.x));
+  const row = cluster(points.map((p) => p.y));
+  const cells2 = points.map((p) => ({ x: Math.max(0, col2(p.x)), y: Math.max(0, row(p.y)) }));
+  const columns = Math.min(4, Math.max(1, ...cells2.map((c) => c.x + 1)));
+  return { cells: cells2.map((c) => ({ x: Math.min(c.x, columns - 1), y: c.y })), columns };
+}
+function formSuccessFx(v, then) {
+  const keep2 = `UpdateContext({${v}: Self.LastSubmit})`;
+  if (then?.includes("Notify(")) return `${keep2}; ${then}`;
+  return `${keep2}; Notify(${fxStr2("Saved")}, NotificationType.Success)${then ? `; ${then}` : ""}`;
+}
+var FORM_FAILURE_FX = `Notify(${fxStr2("Could not save: ")} & Self.Error, NotificationType.Error)`;
 
 // src/core/databind.ts
 var PART = String.raw`[A-Za-z_][A-Za-z0-9_ ]*?`;
@@ -2527,6 +2695,8 @@ var Converter = class {
     this.pieCharts = /* @__PURE__ */ new Map();
     this.data = [];
     this.linkedGalleries = [];
+    /** Studio Edit and Display forms on this screen ("Order form {Orders}" frames). */
+    this.dataForms = [];
     /** > 0 while drawing a component definition: no nested components, overlays or screen variables there. */
     this.inDef = 0;
     /** Actions that run before a layer's own prototype actions (select a tab, switch a variant). */
@@ -3013,6 +3183,33 @@ var Converter = class {
         if (inRow.includes(c) || !clickable(c) || !says(NEW_RE, c) || !c.props.OnSelect?.includes("Navigate(")) continue;
         c.props.OnSelect = passItem(c.props.OnSelect, v2, "Blank()");
       }
+    }
+    const form = this.dataForms.find((f) => f.mode === "edit" && all2.some((c) => c.name === f.name));
+    if (form) {
+      const frm = all2.find((c) => c.name === form.name);
+      const v2 = itemVar(form.link.source);
+      const saves = all2.filter((c) => !inDialog.has(c) && clickable(c) && says(SAVE_RE, c));
+      if (saves.length > 1) this.warn(`This screen has more than one Save button; only ${saves[0].name} submits ${form.name}.`, void 0, "Keep one Save button per form.", "info");
+      if (saves[0]) {
+        const sv2 = runsAt(saves[0]);
+        sv2.target.props.OnSelect = `${sv2.prefix}SubmitForm(${form.name})`;
+        frm.props.OnSuccess = formSuccessFx(v2, sv2.then);
+        frm.props.OnFailure = FORM_FAILURE_FX;
+        this.data.push({ control: saves[0].name, property: "OnSelect", source: form.link.source, field: null, todo: `Save: submits ${form.name}, which checks required fields and saves to ${listName(form.link)}. Shows a message either way.`, linked: true, done: true });
+      }
+      const del2 = all2.find((c) => !inDialog.has(c) && clickable(c) && says(DELETE_RE, c));
+      if (del2) {
+        const dl = runsAt(del2);
+        dl.target.props.OnSelect = dl.prefix + deleteFx(form.link, v2, dl.then);
+        del2.props.DisplayMode = `If(IsBlank(${v2}), DisplayMode.Disabled, ${del2.props.DisplayMode ?? "DisplayMode.Edit"})`;
+        this.data.push({ control: del2.name, property: "OnSelect", source: form.link.source, field: null, todo: `Delete: removes the item in ${form.name} from ${listName(form.link)}; disabled for a new item.`, linked: true, done: true });
+      }
+      const cancel2 = all2.find((c) => !inDialog.has(c) && clickable(c) && says(CANCEL_RE, c) && !c.props.OnSelect);
+      if (cancel2) {
+        cancel2.props.OnSelect = `ResetForm(${form.name}); Back()`;
+        this.data.push({ control: cancel2.name, property: "OnSelect", source: form.link.source, field: null, todo: "Cancel: undoes the changes and goes back.", linked: true, done: true });
+      }
+      return;
     }
     const fields = this.data.filter((d) => d.linked && d.field && d.source && all2.some((c) => c.name === d.control && KIND2[c.control]));
     const sources = [...new Set(fields.map((f) => f.source.toLowerCase()))];
@@ -3633,6 +3830,10 @@ ${propertyFx(link2, `First(${listIdent(link2)})`, ref.field, prop)}`;
     const role = this.roleOverride.get(n.id) ?? classify(n, this.o);
     if (role !== "skip") this.effectWarnings(n, role);
     const eff = op * n.opacity;
+    if (bind.size === 0 && !this.inDef && n.children.length) {
+      const form = this.dataForm(n, place);
+      if (form) return form;
+    }
     const switches = (n.reactions ?? []).some((r) => r.kind === "changeTo");
     if ((role === "container" || role === "button" && switches) && bind.size === 0 && this.qualifies(n)) return this.componentInstance(n, place);
     switch (role) {
@@ -4767,6 +4968,78 @@ ${propertyFx(link2, `First(${listIdent(link2)})`, ref.field, prop)}`;
   /** A modern Data Grid for a drawn table (header row + text rows). Checked in Studio 2026-12-17:
    *  an imported app shows the rows; the grid lists its column children last to first; the grid has
    *  no TabIndex, BorderRadius, FontWeight or header styling, columns have no Align. */
+  /** "Order form {Orders}" (or "Order details {Orders}"): Studio's Edit (or Display) form for a
+   *  linked list or table, with a data card for each {Orders.Field} layer, placed as drawn. */
+  dataForm(n, place) {
+    const ref = parseDataName(n.name);
+    if (!ref || ref.field) return null;
+    const mode = formKind(stripDataName(n.name).replace(TAG_RE, " "));
+    if (!mode) return null;
+    const link2 = findLink(this.o.sharePoint, ref.source);
+    if (!link2) {
+      this.warn(`"${n.name}" looks like a form, but {${ref.source}} is not linked to a SharePoint list or Dataverse table, so it was drawn as it is.`, n, "Link the source in Settings (Data) to get a working form.", "info");
+      return null;
+    }
+    const found = [];
+    const walk2 = (k, ox, oy) => {
+      for (const c of k.children) {
+        const r = parseDataName(c.name);
+        if (r?.field && r.source.toLowerCase() === ref.source.toLowerCase()) {
+          if (!found.some((f) => f.field.toLowerCase() === r.field.toLowerCase())) found.push({ field: r.field, x: ox + c.x, y: oy + c.y });
+        } else walk2(c, ox + c.x, oy + c.y);
+      }
+    };
+    walk2(n, 0, 0);
+    if (!found.length) {
+      this.warn(`"${n.name}": a form needs {${ref.source}.Field} layers inside it for its fields; it was drawn as it is.`, n, `Name each field layer like {${ref.source}.Title}.`);
+      return null;
+    }
+    found.sort((a, b) => a.y - b.y || a.x - b.x);
+    const grid = cardGrid(found);
+    const width = n.width / grid.columns;
+    const v = itemVar(link2.source);
+    const cards = [];
+    const skipped = [];
+    const guessed = [];
+    found.forEach((f, i) => {
+      const nm = (suffix, prefix) => this.makeName(prefix, null, `${f.field} ${suffix}`.trim());
+      const names = { card: nm("Card", "crd"), key: nm("Name", "lbl"), value: nm(mode === "edit" ? "Value" : "Text", mode === "edit" ? "val" : "lbl"), error: nm("Error", "lbl"), star: nm("Required", "lbl") };
+      const card = dataCard(link2, f.field, mode, names, { ...grid.cells[i], width });
+      if (!card) return skipped.push(f.field);
+      if (mode === "display") {
+        card.children = card.children.filter((c) => c.metadataKey === "FieldName" || c.metadataKey === "FieldValue");
+        [names.error, names.star].forEach((x2) => this.names.delete(x2.toLowerCase()));
+      }
+      const iname = internalName(link2, f.field);
+      if (iname.guessed) guessed.push(`${fieldColumn(link2, f.field).column} = ${iname.name}`);
+      cards.push(card);
+    });
+    if (!cards.length) return null;
+    const name = this.makeName("frm", { ...n, name: stripDataName(n.name) || `${ref.source} form` }, "Form");
+    const p = {};
+    this.place(p, n, place);
+    p.DataSource = listIdent(link2);
+    p.Item = v;
+    p.NumberOfColumns = String(grid.columns);
+    if (mode === "edit") p.DefaultMode = `If(IsBlank(${v}), FormMode.New, FormMode.Edit)`;
+    this.count(mode === "edit" ? "editform" : "displayform");
+    this.dataForms.push({ name, link: link2, mode });
+    if (skipped.length)
+      this.warn(`${name}: ${skipped.join(", ")} ${skipped.length > 1 ? "are" : "is a"} ${skipped.map((f) => fieldColumn(link2, f).type).join("/")} column${skipped.length > 1 ? "s" : ""} this form can't add yet; ${skipped.length > 1 ? "they were" : "it was"} left out.`, n, `Add ${skipped.length > 1 ? "them" : "it"} in Studio: select the form, then Edit fields > Add field.`, "info");
+    const what = mode === "edit" ? "Edit form" : "Display form";
+    this.data.push({
+      control: name,
+      property: "Item",
+      source: link2.source,
+      field: null,
+      todo: guessed.length ? `${what} for ${listName(link2)}: shows ${v} (${mode === "edit" ? "a new item when blank" : "the item a gallery opened"}). The internal column names were guessed (${guessed.join(", ")}); if a card shows no value or doesn't save, add the field again in Edit fields, or give its internal name in the link settings.` : `${what} for ${listName(link2)}: shows ${v} (${mode === "edit" ? "a new item when blank" : "the item a gallery opened"}).`,
+      linked: true,
+      done: !guessed.length
+    });
+    const control = { name, control: mode === "edit" ? FORM_CONTROL : FORM_VIEWER, props: p, children: cards, layout: "Vertical" };
+    if (mode === "edit") control.variant = "Classic";
+    return control;
+  }
   dataGrid(parent, t, layout, op) {
     this.count("datagrid");
     const last = t.rows[t.rows.length - 1];
@@ -5166,6 +5439,10 @@ function controlYaml(c, indent) {
   if (c.componentName) out += `${pad(inner)}ComponentName: ${key(c.componentName)}
 `;
   else if (c.variant) out += `${pad(inner)}Variant: ${key(c.variant)}
+`;
+  if (c.layout) out += `${pad(inner)}Layout: ${key(c.layout)}
+`;
+  if (c.metadataKey) out += `${pad(inner)}MetadataKey: ${key(c.metadataKey)}
 `;
   if (c.locked) out += `${pad(inner)}IsLocked: true
 `;
