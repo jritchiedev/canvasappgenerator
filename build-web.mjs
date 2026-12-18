@@ -3,12 +3,18 @@
 import { build } from 'esbuild';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
 
 rmSync('site', { recursive: true, force: true });
 mkdirSync('site/images', { recursive: true });
 await build({ entryPoints: ['src/web/main.ts'], bundle: true, outfile: 'site/app.js', format: 'esm', target: 'es2020', minify: true, logLevel: 'warning' });
-copyFileSync('src/web/index.html', 'site/index.html');
 copyFileSync('src/web/app.css', 'site/app.css');
+// Browsers keep app.js and app.css for a while (GitHub Pages: 10 minutes). A version in the address
+// makes a new index.html always load its own script, never an older one that expects other elements.
+const version = (f) => createHash('sha256').update(readFileSync(f)).digest('hex').slice(0, 10);
+writeFileSync('site/index.html', readFileSync('src/web/index.html', 'utf8')
+  .replace('href="app.css"', `href="app.css?v=${version('site/app.css')}"`)
+  .replace('src="app.js"', `src="app.js?v=${version('site/app.js')}"`));
 for (const f of readdirSync('docs/images')) copyFileSync(`docs/images/${f}`, `site/images/${f}`);
 writeFileSync('site/.nojekyll', '');
 
