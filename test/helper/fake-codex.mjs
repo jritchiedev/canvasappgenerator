@@ -15,6 +15,7 @@ const last = args[args.indexOf('-o') + 1];
 const prompt = readFileSync(0, 'utf8');
 if (!/PowerLibs/.test(prompt)) { console.error('prompt has no PowerLibs'); process.exit(3); }
 if (process.env.FAKE_CODEX_FAIL) { console.error('boom'); process.exit(1); }
+if (process.env.FAKE_CODEX_SLOW) await new Promise((r) => setTimeout(r, 60000));
 say({ type: 'thread.started', thread_id: 't' });
 say({ type: 'item.started', item: { id: '1', type: 'mcp_tool_call', server: 'powerlibs', tool: 'get_yaml_syntax_guide' } });
 say({ type: 'item.completed', item: { id: '1', type: 'mcp_tool_call', server: 'powerlibs', tool: 'get_yaml_syntax_guide' } });

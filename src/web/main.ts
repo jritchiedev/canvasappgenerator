@@ -6,7 +6,7 @@ import { openFile } from './sources/files';
 import type { Design, Loaded } from './sources/shapes';
 import { store, defaultSettings, type Settings } from './store';
 import { zip, bytesOf, save } from './zip';
-import { DEFAULT_HELPER, helperStatus, processOutput, applyResult, type HelperStatus } from './process';
+import { DEFAULT_SERVER, serverStatus, processOutput, applyResult, type Server, type ServerStatus } from './process';
 
 type Child = Node | string | null | undefined | false;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, unknown> = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
@@ -557,7 +557,7 @@ function renderReview() {
   const o = output;
   const screens = o.files.filter((f) => f.kind === 'screen').length;
   $('review-name').textContent = design.name;
-  $('review-meta').textContent = [plural(screens, 'screen'), o.variableCount ? plural(o.variableCount, 'formula') : '', o.media.length ? plural(o.media.length, 'image') : '', processed ? 'processed with Codex' : ''].filter(Boolean).join(', ');
+  $('review-meta').textContent = [plural(screens, 'screen'), o.variableCount ? plural(o.variableCount, 'formula') : '', o.media.length ? plural(o.media.length, 'image') : '', processed ? 'processed' : ''].filter(Boolean).join(', ');
   const app = $<HTMLButtonElement>('download-app');
   app.hidden = !o.app;
   app.classList.toggle('primary', settings.app);
@@ -713,9 +713,17 @@ function downloadImages() {
   if (output?.media.length) save(zip(output.media.map((m) => ({ name: m.fileName, data: bytesOf(m.dataUri) }))), 'powerapps-images.zip');
 }
 
-// ---------- Process with Codex ----------
+// ---------- Process ----------
 
-const helperUrl = () => (localStorage.getItem('figma2pa.helper') || DEFAULT_HELPER).replace(/\/$/, '');
+function processServer(): Server {
+  try {
+    const v = JSON.parse(localStorage.getItem('figma2pa.process') ?? 'null');
+    if (v && typeof v.url === 'string') return { url: v.url, key: String(v.key ?? '') };
+  } catch {
+    // saved value unreadable
+  }
+  return { url: DEFAULT_SERVER, key: '' };
+}
 
 function processStatus(text: string, kind: '' | 'ok' | 'warn' = '') {
   const el = $('process-status');
@@ -723,39 +731,56 @@ function processStatus(text: string, kind: '' | 'ok' | 'warn' = '') {
   el.className = `process-status ${kind}`;
 }
 
-async function checkHelper(): Promise<HelperStatus | null> {
-  processStatus('Looking for the helper on this computer…');
-  $('process-setup').hidden = true;
-  const s = await helperStatus(helperUrl());
+async function checkServer(): Promise<ServerStatus> {
+  const server = processServer();
   const start = $<HTMLButtonElement>('process-start');
-  if (!s) {
-    processStatus('The helper is not running on this computer.', 'warn');
-    $('process-setup').hidden = false;
-    start.disabled = true;
-  } else if (!s.ok || !s.version) {
-    processStatus(s.detail || 'The helper is running but Codex is not ready.', 'warn');
-    $('process-setup').hidden = false;
-    start.disabled = true;
+  const details = $<HTMLDetailsElement>('process-server');
+  start.disabled = true;
+  if (!server.key) {
+    processStatus('Add your process server\'s address and access key.', 'warn');
+    details.open = true;
+    return { ok: false, reach: 'key' };
+  }
+  processStatus('Connecting to the process server…');
+  const s = await serverStatus(server);
+  if (s.reach === 'unreachable') {
+    const https = location.protocol === 'https:' && /^http:/.test(server.url) && !/^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(server.url);
+    processStatus(https
+      ? 'Can\'t reach the server. From this site it needs an https:// address (see the setup steps).'
+      : 'Can\'t reach the process server. Check it is running and the address is right.', 'warn');
+    details.open = true;
+  } else if (s.reach === 'key') {
+    processStatus('The access key is wrong. Copy it again from the process server.', 'warn');
+    details.open = true;
+  } else if (s.reach === 'blocked') {
+    processStatus('The process server does not allow this site. Start it with --allow-origin ' + location.origin, 'warn');
+    details.open = true;
+  } else if (!s.ok) {
+    processStatus(s.detail || 'The process server is not ready yet.', 'warn');
+  } else if (s.busy) {
+    processStatus('The server is processing another app. Try again when it finishes.', 'warn');
   } else {
-    const plan = s.chatgpt ? 'signed in with ChatGPT' : 'signed in';
-    processStatus(s.powerlibs ? `Ready: ${s.codex}, ${plan}, PowerLibs connected.` : `${s.codex}, ${plan}. PowerLibs is not set up, so Codex will work without it. Add it with step 3 below.`, s.powerlibs ? 'ok' : 'warn');
-    $('process-setup').hidden = !!s.powerlibs;
-    start.disabled = !!s.busy;
-    if (s.busy) processStatus('Codex is already working on an app. Wait for it to finish.', 'warn');
+    processStatus(s.powerlibs ? 'Ready. PowerLibs is connected.' : 'Ready, but PowerLibs is not set up on the server, so it works without it.', s.powerlibs ? 'ok' : 'warn');
+    details.open = false;
+    start.disabled = false;
   }
   return s;
 }
 
 function openProcess() {
   if (!output) return;
-  $<HTMLInputElement>('process-url').value = helperUrl();
-  $('process-log').hidden = true;
-  $('process-log').replaceChildren();
-  $('process-summary').hidden = true;
-  $('process-notes-field').hidden = false;
-  $<HTMLButtonElement>('process-start').textContent = 'Process';
+  const server = processServer();
+  $<HTMLInputElement>('process-url').value = server.url;
+  $<HTMLInputElement>('process-key').value = server.key;
+  if (!processing) {
+    $('process-log').hidden = true;
+    $('process-log').replaceChildren();
+    $('process-summary').hidden = true;
+    $('process-notes-field').hidden = false;
+    $<HTMLButtonElement>('process-start').textContent = 'Process';
+  }
   $<HTMLDialogElement>('process-dlg').showModal();
-  if (!processing) checkHelper();
+  if (!processing) checkServer();
 }
 
 async function startProcess() {
@@ -769,14 +794,14 @@ async function startProcess() {
   start.disabled = true;
   start.textContent = 'Working';
   $('process-close').textContent = 'Stop';
-  processStatus('Codex is working on the app. This usually takes a few minutes.');
+  processStatus('Working on the app. This usually takes a few minutes.');
   const add = (kind: string, text: string) => {
     log.append(h('li', { class: kind }, text));
     log.scrollTop = log.scrollHeight;
   };
   processing = new AbortController();
   try {
-    const r = await processOutput(helperUrl(), design?.name ?? 'app', output, $<HTMLTextAreaElement>('process-notes').value.trim(), (e) => {
+    const r = await processOutput(processServer(), design?.name ?? 'app', output, $<HTMLTextAreaElement>('process-notes').value.trim(), (e) => {
       if (e.kind === 'thinking' || e.kind === 'message' || !e.text) return;
       add(e.kind, e.kind === 'command' ? `$ ${e.text}` : e.text);
     }, processing.signal);
@@ -784,7 +809,7 @@ async function startProcess() {
     output = next;
     processed = true;
     renderReview();
-    processStatus(changed.length ? `Done. Updated ${changed.join(', ')}. Download or copy as usual.` : 'Done. Codex found nothing to change.', 'ok');
+    processStatus(changed.length ? `Done. Updated ${changed.join(', ')}. Download or copy as usual.` : 'Done. Nothing needed changing.', 'ok');
     if (r.summary) {
       $('process-summary').textContent = r.summary;
       $('process-summary').hidden = false;
@@ -948,11 +973,12 @@ function wire() {
     store.setPenpot(null);
     store.setTeams([]);
     for (const r of store.recent()) store.forgetRecent(r.source, r.key);
+    localStorage.removeItem('figma2pa.process');
     figma = null;
     penpot = null;
     renderSide();
     goHome();
-    toast('Your tokens, teams and recent files are removed from this browser.');
+    toast('Your tokens, keys, teams and recent files are removed from this browser.');
   });
 
   $<HTMLDialogElement>('team').addEventListener('close', async () => {
@@ -1103,17 +1129,16 @@ function wire() {
   $('download-app').addEventListener('click', downloadApp);
   $('process').addEventListener('click', openProcess);
   $('process-start').addEventListener('click', startProcess);
-  $('process-retry').addEventListener('click', () => { if (!processing) checkHelper(); });
   $('process-close').addEventListener('click', () => {
     if (processing) processing.abort();
     else $<HTMLDialogElement>('process-dlg').close();
   });
   $('process-dlg').addEventListener('cancel', (e) => { if (processing) e.preventDefault(); });
-  $('process-url').addEventListener('change', () => {
-    const v = $<HTMLInputElement>('process-url').value.trim();
-    if (!v || v === DEFAULT_HELPER) localStorage.removeItem('figma2pa.helper');
-    else localStorage.setItem('figma2pa.helper', v);
-    checkHelper();
+  $('process-save').addEventListener('click', () => {
+    const url = $<HTMLInputElement>('process-url').value.trim() || DEFAULT_SERVER;
+    const key = $<HTMLInputElement>('process-key').value.trim();
+    localStorage.setItem('figma2pa.process', JSON.stringify({ url, key }));
+    if (!processing) checkServer();
   });
 
   let depth = 0;

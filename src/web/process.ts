@@ -1,25 +1,32 @@
-// Process: hands the converted app to the helper on this computer (helper/codex-helper.mjs),
-// which runs Codex with the PowerLibs MCP server, and takes the finished files back.
+// Process: hands the converted app to the process server (helper/process-server.mjs), which may
+// run on this computer or another one, and takes the finished files back.
 import type { Output, OutFile } from './pipeline';
 
-export const DEFAULT_HELPER = 'http://127.0.0.1:47615';
+export const DEFAULT_SERVER = 'http://127.0.0.1:47615';
 
-export interface HelperStatus {
-  ok: boolean; version?: string; codex?: string; signedIn?: boolean; chatgpt?: boolean; powerlibs?: boolean;
-  busy?: boolean; problem?: string; detail?: string;
+export interface Server { url: string; key: string }
+export interface ServerStatus {
+  ok: boolean; version?: string; signedIn?: boolean; powerlibs?: boolean; busy?: boolean; detail?: string;
+  /** How the check went: 'ok', 'unreachable', 'key' (wrong or missing key), 'blocked' (this page is not allowed). */
+  reach: 'ok' | 'unreachable' | 'key' | 'blocked';
 }
 export interface ProcessEvent { kind: 'status' | 'tool' | 'command' | 'edit' | 'message' | 'thinking' | 'error'; text: string }
 export interface ProcessResult { summary: string; files: { name: string; text: string; unchanged?: boolean }[]; msapp?: string }
 
-export async function helperStatus(base: string, timeoutMs = 4000): Promise<HelperStatus | null> {
+const auth = (s: Server) => ({ authorization: `Bearer ${s.key}` });
+const clean = (url: string) => url.trim().replace(/\/+$/, '');
+
+export async function serverStatus(s: Server, timeoutMs = 6000): Promise<ServerStatus> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const r = await fetch(`${base}/health`, { signal: ctrl.signal });
-    if (!r.ok) return { ok: false, detail: (await r.text()).slice(0, 300) };
-    return (await r.json()) as HelperStatus;
+    const r = await fetch(`${clean(s.url)}/health`, { headers: auth(s), signal: ctrl.signal });
+    if (r.status === 401) return { ok: false, reach: 'key' };
+    if (r.status === 403) return { ok: false, reach: 'blocked' };
+    if (!r.ok) return { ok: false, reach: 'unreachable', detail: `The server answered ${r.status}.` };
+    return { ...(await r.json()), reach: 'ok' };
   } catch {
-    return null;
+    return { ok: false, reach: 'unreachable' };
   } finally {
     clearTimeout(t);
   }
@@ -36,35 +43,52 @@ const fromBase64 = (s: string) => {
   for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
   return a;
 };
+const wait = (ms: number, signal: AbortSignal) => new Promise<void>((ok) => {
+  const t = setTimeout(ok, ms);
+  signal.addEventListener('abort', () => { clearTimeout(t); ok(); }, { once: true });
+});
 
-/** Sends the app and streams Codex's progress until the finished files come back. */
-export async function processOutput(base: string, name: string, o: Output, notes: string, onEvent: (e: ProcessEvent) => void, signal: AbortSignal): Promise<ProcessResult> {
+async function errorOf(r: Response): Promise<string> {
+  try {
+    return (await r.json()).error ?? `The server answered ${r.status}.`;
+  } catch {
+    return `The server answered ${r.status}.`;
+  }
+}
+
+/** Starts a run and reports its progress until the finished files come back. Aborting stops the run. */
+export async function processOutput(s: Server, name: string, o: Output, notes: string, onEvent: (e: ProcessEvent) => void, signal: AbortSignal, pollMs = 1500): Promise<ProcessResult> {
+  const base = clean(s.url);
   const files = o.files.filter((f) => f.kind !== 'all').map((f) => ({ name: f.name, text: f.text }));
   const body = { name, notes, files, msapp: o.app ? toBase64(o.app.bytes) : undefined };
-  const r = await fetch(`${base}/process`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal });
-  if (!r.ok || !r.body) {
-    let msg = `The helper answered ${r.status}.`;
-    try { msg = (await r.json()).error ?? msg; } catch { /* plain answer */ }
-    throw new Error(msg);
-  }
-  const reader = r.body.getReader();
-  const dec = new TextDecoder();
-  let rest = '';
+  const r = await fetch(`${base}/jobs`, { method: 'POST', headers: { ...auth(s), 'content-type': 'application/json' }, body: JSON.stringify(body), signal });
+  if (!r.ok) throw new Error(await errorOf(r));
+  const { id } = await r.json();
+  const stop = () => { fetch(`${base}/jobs/${id}/stop`, { method: 'POST', headers: auth(s) }).catch(() => undefined); };
+  signal.addEventListener('abort', stop, { once: true });
+  let after = 0;
+  let misses = 0;
   for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    rest += dec.decode(value, { stream: true });
-    const lines = rest.split('\n');
-    rest = lines.pop() ?? '';
-    for (const l of lines) {
-      if (!l.trim()) continue;
-      const ev = JSON.parse(l);
-      if (ev.kind === 'done') return { summary: ev.summary ?? '', files: ev.files ?? [], msapp: ev.msapp };
-      if (ev.kind === 'failed') throw new Error(ev.text || 'Codex could not finish.');
-      onEvent(ev as ProcessEvent);
+    if (signal.aborted) throw new Error('Stopped.');
+    let j: { state: string; events: ProcessEvent[]; next: number; error?: string; result?: ProcessResult };
+    try {
+      const p = await fetch(`${base}/jobs/${id}?after=${after}`, { headers: auth(s), signal });
+      if (!p.ok) throw new Error(await errorOf(p));
+      j = await p.json();
+      misses = 0;
+    } catch (e) {
+      if (signal.aborted) throw new Error('Stopped.');
+      // A dropped check is retried; the run carries on on the server.
+      if (++misses >= 8) throw e instanceof Error ? e : new Error(String(e));
+      await wait(pollMs * 2, signal);
+      continue;
     }
+    for (const e of j.events) onEvent(e);
+    after = j.next;
+    if (j.state === 'done' && j.result) return { summary: j.result.summary ?? '', files: j.result.files ?? [], msapp: j.result.msapp };
+    if (j.state === 'failed' || j.state === 'stopped') throw new Error(j.error || 'The run did not finish.');
+    await wait(pollMs, signal);
   }
-  throw new Error('The helper stopped before Codex finished. Is it still running?');
 }
 
 // ---------- putting the files back ----------
@@ -124,14 +148,14 @@ function withFormulas(appYaml: string, formulas: string): string {
   return [...lines.slice(0, i), block.trimEnd(), ...lines.slice(j)].join('\n');
 }
 
-/** The output with Codex's files in place of the converted ones. */
+/** The output with the server's files in place of the converted ones. */
 export function applyResult(o: Output, r: ProcessResult): { output: Output; changed: string[] } {
   const files: OutFile[] = o.files.map((f) => ({ ...f }));
   const changed: string[] = [];
   const byName = new Map(r.files.map((f) => [f.name, f]));
   const appMode = !!r.msapp;
 
-  // Every component and screen Codex left, keyed by name.
+  // Every component and screen the server sent back, keyed by name.
   const comps = new Map<string, string>();
   const screens = new Map<string, string>();
   const read = (text: string) => {
@@ -167,7 +191,7 @@ export function applyResult(o: Output, r: ProcessResult): { output: Output; chan
   }
   if (!appMode) for (const f of files) if (f.kind === 'screen' && !byName.has(f.name)) read(f.text);
 
-  // All screens: the screens in their order, then any screen Codex added.
+  // All screens: the screens in their order, then any screen the server added.
   const all = files.find((f) => f.kind === 'all');
   if (all) {
     const order = [...sections(all.text).get('Screens')?.keys() ?? []];

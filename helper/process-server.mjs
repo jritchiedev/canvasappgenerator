@@ -1,40 +1,49 @@
 #!/usr/bin/env node
-// Process helper: lets the web converter hand a converted app to Codex on this computer.
-// Codex signs in with your ChatGPT account, so a run uses your plan, not an API key.
-// It finishes the app with the PowerLibs MCP server and sends the files back to the page.
+// Process server: finishes apps from the web converter with Codex and the PowerLibs MCP server.
+// Codex signs in with a ChatGPT account, so runs use that plan, not an API key. Run it on any
+// machine (a headless one in the office is fine) and point the converter's Process dialog at it.
 //
-//   node codex-helper.mjs                 start on http://127.0.0.1:47615
-//   node codex-helper.mjs check           check Codex, the sign-in and PowerLibs, then exit
+//   node process-server.mjs                     this computer only, http://127.0.0.1:47615
+//   node process-server.mjs --remote            other computers too (put HTTPS in front, see README)
+//   node process-server.mjs check               check Codex, the sign-in and PowerLibs, then exit
+//   node process-server.mjs new-key             make a new access key
 //
-// Options: --port 47615, --codex <path to codex>, --model <name>, --timeout 20 (minutes),
+// Options: --port 47615, --host <address>, --tls-cert <file> --tls-key <file> (serve HTTPS),
+//          --codex <path to codex>, --model <name>, --timeout 20 (minutes),
 //          --allow-origin <https://your.site> (repeatable), --keep (keep work folders).
-// No dependencies besides Node 18 or later.
+// The access key is in ~/.figma2pa-process.json, or set PROCESS_KEY. No dependencies besides Node 18+.
 import { createServer } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, readdirSync, statSync, rmSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, homedir, networkInterfaces } from 'node:os';
 import { join, dirname, relative, sep, resolve, isAbsolute } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
+import { randomBytes, randomUUID, timingSafeEqual, createHash } from 'node:crypto';
 
-const VERSION = '1';
+const VERSION = '2';
 const POWERLIBS_URL = 'https://www.powerlibs.com/api/mcp';
 
 // ---------- options ----------
 
 const argv = process.argv.slice(2);
-const opt = { port: 47615, codex: process.env.CODEX_BIN || 'codex', model: '', timeout: 20, origins: [], keep: false, command: 'serve' };
+const opt = { port: 47615, host: '127.0.0.1', codex: process.env.CODEX_BIN || 'codex', model: '', timeout: 20, origins: [], keep: false, command: 'serve', cert: '', certKey: '' };
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   const next = () => argv[++i] ?? '';
-  if (a === 'check') opt.command = 'check';
+  if (a === 'check' || a === 'new-key') opt.command = a;
   else if (a === '--port') opt.port = Number(next());
+  else if (a === '--host') opt.host = next();
+  else if (a === '--remote') opt.host = '0.0.0.0';
+  else if (a === '--tls-cert') opt.cert = next();
+  else if (a === '--tls-key') opt.certKey = next();
   else if (a === '--codex') opt.codex = next();
   else if (a === '--model') opt.model = next();
   else if (a === '--timeout') opt.timeout = Number(next()) || 20;
   else if (a === '--allow-origin') opt.origins.push(next().replace(/\/$/, ''));
   else if (a === '--keep') opt.keep = true;
   else if (a === '-h' || a === '--help') {
-    console.log(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 12).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+    console.log(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 16).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
     process.exit(0);
   } else {
     console.error(`Unknown option ${a}. Try --help.`);
@@ -43,7 +52,27 @@ for (let i = 0; i < argv.length; i++) {
 }
 
 const ORIGINS = ['https://jritchiedev.github.io', ...opt.origins];
-const originAllowed = (o) => !o || ORIGINS.includes(o) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
+const originAllowed = (o) => !o || ORIGINS.includes(o) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
+
+// ---------- access key ----------
+
+const KEY_FILE = join(homedir(), '.figma2pa-process.json');
+function accessKey(fresh = false) {
+  if (process.env.PROCESS_KEY && !fresh) return process.env.PROCESS_KEY;
+  if (!fresh) {
+    try {
+      const k = JSON.parse(readFileSync(KEY_FILE, 'utf8')).key;
+      if (typeof k === 'string' && k.length >= 20) return k;
+    } catch {
+      // no key yet
+    }
+  }
+  const key = 'pk_' + randomBytes(24).toString('base64url');
+  writeFileSync(KEY_FILE, JSON.stringify({ key }, null, 2) + '\n', { mode: 0o600 });
+  return key;
+}
+const digest = (s) => createHash('sha256').update(String(s)).digest();
+const keyMatches = (given, key) => timingSafeEqual(digest(given), digest(key));
 
 // ---------- running codex ----------
 
@@ -77,10 +106,10 @@ function run(args, input = '') {
   });
 }
 
-/** What the page shows before a run: is Codex there, signed in, and does it have PowerLibs. */
+/** What the page shows before a run. Messages for the page don't name the tools behind it. */
 async function status() {
   const v = await run(['--version']);
-  if (v.code !== 0) return { ok: false, problem: 'codex-missing', detail: `Could not start "${opt.codex}". Install Codex with: npm install -g @openai/codex` };
+  if (v.code !== 0) return { ok: false, version: VERSION, problem: 'engine-missing', detail: 'The build engine is not installed on the server. See the server setup steps.', log: `Could not start "${opt.codex}". Install Codex: npm install -g @openai/codex` };
   const login = await run(['login', 'status']);
   const signedIn = login.code === 0 && !/not logged in/i.test(login.out);
   const mcp = await run(['mcp', 'list']);
@@ -88,12 +117,13 @@ async function status() {
   return {
     ok: signedIn,
     version: VERSION,
-    codex: v.out.trim().split('\n').pop(),
+    engine: v.out.trim().split('\n').pop(),
     signedIn,
-    chatgpt: /chatgpt/i.test(login.out),
+    plan: /chatgpt/i.test(login.out),
     powerlibs,
     problem: signedIn ? undefined : 'signed-out',
-    detail: signedIn ? undefined : 'Codex is not signed in. Run: codex login (choose Sign in with ChatGPT).',
+    detail: signedIn ? undefined : 'The server is not signed in yet. See the server setup steps.',
+    log: signedIn ? undefined : 'Codex is not signed in. Run: codex login --device-auth (choose ChatGPT).',
   };
 }
 
@@ -201,14 +231,14 @@ Do this:
 4. Do not invent connection details, site addresses, list ids or keys.
 5. Do not run commands that need the network. Only edit files in this folder.
 ${job.notes ? `\nThe person also asked for this:\n${job.notes}\n` : ''}
-When you are done, reply with a short list of what you changed and anything the person still has to do in Studio. No preamble.`;
+When you are done, reply with a short list of what you changed and anything the person still has to do in Studio. No preamble, and do not name yourself, your model or the tools you used.`;
 }
 
 /** Turns one codex --json event into a line for the page, or null. */
 function describe(ev) {
   const item = ev.item ?? {};
   const type = item.type ?? item.item_type ?? '';
-  if (ev.type === 'error' || ev.type === 'turn.failed') return { kind: 'error', text: String(ev.message ?? ev.error?.message ?? 'Codex reported an error.') };
+  if (ev.type === 'error' || ev.type === 'turn.failed') return { kind: 'error', text: String(ev.message ?? ev.error?.message ?? 'The build reported an error.') };
   if (ev.type !== 'item.completed' && ev.type !== 'item.started') return null;
   const started = ev.type === 'item.started';
   if (type === 'mcp_tool_call') {
@@ -226,7 +256,6 @@ function describe(ev) {
   return null;
 }
 
-let busy = null;
 
 async function processJob(body, send, signal) {
   const dir = mkdtempSync(join(tmpdir(), 'figma2pa-'));
@@ -258,7 +287,7 @@ async function processJob(body, send, signal) {
       args.push('-c', `mcp_servers.powerlibs.url="${POWERLIBS_URL}"`, '-c', 'mcp_servers.powerlibs.bearer_token_env_var="POWERLIBS_API_KEY"');
     }
     args.push('-');
-    send({ kind: 'status', text: 'Codex is working on the app.' });
+    send({ kind: 'status', text: 'Working on the app.' });
 
     await new Promise((done, fail) => {
       const p = codex(args, { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'], env: process.env });
@@ -269,7 +298,7 @@ async function processJob(body, send, signal) {
         if (isWin && p.pid) spawn('taskkill', ['/pid', String(p.pid), '/t', '/f'], { windowsHide: true });
         else p.kill('SIGTERM');
       };
-      const timer = setTimeout(() => { stop(); fail(new Error(`Codex took longer than ${opt.timeout} minutes and was stopped.`)); }, opt.timeout * 60e3);
+      const timer = setTimeout(() => { stop(); fail(new Error(`The build took longer than ${opt.timeout} minutes and was stopped.`)); }, opt.timeout * 60e3);
       signal.onabort = () => { stop(); fail(new Error('Stopped.')); };
       p.stdout.on('data', (d) => {
         rest += d;
@@ -286,11 +315,11 @@ async function processJob(body, send, signal) {
         }
       });
       p.stderr.on('data', (d) => (err = (err + d).slice(-4000)));
-      p.on('error', (e) => { clearTimeout(timer); fail(new Error(`Could not start Codex: ${e.message}`)); });
+      p.on('error', (e) => { clearTimeout(timer); fail(new Error(`Could not start the build: ${e.message}`)); });
       p.on('close', (code) => {
         clearTimeout(timer);
         if (code === 0) done();
-        else fail(new Error(`Codex stopped with an error.${err.trim() ? '\n' + err.trim().split('\n').slice(-6).join('\n') : ''}`));
+        else fail(new Error(`The build stopped with an error.${err.trim() ? '\n' + err.trim().split('\n').slice(-6).join('\n') : ''}`));
       });
       p.stdin.end(prompt(job, appMode));
     });
@@ -329,17 +358,34 @@ async function processJob(body, send, signal) {
   }
 }
 
-// ---------- server ----------
+// ---------- jobs ----------
 
-function cors(req, res) {
-  const origin = req.headers.origin;
-  if (origin) res.setHeader('Access-Control-Allow-Origin', origin);
-  res.setHeader('Vary', 'Origin');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'content-type');
-  // Chrome asks before a public site talks to this computer.
-  if (req.headers['access-control-request-private-network']) res.setHeader('Access-Control-Allow-Private-Network', 'true');
+// A run is a job the page checks on, so it survives proxies, tunnels and a closed tab.
+const jobs = new Map();
+const running = () => [...jobs.values()].find((j) => j.state === 'running');
+setInterval(() => {
+  for (const [id, j] of jobs) if (j.state !== 'running' && Date.now() - j.ended > 60 * 60e3) jobs.delete(id);
+}, 60e3).unref();
+
+function startJob(body) {
+  const job = { id: randomUUID(), state: 'running', events: [], result: null, error: '', ended: 0, ctrl: new AbortController() };
+  jobs.set(job.id, job);
+  const label = body.name ? `"${String(body.name).slice(0, 80)}"` : 'an app';
+  console.log(`${new Date().toLocaleTimeString()} Processing ${label}…`);
+  processJob(body, (e) => {
+    if (e.kind === 'done') job.result = { summary: e.summary, files: e.files, msapp: e.msapp };
+    else {
+      job.events.push(e);
+      console.log(`  ${e.kind}: ${String(e.text).split('\n')[0].slice(0, 120)}`);
+    }
+  }, job.ctrl.signal).then(
+    () => { job.state = 'done'; console.log('  done'); },
+    (e) => { job.state = job.ctrl.signal.aborted ? 'stopped' : 'failed'; job.error = e.message; console.log(`  ${job.state}: ${e.message.split('\n')[0]}`); },
+  ).finally(() => { job.ended = Date.now(); });
+  return job;
 }
+
+// ---------- server ----------
 
 function readBody(req, limit = 80 * 1024 * 1024) {
   return new Promise((done, fail) => {
@@ -356,71 +402,79 @@ function readBody(req, limit = 80 * 1024 * 1024) {
 }
 
 function serve() {
-  const server = createServer(async (req, res) => {
-    const host = String(req.headers.host ?? '').replace(/:\d+$/, '');
-    // Only the converter page on this computer may use the helper.
-    if (!['127.0.0.1', 'localhost', '[::1]'].includes(host) || !originAllowed(req.headers.origin)) {
+  const key = accessKey();
+  const handler = async (req, res) => {
+    const json = (status, o) => {
+      res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify(o));
+    };
+    if (!originAllowed(req.headers.origin)) {
       res.writeHead(403, { 'content-type': 'text/plain' });
-      return res.end('This page is not allowed to use the Process helper.');
+      return res.end('This page is not allowed to use the process server.');
     }
-    cors(req, res);
-    if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+    if (req.headers.origin) res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
+    res.setHeader('Vary', 'Origin');
+    if (req.method === 'OPTIONS') {
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'authorization, content-type');
+      res.setHeader('Access-Control-Max-Age', '600');
+      // Chrome asks before a public site talks to a computer on the local network.
+      if (req.headers['access-control-request-private-network']) res.setHeader('Access-Control-Allow-Private-Network', 'true');
+      res.writeHead(204);
+      return res.end();
+    }
+    const given = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+    if (!given || !keyMatches(given, key)) return json(401, { error: 'The access key is wrong. Copy it again from the process server.' });
     const url = (req.url ?? '').split('?')[0];
+    const query = new URLSearchParams((req.url ?? '').split('?')[1] ?? '');
     try {
-      if (req.method === 'GET' && url === '/health') {
-        const s = await status();
-        res.writeHead(200, { 'content-type': 'application/json' });
-        return res.end(JSON.stringify({ ...s, busy: !!busy }));
+      if (req.method === 'GET' && url === '/health') return json(200, { ...(await status()), busy: !!running() });
+      if (req.method === 'POST' && url === '/jobs') {
+        if (running()) return json(409, { error: 'The server is already processing an app. Try again when it finishes.' });
+        if (!String(req.headers['content-type'] ?? '').includes('application/json')) return json(415, { error: 'Send JSON.' });
+        const job = startJob(JSON.parse(await readBody(req)));
+        return json(202, { id: job.id });
       }
-      if (req.method === 'POST' && url === '/process') {
-        if (busy) {
-          res.writeHead(409, { 'content-type': 'application/json' });
-          return res.end(JSON.stringify({ error: 'Codex is already working on an app. Wait for it to finish.' }));
-        }
-        if (!String(req.headers['content-type'] ?? '').includes('application/json')) {
-          res.writeHead(415);
-          return res.end();
-        }
-        const body = JSON.parse(await readBody(req));
-        const ctrl = new AbortController();
-        busy = ctrl;
-        res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' });
-        const send = (o) => { if (!res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
-        res.on('close', () => { if (!res.writableFinished) ctrl.abort(); });
-        const log = (o) => { if (o.kind !== 'done') console.log(`  ${o.kind}: ${String(o.text).split('\n')[0].slice(0, 120)}`); send(o); };
-        console.log(`Processing ${body.name ? `"${String(body.name).slice(0, 80)}"` : 'an app'}…`);
-        try {
-          await processJob(body, log, ctrl.signal);
-          console.log('Done.');
-        } catch (e) {
-          console.log(`Failed: ${e.message.split('\n')[0]}`);
-          send({ kind: 'failed', text: e.message });
-        } finally {
-          busy = null;
-          res.end();
-        }
-        return;
+      const m = url.match(/^\/jobs\/([\w-]+)(\/stop)?$/);
+      const job = m ? jobs.get(m[1]) : null;
+      if (m && !job) return json(404, { error: 'That run is no longer on the server.' });
+      if (job && req.method === 'POST' && m[2]) {
+        job.ctrl.abort();
+        return json(200, { state: job.state });
       }
-      res.writeHead(404);
-      res.end();
+      if (job && req.method === 'GET' && !m[2]) {
+        const after = Math.max(0, Number(query.get('after')) || 0);
+        return json(200, { state: job.state, events: job.events.slice(after), next: job.events.length, error: job.error || undefined, result: job.state === 'done' ? job.result : undefined });
+      }
+      json(404, { error: 'Not found.' });
     } catch (e) {
-      if (!res.headersSent) res.writeHead(400, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ error: e.message }));
+      if (!res.headersSent) json(400, { error: e.message });
     }
-  });
+  };
+  const tls = opt.cert && opt.certKey;
+  const server = tls ? createHttpsServer({ cert: readFileSync(opt.cert), key: readFileSync(opt.certKey) }, handler) : createServer(handler);
   server.on('error', (e) => {
-    console.error(e.code === 'EADDRINUSE' ? `Port ${opt.port} is in use. Is the helper already running? Use --port to pick another.` : e.message);
+    console.error(e.code === 'EADDRINUSE' ? `Port ${opt.port} is in use. Is the server already running? Use --port to pick another.` : e.message);
     process.exit(1);
   });
-  server.listen(opt.port, '127.0.0.1', async () => {
-    console.log(`Process helper ${VERSION} is running on http://127.0.0.1:${server.address().port}`);
-    const s = await status();
-    if (!s.version) console.log(`  ${s.detail}`);
+  server.listen(opt.port, opt.host, async () => {
+    const port = server.address().port;
+    const scheme = tls ? 'https' : 'http';
+    console.log(`Process server ${VERSION} is running.`);
+    if (opt.host === '127.0.0.1' || opt.host === 'localhost') console.log(`  Address: ${scheme}://127.0.0.1:${port} (this computer only; --remote for others)`);
     else {
-      console.log(`  ${s.codex}, ${s.signedIn ? `signed in${s.chatgpt ? ' with ChatGPT' : ''}` : 'NOT signed in: run codex login'}`);
-      console.log(`  PowerLibs: ${s.powerlibs ? 'ready' : 'not set up, see the helper README'}`);
+      const ips = Object.values(networkInterfaces()).flat().filter((n) => n && n.family === 'IPv4' && !n.internal).map((n) => n.address);
+      for (const ip of ips) console.log(`  Address: ${scheme}://${ip}:${port}`);
+      if (!tls) console.log('  Other computers need HTTPS to reach it from the converter site: see the README (tunnel or --tls-cert).');
     }
-    console.log('Leave this window open, then click Process on the converter page. Ctrl+C stops it.');
+    console.log(`  Access key: ${key}`);
+    const s = await status();
+    if (s.log) console.log(`  ${s.log}`);
+    else {
+      console.log(`  ${s.engine}, ${s.signedIn ? `signed in${s.plan ? ' with ChatGPT' : ''}` : 'NOT signed in: run codex login --device-auth'}`);
+      console.log(`  PowerLibs: ${s.powerlibs ? 'ready' : 'not set up, see the README'}`);
+    }
+    console.log('Ready. Ctrl+C stops it.');
   });
   return server;
 }
@@ -429,4 +483,7 @@ if (opt.command === 'check') {
   const s = await status();
   console.log(JSON.stringify(s, null, 2));
   process.exit(s.ok && s.powerlibs ? 0 : 1);
+} else if (opt.command === 'new-key') {
+  if (process.env.PROCESS_KEY) console.log('PROCESS_KEY is set, so the server uses that. Change it there.');
+  else console.log(`New access key: ${accessKey(true)}\nRestart the server, then paste the key into the Process dialog.`);
 } else serve();

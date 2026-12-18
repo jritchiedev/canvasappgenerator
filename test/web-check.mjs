@@ -110,39 +110,49 @@ if (files.length < 4) fail(`file list: ${files.join(', ')}`);
 await pg.locator('#files .item').nth(1).click();
 await shot('4-review-screen');
 
-// Process: the helper on this computer runs Codex (a stand-in here) and the files come back.
+// Process: the process server (with a stand-in engine) works on the app and the files come back.
 {
   const { spawn } = await import('node:child_process');
   const port = 47000 + Math.floor(Math.random() * 900);
+  const key = 'pk_web_check_key_123456789';
   const fake = new URL('./helper/fake-codex.mjs', import.meta.url).pathname;
-  const helper = spawn(process.execPath, ['helper/codex-helper.mjs', '--port', String(port), '--codex', fake], { stdio: ['ignore', 'pipe', 'inherit'] });
-  await new Promise((ok) => helper.stdout.on('data', (d) => { if (/Leave this window open/.test(String(d))) ok(); }));
+  const server = spawn(process.execPath, ['helper/process-server.mjs', '--port', String(port), '--codex', fake], { env: { ...process.env, PROCESS_KEY: key }, stdio: ['ignore', 'pipe', 'inherit'] });
+  let said = '';
+  await new Promise((ok) => server.stdout.on('data', (d) => { said += d; if (/Ready\./.test(said)) ok(); }));
+  const brand = /codex|chatgpt|openai/i;
   try {
     await pg.click('#process');
     await pg.waitForSelector('#process-dlg[open]');
-    await pg.click('#process-dlg summary');
+    await pg.waitForFunction(() => /address and access key/.test(document.querySelector('#process-status')?.textContent ?? ''));
     await pg.fill('#process-url', `http://127.0.0.1:${port}`);
-    await pg.dispatchEvent('#process-url', 'change');
-    await pg.waitForFunction(() => /Ready/.test(document.querySelector('#process-status')?.textContent ?? ''), null, { timeout: 10000 });
+    await pg.fill('#process-key', 'pk_wrong');
+    await pg.click('#process-save');
+    await pg.waitForFunction(() => /access key is wrong/.test(document.querySelector('#process-status')?.textContent ?? ''), null, { timeout: 10000 });
+    await pg.fill('#process-key', key);
+    await pg.click('#process-save');
+    await pg.waitForFunction(() => /^Ready/.test(document.querySelector('#process-status')?.textContent ?? ''), null, { timeout: 10000 });
     await shot('4b-process-ready');
     await pg.click('#process-start');
     await pg.waitForFunction(() => /^Done/.test(document.querySelector('#process-status')?.textContent ?? ''), null, { timeout: 30000 });
     await shot('4c-process-done');
+    const dialogText = await pg.textContent('#process-dlg');
+    if (brand.test(dialogText)) fail(`Process dialog names the engine: ${dialogText.match(brand)[0]}`);
     const log = await pg.locator('#process-log li').allTextContents();
     if (!log.some((l) => /get_yaml_syntax_guide/.test(l))) fail(`process log: ${log.join(' | ')}`);
     await pg.click('#process-close');
-    if (!/processed with Codex/.test(await pg.textContent('#review-meta'))) fail('review does not say processed');
+    if (!/processed/.test(await pg.textContent('#review-meta'))) fail('review does not say processed');
     await pg.locator('#files .item', { hasText: 'All screens' }).click();
     if (!/varProcessed/.test(await pg.textContent('#code'))) fail('All screens has no processed edit');
-    // With the helper gone, the dialog shows the setup steps.
-    helper.kill();
+    // With the server gone, the dialog says so and opens the server fields.
+    server.kill();
     await pg.click('#process');
-    await pg.waitForSelector('#process-setup:not([hidden])', { timeout: 10000 });
-    await shot('4d-process-setup');
+    await pg.waitForSelector('#process-server[open]', { timeout: 10000 });
+    await shot('4d-process-unreachable');
     await pg.click('#process-close');
   } finally {
-    helper.kill();
+    server.kill();
   }
+  for (const f of ['site/index.html', 'site/app.js']) if (brand.test(readFileSync(f, 'utf8'))) fail(`${f} names the engine`);
 }
 await pg.click('#back');
 await pg.waitForSelector('#view-browse:not([hidden])');

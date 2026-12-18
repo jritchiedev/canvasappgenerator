@@ -117,7 +117,7 @@
         </button>
         <div class="review-title"><b id="review-name"></b><span id="review-meta" class="muted"></span></div>
         <div class="row push">
-          <button class="btn" type="button" id="process" title="Finish the app with Codex and PowerLibs on this computer">Process</button>
+          <button class="btn" type="button" id="process" title="Finish the app on your process server">Process</button>
           <button class="btn" type="button" id="download-zip">Download all files</button>
           <button class="btn primary" type="button" id="download-app" hidden>Download app (.msapp)</button>
         </div>
@@ -295,31 +295,29 @@
 
 <dialog id="process-dlg" aria-labelledby="process-title">
   <form method="dialog" class="dialog" id="process-form">
-    <h2 id="process-title">Process with Codex</h2>
-    <p class="muted small">Codex on your computer finishes the app with the PowerLibs MCP server: it checks the YAML, fixes errors and wires up the logic, keeping your layout. It uses your ChatGPT plan, not an API key, and Codex sends the app's YAML to OpenAI to work on it.</p>
+    <h2 id="process-title">Process</h2>
+    <p class="muted small">Your process server finishes the app with PowerLibs: it checks the YAML, fixes errors and wires up the logic, keeping your layout. The app is sent to that server, which uses an AI service to work on it.</p>
     <div id="process-status" class="process-status" role="status"></div>
-    <div id="process-setup" hidden>
-      <h3>Set up once</h3>
-      <ol class="plain">
-        <li>Install Node 18 or later, then Codex: <code>npm install -g @openai/codex</code></li>
-        <li>Sign in with your ChatGPT account: <code>codex login</code></li>
-        <li>Add PowerLibs: <code>codex mcp add powerlibs --url https://www.powerlibs.com/api/mcp</code>, then <code>codex mcp login powerlibs</code></li>
-        <li><a href="codex-helper.mjs" download>Download the helper</a> and run it: <code>node codex-helper.mjs</code></li>
-      </ol>
-      <p class="hint">Leave the helper window open while you use this page. Safari can't reach it; use Edge, Chrome or Firefox. If the browser asks to let this site use devices on your network, allow it.</p>
-    </div>
+    <details id="process-server">
+      <summary>Server</summary>
+      <div class="field">
+        <label for="process-url">Address</label>
+        <input type="text" id="process-url" autocomplete="off" spellcheck="false" placeholder="https://process.example.com" />
+      </div>
+      <div class="field">
+        <label for="process-key">Access key</label>
+        <input type="password" id="process-key" autocomplete="off" spellcheck="false" placeholder="pk_…" />
+        <p class="hint">The server prints its address and access key when it starts. New server? Follow the <a href="https://github.com/jritchiedev/canvasappgenerator/blob/main/helper/README.md" target="_blank" rel="noopener">server setup steps</a>.</p>
+      </div>
+      <div class="row"><button class="btn" type="button" id="process-save">Save and connect</button></div>
+    </details>
     <div class="field" id="process-notes-field">
       <label for="process-notes">Anything else it should do? (optional)</label>
       <textarea id="process-notes" rows="3" placeholder="For example: the Submit button saves to the Requests list and goes back to the home screen."></textarea>
     </div>
     <ol class="process-log" id="process-log" aria-live="polite" hidden></ol>
     <div class="process-summary" id="process-summary" hidden></div>
-    <details>
-      <summary>Helper address</summary>
-      <input type="text" id="process-url" autocomplete="off" spellcheck="false" />
-    </details>
     <div class="row end">
-      <button class="btn" type="button" id="process-retry">Check again</button>
       <button class="btn" type="button" id="process-close">Close</button>
       <button class="btn primary" type="button" id="process-start">Process</button>
     </div>
@@ -351,7 +349,7 @@ cd canvasappgenerator &amp;&amp; npm install &amp;&amp; npm run build
 export FIGMA_TOKEN=figd_…
 node dist/cli/figma2pa.mjs "https://www.figma.com/design/KEY/Name" --out powerapps</pre>
     <h3>Your data</h3>
-    <p>Tokens are kept in this browser only if you tick Remember. Designs never leave your computer except to load them from Figma or Penpot, or when you click Process, which hands the app to Codex on your computer.</p>
+    <p>Tokens are kept in this browser only if you tick Remember. Designs never leave your computer except to load them from Figma or Penpot, or when you click Process, which sends the app to your process server.</p>
     <p class="row"><button class="btn" value="forget" type="submit" id="forget">Forget my tokens and teams</button><a href="https://github.com/jritchiedev/canvasappgenerator">Source code on GitHub</a></p>
     <div class="row end"><button class="btn primary" value="ok" type="submit">Close</button></div>
   </form>
