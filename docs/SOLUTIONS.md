@@ -25,6 +25,18 @@ Names are stable, so a later conversion of the same design updates the same app 
 - Site: `<prefix>_<AppName>Site` (`Site1`, `Site2` when lists live on several sites).
 - List: `<prefix>_<ListName>List`, a child of its site variable.
 - Connection reference: `<prefix>_<AppName>SharePoint`.
+- Flow: one per `[flow: Name (...)]` tag in the design, with the same id each time for the same app
+  and flow name. The id also depends on the app name, so two apps with a "Send approval" flow do not
+  replace each other's flow in one environment.
+
+## Flows
+
+Every flow the screens run (`[flow: ...]` in a layer name, see the README) goes into the solution as a
+starter cloud flow: a Power Apps (V2) trigger with the inputs the design passes, and a "Respond to a
+Power App" step. The import turns it on. After the import:
+
+1. In Studio, add each flow once (Power Automate pane > Add flow), so the app's `.Run` calls connect.
+2. Open the flow in Power Automate and add your own steps before the response.
 
 ## Import it
 
@@ -95,7 +107,10 @@ in pipeline variables or in settings files that stay out of public repositories.
   app opens in Studio and plays without a save.
 - A flow file must be a full flow definition (top level `schemaVersion` and `properties`), or the
   import stops with "Flow clientdata is in invalid format".
-- Not verified yet: `pac solution import` with a settings file, managed solutions, upgrading an
+- Verified (18 December 2026, same way): a solution made by `--solution` from a design with one
+  `[flow: ...]` tag imports with the flow turned on and no warnings. Two solutions whose flows shared
+  an id made the second import replace the first flow; flow ids now include the app name.
+- Not verified yet: adding the imported flow to the app in Studio, `pac solution import` with a settings file, managed solutions, upgrading an
   already imported version, adding a list in Studio against these variables, and the GitHub Actions
   and Azure DevOps steps above.
 - The app does not yet carry its SharePoint data sources bound to the environment variables, so each

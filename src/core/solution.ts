@@ -431,5 +431,9 @@ export function solutionSteps(pl: SolutionPlan, zipName: string): string[] {
   if (pl.envVars.length) steps.push(`Fill in the environment variables when the import asks (or in the settings file): ${pl.envVars.map((v) => v.schemaName).join(', ')}.`);
   if (pl.envVars.some((v) => v.parameterKey === 'table'))
     steps.push('Add each SharePoint list in Studio (Data > Add data > SharePoint). When Studio offers environment variables for the site and list, pick this solution\'s ones, so test and prod point at their own lists.');
+  if (pl.flows.length) {
+    const names = pl.flows.map((f) => `"${f.displayName}"`).join(', ');
+    steps.push(`The solution brings the flow${pl.flows.length > 1 ? 's' : ''} ${names}, turned on. In Studio, add ${pl.flows.length > 1 ? 'each' : 'it'} once (Power Automate pane > Add flow) so the app's Run calls connect. Each starter flow only answers the app: open it in Power Automate and add your own steps before the response.`);
+  }
   return steps;
 }

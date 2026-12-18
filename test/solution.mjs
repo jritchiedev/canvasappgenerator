@@ -119,6 +119,23 @@ test('Dataverse tables need no variables or SharePoint connection', () => {
   assert.equal(core.solutionPlan({ app, sharePoint: [{ source: 'Accounts', kind: 'dataverse' }] }).connectionRefs.length, 0);
 });
 
+test('flows the screens run go into the solution, with a step to add them in Studio', () => {
+  const withFlow = { ...screen, flows: [{ name: 'Send approval', inputs: [{ title: 'Title', type: 'string' }] }, { name: 'send approval', inputs: [] }] };
+  const o = { app: { ...app, screens: [withFlow] }, flows: core.flowDefinitions([withFlow]) };
+  const pl = core.solutionPlan(o);
+  assert.equal(pl.flows.length, 1);
+  assert.notEqual(core.flowDefinitions([withFlow], 'Order Tracker')[0].workflowId, core.flowDefinitions([withFlow], 'Leave Requests')[0].workflowId, 'flow ids differ per app');
+  assert.equal(core.flowDefinitions([withFlow], 'Order Tracker')[0].workflowId, core.flowDefinitions([withFlow], 'order tracker ')[0].workflowId, 'and are stable');
+  const f = text(o);
+  const wf = Object.keys(f).find((n) => n.startsWith('Workflows/Sendapproval-'));
+  assert.ok(wf, 'flow file');
+  const def = JSON.parse(f[wf]);
+  assert.equal(def.schemaVersion, '1.0.0.0');
+  assert.equal(def.properties.definition.triggers.manual.kind, 'PowerAppV2');
+  assert.match(f['solution.xml'], new RegExp(`type="29" id="\\{${pl.flows[0].workflowId.toLowerCase()}\\}"`));
+  assert.match(core.solutionSteps(pl, 'x.zip').join('\n'), /flow "Send approval", turned on.*Add flow/);
+});
+
 test('an app with no data is a solution with just the app', () => {
   const f = text({ app });
   assert.deepEqual(Object.keys(f).filter((n) => !n.startsWith('CanvasApps/')), ['[Content_Types].xml', 'solution.xml', 'customizations.xml']);

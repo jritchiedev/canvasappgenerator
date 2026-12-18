@@ -1,7 +1,7 @@
 import {
   fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions,
   buildVariables, themeOnStart, appYaml, mergeFormulas, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen,
-  toYaml, formulaNamesById, screensYaml, buildMsapp, buildSolution, solutionPlan, deploymentSettings, dataChecklist, type ScreenResult, type ConvertOptions, type Assets, type MediaFile,
+  toYaml, formulaNamesById, screensYaml, buildMsapp, buildSolution, solutionPlan, deploymentSettings, flowDefinitions, dataChecklist, type ScreenResult, type ConvertOptions, type Assets, type MediaFile,
   type VariablesMeta, contextFromRest, contextAssetRoots,
   pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, type AppLayout,
   appSettingsProps, appSettingsSteps, type AppSettings, addListSteps, type SpLinks, withLogicFormulas, logicSteps,
@@ -157,7 +157,7 @@ export async function convert(input: ConvertInput, log: (s: string) => void): Pr
     const name = String(file?.name || 'Figma app').replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 60) || 'Figma app';
     const merged = mergeFormulas(existingFormulas, incoming);
     app = { name, bytes: buildMsapp({ appName: name, screens: results, formulas: merged.text, layout, settings: w.appSettings }) };
-    const so = { app: { appName: name, screens: results, formulas: merged.text, layout, settings: w.appSettings }, sharePoint: usedListsOf(w.sharePoint, results) };
+    const so = { app: { appName: name, screens: results, formulas: merged.text, layout, settings: w.appSettings }, sharePoint: usedListsOf(w.sharePoint, results), flows: flowDefinitions(results, name) };
     const plan = solutionPlan(so);
     solution = { name: `${plan.uniqueName}_${plan.version.replace(/\./g, '_')}`, bytes: buildSolution(so), settings: JSON.stringify(deploymentSettings(plan), null, 2) + '\n' };
   }
