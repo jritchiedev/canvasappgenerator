@@ -42,6 +42,11 @@ const server = createServer((req, res) => {
 }).listen(0);
 const base = `http://localhost:${server.address().port}/`;
 
+// index.html must load the script and styles built with it, not a cached older copy.
+{
+  const html = readFileSync('site/index.html', 'utf8');
+  if (!/src="app\.js\?v=[0-9a-f]{10}"/.test(html) || !/href="app\.css\?v=[0-9a-f]{10}"/.test(html)) throw new Error('index.html has no versioned app.js and app.css');
+}
 const b = await chromium.launch();
 const pg = await b.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 const errors = [];
