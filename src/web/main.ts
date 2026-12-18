@@ -6,6 +6,7 @@ import { openFile } from './sources/files';
 import type { Design, Loaded } from './sources/shapes';
 import { store, defaultSettings, type Settings } from './store';
 import { zip, bytesOf, save } from './zip';
+import { DEFAULT_HELPER, helperStatus, processOutput, applyResult, type HelperStatus } from './process';
 
 type Child = Node | string | null | undefined | false;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, unknown> = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
@@ -58,6 +59,8 @@ let pendingLink: string | null = null;
 let crumbs: string[] = [];
 let busy = false;
 const done = new Set<number>();
+let processing: AbortController | null = null;
+let processed = false;
 
 let toastTimer = 0;
 function toast(text: string, kind: 'info' | 'error' = 'info', ms = kind === 'error' ? 8000 : 3500) {
@@ -532,6 +535,7 @@ async function runConvert() {
     }, (s) => toast(s, 'info', 0));
     $('toast').hidden = true;
     done.clear();
+    processed = false;
     current = output.files.findIndex((f) => f.kind === 'all');
     if (current < 0) current = Math.max(0, output.files.findIndex((f) => f.kind === 'screen'));
     renderReview();
@@ -553,7 +557,7 @@ function renderReview() {
   const o = output;
   const screens = o.files.filter((f) => f.kind === 'screen').length;
   $('review-name').textContent = design.name;
-  $('review-meta').textContent = [plural(screens, 'screen'), o.variableCount ? plural(o.variableCount, 'formula') : '', o.media.length ? plural(o.media.length, 'image') : ''].filter(Boolean).join(', ');
+  $('review-meta').textContent = [plural(screens, 'screen'), o.variableCount ? plural(o.variableCount, 'formula') : '', o.media.length ? plural(o.media.length, 'image') : '', processed ? 'processed with Codex' : ''].filter(Boolean).join(', ');
   const app = $<HTMLButtonElement>('download-app');
   app.hidden = !o.app;
   app.classList.toggle('primary', settings.app);
@@ -707,6 +711,95 @@ function downloadSolutionSettings() {
 }
 function downloadImages() {
   if (output?.media.length) save(zip(output.media.map((m) => ({ name: m.fileName, data: bytesOf(m.dataUri) }))), 'powerapps-images.zip');
+}
+
+// ---------- Process with Codex ----------
+
+const helperUrl = () => (localStorage.getItem('figma2pa.helper') || DEFAULT_HELPER).replace(/\/$/, '');
+
+function processStatus(text: string, kind: '' | 'ok' | 'warn' = '') {
+  const el = $('process-status');
+  el.textContent = text;
+  el.className = `process-status ${kind}`;
+}
+
+async function checkHelper(): Promise<HelperStatus | null> {
+  processStatus('Looking for the helper on this computer…');
+  $('process-setup').hidden = true;
+  const s = await helperStatus(helperUrl());
+  const start = $<HTMLButtonElement>('process-start');
+  if (!s) {
+    processStatus('The helper is not running on this computer.', 'warn');
+    $('process-setup').hidden = false;
+    start.disabled = true;
+  } else if (!s.ok || !s.version) {
+    processStatus(s.detail || 'The helper is running but Codex is not ready.', 'warn');
+    $('process-setup').hidden = false;
+    start.disabled = true;
+  } else {
+    const plan = s.chatgpt ? 'signed in with ChatGPT' : 'signed in';
+    processStatus(s.powerlibs ? `Ready: ${s.codex}, ${plan}, PowerLibs connected.` : `${s.codex}, ${plan}. PowerLibs is not set up, so Codex will work without it. Add it with step 3 below.`, s.powerlibs ? 'ok' : 'warn');
+    $('process-setup').hidden = !!s.powerlibs;
+    start.disabled = !!s.busy;
+    if (s.busy) processStatus('Codex is already working on an app. Wait for it to finish.', 'warn');
+  }
+  return s;
+}
+
+function openProcess() {
+  if (!output) return;
+  $<HTMLInputElement>('process-url').value = helperUrl();
+  $('process-log').hidden = true;
+  $('process-log').replaceChildren();
+  $('process-summary').hidden = true;
+  $('process-notes-field').hidden = false;
+  $<HTMLButtonElement>('process-start').textContent = 'Process';
+  $<HTMLDialogElement>('process-dlg').showModal();
+  if (!processing) checkHelper();
+}
+
+async function startProcess() {
+  if (!output || processing) return;
+  const log = $('process-log');
+  const start = $<HTMLButtonElement>('process-start');
+  log.replaceChildren();
+  log.hidden = false;
+  $('process-summary').hidden = true;
+  $('process-notes-field').hidden = true;
+  start.disabled = true;
+  start.textContent = 'Working';
+  $('process-close').textContent = 'Stop';
+  processStatus('Codex is working on the app. This usually takes a few minutes.');
+  const add = (kind: string, text: string) => {
+    log.append(h('li', { class: kind }, text));
+    log.scrollTop = log.scrollHeight;
+  };
+  processing = new AbortController();
+  try {
+    const r = await processOutput(helperUrl(), design?.name ?? 'app', output, $<HTMLTextAreaElement>('process-notes').value.trim(), (e) => {
+      if (e.kind === 'thinking' || e.kind === 'message' || !e.text) return;
+      add(e.kind, e.kind === 'command' ? `$ ${e.text}` : e.text);
+    }, processing.signal);
+    const { output: next, changed } = applyResult(output, r);
+    output = next;
+    processed = true;
+    renderReview();
+    processStatus(changed.length ? `Done. Updated ${changed.join(', ')}. Download or copy as usual.` : 'Done. Codex found nothing to change.', 'ok');
+    if (r.summary) {
+      $('process-summary').textContent = r.summary;
+      $('process-summary').hidden = false;
+    }
+    if (r.msapp && settings.app) toast('The app is processed. Download it as usual.');
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    processStatus(processing?.signal.aborted ? 'Stopped. Nothing was changed.' : msg, 'warn');
+  } finally {
+    processing = null;
+    start.disabled = false;
+    start.textContent = 'Process again';
+    $('process-notes-field').hidden = false;
+    $('process-close').textContent = 'Close';
+  }
 }
 
 function openTeamDialog() {
@@ -1008,6 +1101,20 @@ function wire() {
     ]), `${(design?.name ?? 'powerapps').replace(/[\\/:*?"<>|]/g, ' ').trim() || 'powerapps'}.zip`);
   });
   $('download-app').addEventListener('click', downloadApp);
+  $('process').addEventListener('click', openProcess);
+  $('process-start').addEventListener('click', startProcess);
+  $('process-retry').addEventListener('click', () => { if (!processing) checkHelper(); });
+  $('process-close').addEventListener('click', () => {
+    if (processing) processing.abort();
+    else $<HTMLDialogElement>('process-dlg').close();
+  });
+  $('process-dlg').addEventListener('cancel', (e) => { if (processing) e.preventDefault(); });
+  $('process-url').addEventListener('change', () => {
+    const v = $<HTMLInputElement>('process-url').value.trim();
+    if (!v || v === DEFAULT_HELPER) localStorage.removeItem('figma2pa.helper');
+    else localStorage.setItem('figma2pa.helper', v);
+    checkHelper();
+  });
 
   let depth = 0;
   document.addEventListener('dragenter', (e) => {
