@@ -12,7 +12,7 @@ What sets it apart:
 
 It has three front ends that share one converter:
 
-- **Web app** (GitHub Pages): connect Figma with a personal access token and browse your team's folders and files, or connect Penpot, or open a `.sketch`, `.excalidraw`, plugin snapshot or saved Figma JSON file. Pick frames from thumbnails, convert, then copy each part with the paste steps beside it. Runs entirely in your browser. Folder browsing needs a token with read access to folders. Tokens stay in the browser tab unless you tick **Remember on this computer**, and the page only talks to Figma, Penpot and Google Fonts (a Content Security Policy blocks anything else from running).
+- **Web app** (GitHub Pages): connect Figma with a personal access token and browse your team's folders and files, or connect Penpot, or open a `.sketch`, `.excalidraw`, plugin snapshot or saved Figma JSON file. Pick frames from thumbnails, convert, then copy each part with the paste steps beside it. Runs entirely in your browser. Folder browsing needs a token with read access to folders. Tokens stay in the browser tab unless you tick **Remember on this computer**, and the page only talks to Figma, Penpot, Google Fonts and, when you click Process, the helper on your own computer (a Content Security Policy blocks anything else from running).
 - **Figma plugin**: select frames in Figma, click Convert, copy, paste into Studio. No token needed.
 - **Command line (`figma2pa`)**: converts a whole Figma file (or one node from a link) through the Figma REST API and writes `.pa.yaml` files.
 
@@ -27,6 +27,10 @@ Convert with **Output: Screen** and the web page, plugin and command line also g
 A click that goes to a frame you did not convert shows a short "Add the X screen" note instead of a broken formula, so the app opens with no formula errors. Tested in Studio: the sample design opens with zero formula errors, and `examples/FigmaOrdersTest.msapp` (a phone and desktop design) opens with both layouts and the responsive preview. The app file needs pictures embedded, so it is not made with Images = Media files.
 
 How it works: the file is a blank app saved from Studio (`template/`, turned into code by `node tools-make-template.mjs`) plus the screens as `Src/*.pa.yaml` and a `packed.json` that tells Studio to load them, the same layout `pac canvas pack` produces.
+
+## Finish the app with Codex (Process)
+
+The **Process** button on the review screen sends the converted app to Codex on your computer, signed in with your ChatGPT account, which uses the PowerLibs MCP server to check the YAML, fix errors and wire up the logic, keeping the layout. Then download or copy as usual. It needs a small helper running on your computer: see [helper/README.md](helper/README.md).
 
 ## Before and after converting: design check and data checklist
 

@@ -286,3 +286,14 @@ ol.plain { margin: 0; padding-left: 20px; display: flex; flex-direction: column;
 .sp-row .wide { grid-column: 1 / -1; }
 .sp-row .link { justify-self: start; }
 .sp-row [hidden] { display: none; }
+
+.process-status { font-size: 13px; padding: 10px 12px; border-radius: 8px; background: var(--note-bg); }
+.process-status.ok { background: var(--accent-wash); box-shadow: inset 3px 0 0 var(--ok); }
+.process-status.warn { background: var(--warn-bg); box-shadow: inset 3px 0 0 var(--warn-line); }
+.process-log { list-style: none; margin: 0; padding: 8px 12px; max-height: 220px; overflow: auto; font: 12px/1.5 var(--mono); border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); }
+.process-log li.error { color: var(--err); }
+.process-log li.message { font-family: inherit; white-space: pre-wrap; }
+.process-summary { font-size: 13px; white-space: pre-wrap; padding: 10px 12px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); max-height: 220px; overflow: auto; }
+#process-dlg code { font: 12px var(--mono); }
+#process-url { width: 100%; }
+#process-notes { font: inherit; font-size: 13px; }
