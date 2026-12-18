@@ -2,7 +2,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { themeOnStart, fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, designCheck, dataChecklist, type Finding, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta, contextFromRest, contextAssetRoots, pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, layoutSummary, SIZE_PRESETS, type AppLayout, appSettingsProps, appSettingsSteps, hexToRgba, cleanLocale, type AppSettings, parseLinks, addListSteps, type SpLinks, buildSolution, solutionPlan, solutionErrors, solutionSteps, deploymentSettings, type SolutionInfo, withLogicFormulas, logicSteps } from '../core';
+import { themeOnStart, fromRest, topFrames, frameNameMap, planAssets, convertFrame, emptyAssets, dataUri, defaultOptions, buildVariables, appYaml, planScreenNames, mergeFormulas, buildMsapp, groupBreakpoints, planGroupScreenNames, convertBreakpointScreen, toYaml, formulaNamesById, screensYaml, designCheck, dataChecklist, type Finding, type ScreenResult, type ConvertOptions, type Assets, type MediaFile, type VariablesMeta, contextFromRest, contextAssetRoots, pickLayouts, resolveLayout, layoutConvertOptions, fitFrameToLayout, layoutSteps, layoutSummary, SIZE_PRESETS, type AppLayout, appSettingsProps, appSettingsSteps, hexToRgba, cleanLocale, type AppSettings, parseLinks, addListSteps, type SpLinks, buildSolution, solutionPlan, solutionErrors, solutionSteps, deploymentSettings, type SolutionInfo, flowDefinitions, withLogicFormulas, logicSteps } from '../core';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
@@ -348,12 +348,12 @@ async function main() {
     const errs = solutionErrors(info);
     if (errs.length) throw new Error(`--solution:\n  ${errs.join('\n  ')}`);
     const usedLists = sharePoint.filter((l) => results.some((r) => r.data?.some((d) => d.linked && d.source?.toLowerCase() === l.source.toLowerCase())));
-    const so = { app: { appName, screens: results, formulas, layout, settings }, solution: info, sharePoint: usedLists };
+    const so = { app: { appName, screens: results, formulas, layout, settings }, solution: info, sharePoint: usedLists, flows: flowDefinitions(results, appName) };
     const plan = solutionPlan(so);
     const zipName = `${plan.uniqueName}_${plan.version.replace(/\./g, '_')}.zip`;
     writeFileSync(join(out, zipName), buildSolution(so));
     for (const env of ['dev', 'test', 'prod']) writeFileSync(join(out, `deploymentSettings.${env}.json`), JSON.stringify(deploymentSettings(plan), null, 2) + '\n');
-    console.error(`✓ solution -> ${join(out, zipName)} (environment variables: ${plan.envVars.length}, connection references: ${plan.connectionRefs.length}; settings per environment in deploymentSettings.*.json)`);
+    console.error(`✓ solution -> ${join(out, zipName)} (environment variables: ${plan.envVars.length}, connection references: ${plan.connectionRefs.length}, flows: ${plan.flows.length}; settings per environment in deploymentSettings.*.json)`);
     report.push('## Solution', '', ...solutionSteps(plan, zipName).map((t, i) => `${i + 1}. ${t}`), '');
   }
   if (media.size) {

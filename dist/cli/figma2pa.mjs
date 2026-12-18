@@ -1180,6 +1180,71 @@ function modernize(controls) {
 function flowRunFx(name, args2) {
   return `'${name.replace(/'/g, "''")}'.Run(${args2.join(", ")})`;
 }
+var CONTENT_HINT = { string: "TEXT", number: "NUMBER", boolean: "BOOLEAN" };
+var KEY_BASE = { string: "text", number: "number", boolean: "boolean" };
+function flowClientData(use) {
+  const properties = {};
+  const used = {};
+  for (const i of use.inputs) {
+    const base = KEY_BASE[i.type];
+    const k = used[base] ? `${base}_${used[base]}` : base;
+    used[base] = (used[base] ?? 0) + 1;
+    properties[k] = {
+      title: i.title,
+      type: i.type,
+      "x-ms-dynamically-added": true,
+      description: `Please enter ${i.title}`,
+      "x-ms-content-hint": CONTENT_HINT[i.type]
+    };
+  }
+  return {
+    properties: {
+      connectionReferences: {},
+      definition: {
+        $schema: "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+        contentVersion: "1.0.0.0",
+        parameters: {
+          $connections: { defaultValue: {}, type: "Object" },
+          $authentication: { defaultValue: {}, type: "SecureObject" }
+        },
+        triggers: {
+          manual: {
+            type: "Request",
+            kind: "PowerAppV2",
+            inputs: { schema: { type: "object", properties, required: Object.keys(properties) } }
+          }
+        },
+        actions: {
+          Respond_to_a_Power_App: {
+            runAfter: {},
+            type: "Response",
+            kind: "PowerApp",
+            inputs: {
+              statusCode: 200,
+              body: { status: "done" },
+              schema: { type: "object", properties: { status: { title: "status", "x-ms-dynamically-added": true, type: "string" } } }
+            }
+          }
+        }
+      },
+      templateName: ""
+    },
+    schemaVersion: "1.0.0.0"
+  };
+}
+function stableGuid(text) {
+  const words2 = [2166136261, 16777619, 2654435769, 2246822507].map((seed) => {
+    let h = seed >>> 0;
+    for (let i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h.toString(16).padStart(8, "0");
+  });
+  const hex = words2.join("");
+  const v = (parseInt(hex[16], 16) & 3 | 8).toString(16);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${v}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
 function collectFlows(results) {
   const out = /* @__PURE__ */ new Map();
   for (const f of results.flatMap((r) => r.flows ?? [])) {
@@ -1187,6 +1252,15 @@ function collectFlows(results) {
     if (!out.has(key2)) out.set(key2, f);
   }
   return [...out.values()];
+}
+function flowDefinitions(results, scope) {
+  return collectFlows(results).map((f) => ({
+    name: f.name.replace(/[^A-Za-z0-9]/g, "") || "Flow",
+    displayName: f.name,
+    workflowId: stableGuid("flow:" + (scope ? scope.trim().toLowerCase() + ":" : "") + f.name.toLowerCase()),
+    json: JSON.stringify(flowClientData(f)),
+    connectionReferences: []
+  }));
 }
 function flowSteps(results) {
   return collectFlows(results).map((f) => {
@@ -11507,6 +11581,10 @@ function solutionSteps(pl, zipName) {
   if (pl.envVars.length) steps.push(`Fill in the environment variables when the import asks (or in the settings file): ${pl.envVars.map((v) => v.schemaName).join(", ")}.`);
   if (pl.envVars.some((v) => v.parameterKey === "table"))
     steps.push("Add each SharePoint list in Studio (Data > Add data > SharePoint). When Studio offers environment variables for the site and list, pick this solution's ones, so test and prod point at their own lists.");
+  if (pl.flows.length) {
+    const names = pl.flows.map((f) => `"${f.displayName}"`).join(", ");
+    steps.push(`The solution brings the flow${pl.flows.length > 1 ? "s" : ""} ${names}, turned on. In Studio, add ${pl.flows.length > 1 ? "each" : "it"} once (Power Automate pane > Add flow) so the app's Run calls connect. Each starter flow only answers the app: open it in Power Automate and add your own steps before the response.`);
+  }
   return steps;
 }
 
@@ -11839,12 +11917,12 @@ async function main() {
     if (errs.length) throw new Error(`--solution:
   ${errs.join("\n  ")}`);
     const usedLists = sharePoint.filter((l) => results.some((r) => r.data?.some((d) => d.linked && d.source?.toLowerCase() === l.source.toLowerCase())));
-    const so = { app: { appName, screens: results, formulas, layout, settings }, solution: info, sharePoint: usedLists };
+    const so = { app: { appName, screens: results, formulas, layout, settings }, solution: info, sharePoint: usedLists, flows: flowDefinitions(results, appName) };
     const plan = solutionPlan(so);
     const zipName = `${plan.uniqueName}_${plan.version.replace(/\./g, "_")}.zip`;
     writeFileSync(join(out, zipName), buildSolution(so));
     for (const env of ["dev", "test", "prod"]) writeFileSync(join(out, `deploymentSettings.${env}.json`), JSON.stringify(deploymentSettings(plan), null, 2) + "\n");
-    console.error(`\u2713 solution -> ${join(out, zipName)} (environment variables: ${plan.envVars.length}, connection references: ${plan.connectionRefs.length}; settings per environment in deploymentSettings.*.json)`);
+    console.error(`\u2713 solution -> ${join(out, zipName)} (environment variables: ${plan.envVars.length}, connection references: ${plan.connectionRefs.length}, flows: ${plan.flows.length}; settings per environment in deploymentSettings.*.json)`);
     report.push("## Solution", "", ...solutionSteps(plan, zipName).map((t, i) => `${i + 1}. ${t}`), "");
   }
   if (media.size) {

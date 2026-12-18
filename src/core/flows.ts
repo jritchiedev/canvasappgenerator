@@ -120,12 +120,16 @@ export function collectFlows(results: { flows?: FlowUse[] }[]): FlowUse[] {
   return [...out.values()];
 }
 
-/** Starter flow definitions for a solution, one per flow the app runs. */
-export function flowDefinitions(results: { flows?: FlowUse[] }[]): FlowDefinition[] {
+/**
+ * Starter flow definitions for a solution, one per flow the app runs. Pass the app name as scope
+ * so two apps with a flow of the same name get different ids and do not replace each other's flow
+ * when both are imported into one environment.
+ */
+export function flowDefinitions(results: { flows?: FlowUse[] }[], scope?: string): FlowDefinition[] {
   return collectFlows(results).map((f) => ({
     name: f.name.replace(/[^A-Za-z0-9]/g, '') || 'Flow',
     displayName: f.name,
-    workflowId: stableGuid('flow:' + f.name.toLowerCase()),
+    workflowId: stableGuid('flow:' + (scope ? scope.trim().toLowerCase() + ':' : '') + f.name.toLowerCase()),
     json: JSON.stringify(flowClientData(f)),
     connectionReferences: [],
   }));
